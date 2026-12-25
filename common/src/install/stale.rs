@@ -149,6 +149,7 @@ pub fn restart_stale_component(
     let mut need_overlay = false;
     let mut need_rs_search = false;
     let mut relaunch: Vec<(PathBuf, Option<&'static str>)> = vec![];
+    let mut night_light = None;
 
     for path in &paths {
         let target = path.to_string_lossy().to_lowercase();
@@ -159,6 +160,12 @@ pub fn restart_stale_component(
             .map(|(pid, _, _)| *pid)
             .collect();
         if stale_pids.is_empty() {
+            continue;
+        }
+        let windows = super::close::windows_of(&stale_pids);
+        if id == "wintools" {
+            super::close::close(&stale_pids, &windows);
+            killed_any = true;
             continue;
         }
         for (pid, p, _) in &procs {
@@ -177,6 +184,11 @@ pub fn restart_stale_component(
                 "topbar.exe" => (Some("topbar"), true),
                 "reshell.exe" => (Some("reshell"), true),
                 "rs-launcher.exe" => (Some("rs-launcher"), true),
+                "rust-settings.exe" => {
+                    // the night light is a hidden helper of the same exe; without it the filter goes at the next game or sleep
+                    night_light = crate::reg::get_dword(r"HKCU\Software\WinRust\NightLight", "Kelvin").is_some_and(|k| k > 0).then(|| path.clone());
+                    (None, !windows.is_empty())
+                }
                 "oxid-settings.exe" | "photoview.exe" | "debloat.exe" | "purge.exe" => (None, false),
                 _ => (None, true),
             };
@@ -211,6 +223,9 @@ pub fn restart_stale_component(
         if rs.is_file() {
             let _ = std::process::Command::new(rs).arg("--install").creation_flags(0x0800_0000).status();
         }
+    }
+    if let Some(exe) = night_light {
+        crate::launch::executable_args(&exe, &["--nightlight"]);
     }
     for (exe, task) in relaunch {
         let started = task.is_some_and(&run_task);
