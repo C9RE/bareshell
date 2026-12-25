@@ -105,6 +105,8 @@ mod huffman;
 mod inflate;
 mod made;
 pub use made::Made;
+mod pick;
+pub use pick::size_of;
 mod read;
 mod write;
 #[cfg(test)]
