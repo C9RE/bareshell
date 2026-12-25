@@ -172,6 +172,13 @@ pub(super) use ops::{delete_in_background, delete_to_bin, move_to, shell_paste, 
 pub(super) use run::{redo_last, undo_last, warn_busy};
 #[cfg(test)]
 use steps::remove_created;
+#[cfg(test)]
+pub(crate) fn move_back_for_test(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
+    let out = steps::move_back(std::ptr::null_mut(), pairs);
+    if let Some(err) = out.error { return Err(err); }
+    if out.remaining.is_some() { return Err("remaining".into()); }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {
