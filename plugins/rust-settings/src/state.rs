@@ -18,6 +18,7 @@ pub(crate) const PICK_MAX: usize = 8;
 pub(crate) struct App {
     pub(crate) pages: Vec<Page>,
     pub(crate) page: usize,
+    pub(crate) filled: Vec<usize>, // the pages read after the start, see FILL_TIMER
     pub(crate) home: bool, // the overview is on screen instead of `page`
     pub(crate) dpi: i32,
     pub(crate) fonts: [isize; 7], // see refresh_fonts
@@ -55,10 +56,12 @@ pub(crate) const BT_PAGE: usize = 4;
 pub(crate) const APPS_PAGE: usize = 5;
 pub(crate) const DEFAULT_APPS_PAGE: usize = 6;
 pub(crate) const WU_PAGE: usize = 7;
+pub(crate) const PERSONAL_PAGE: usize = 8;
 pub(crate) const MENU_PAGE: usize = 9;
 pub(crate) const SECURITY_PAGE: usize = 10;
 pub(crate) const SHORTCUTS_PAGE: usize = 11;
 pub(crate) const WINRUST_UPDATE_PAGE: usize = 12;
+pub(crate) const ABOUT_PAGE: usize = 13;
 
 thread_local! { pub(crate) static EXPANDED: RefCell<Option<String>> = const { RefCell::new(None) } } // the adapter whose details show
 thread_local! { pub(crate) static RADIO: std::cell::Cell<Option<(bool, bool)>> = const { std::cell::Cell::new(None) } }
@@ -90,6 +93,7 @@ pub(crate) const ROWS_TOP: i32 = 90;
 pub(crate) const COL_MAX: i32 = 860;
 pub(crate) const SIDE: i32 = 244; // the sidebar
 
+pub(crate) const FILL_TIMER: usize = 6;
 pub(crate) const MSG_TIMER: usize = 5;
 pub(crate) const MSG_MS: u32 = 2500;
 

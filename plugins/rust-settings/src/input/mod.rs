@@ -165,7 +165,7 @@ mod nav;
 
 pub(super) use commands::{run_cmd, sync_ui_font_row};
 pub(super) use nav::{
-    clamp_scroll, go_home, goto, refresh_page, start_drag, view_max,
+    clamp_scroll, go_home, fill, goto, net_arrived, refresh_page, start_drag, view_max,
 };
 
 #[cfg(test)]

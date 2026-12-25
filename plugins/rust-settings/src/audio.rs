@@ -1,7 +1,7 @@
 //! Sound (Core Audio): volume and mute of the default playback device or microphone, the list of devices with choosing the
 //! default one, and the volume of every app that plays sound. Every call asks for the default device again, so a device change
 //! in Windows is followed. All calls come from the UI thread, which initializes COM in `init`.
-use std::ptr::null;
+use std::{cell::RefCell, ptr::null, rc::Rc};
 pub use winrust_common::audio::{default_name, devices, set_default};
 use winrust_common::audio::default_device;
 use windows::{
@@ -33,12 +33,28 @@ fn endpoint(mic: bool) -> Option<IAudioEndpointVolume> {
 
 // ---- apps ----
 
-fn sessions() -> Vec<IAudioSessionControl2> {
+fn read_sessions() -> Vec<IAudioSessionControl2> {
     unsafe {
         let Some(m) = default_device(false).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).ok()) else { return vec![] };
         let Ok(list) = m.GetSessionEnumerator() else { return vec![] };
         (0..list.GetCount().unwrap_or(0)).filter_map(|i| list.GetSession(i).ok()).filter_map(|s| s.cast::<IAudioSessionControl2>().ok()).collect()
     }
+}
+
+thread_local! { static SESSIONS: RefCell<Option<Rc<Vec<IAudioSessionControl2>>>> = const { RefCell::new(None) }; }
+
+/// The sessions are read once and shared by all the rows of a pass; this drops them, as something may have changed.
+pub fn forget() {
+    drop(SESSIONS.take());
+}
+
+fn sessions() -> Rc<Vec<IAudioSessionControl2>> {
+    if let Some(v) = SESSIONS.with_borrow(Clone::clone) {
+        return v;
+    }
+    let v = Rc::new(read_sessions()); // outside the borrow: COM can run the window procedure
+    SESSIONS.set(Some(v.clone()));
+    v
 }
 
 /// "chrome.exe" -> "chrome": the name of a process from its image path.
@@ -61,7 +77,7 @@ fn proc_name(pid: u32) -> Option<String> {
 /// The apps with an audio session on the default playback device: (pid, name), one entry per process, by name.
 pub fn apps() -> Vec<(u32, String)> {
     let mut out: Vec<(u32, String)> = vec![];
-    for s in sessions() {
+    for s in sessions().iter() {
         let pid = unsafe { s.GetProcessId() }.unwrap_or(0);
         let system = unsafe { s.IsSystemSoundsSession() }.0 == 0; // S_OK: it is the system sounds session
         let pid = if system { 0 } else { pid };
@@ -77,7 +93,7 @@ pub fn apps() -> Vec<(u32, String)> {
 
 fn app_volumes(pid: u32) -> Vec<ISimpleAudioVolume> {
     sessions()
-        .into_iter()
+        .iter()
         .filter(|s| {
             let sys = unsafe { s.IsSystemSoundsSession() }.0 == 0;
             if pid == 0 { sys } else { !sys && unsafe { s.GetProcessId() }.ok() == Some(pid) }
