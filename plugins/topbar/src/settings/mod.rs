@@ -96,7 +96,6 @@ fn slide_offset(span: i32, ms: u32) -> i32 {
 const MID_TIMER: usize = 1;
 const SLIDE_TIMER: usize = 2;
 
-
 pub(crate) mod clock_format;
 mod dialogs;
 mod draw;
@@ -175,7 +174,6 @@ unsafe fn current_rows() -> Vec<Row> {
     }
     v
 }
-
 
 thread_local! {
     static WIN: Cell<HWND> = const { Cell::new(null_mut()) };
