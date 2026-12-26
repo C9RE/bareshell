@@ -4,6 +4,7 @@ use crate::autostart::{
     mark_session_value, may_end_explorer, missing_autostart, record_running, start_night_light,
     startup_run,
 };
+use crate::leftovers::Leftovers;
 use crate::restarts::{PAUSE, Restarts};
 use crate::schedule;
 use crate::shell::{bar_up, dir, find_exe, find_explorer_exe, hotkey_loop, log, watch_stray_windows, wide};
@@ -134,6 +135,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
     // apps' startup tasks are its children too, even though we cannot name them in advance)
     let (mut kids, mut last) = (vec![], began);
     let mut seen_procs = std::collections::HashSet::new();
+    let mut leftovers = Leftovers::new(began);
     loop {
         thread::sleep(Duration::from_secs(3));
         schedule::apply(); // turns Night Light on and off at the user's times while the session runs
@@ -192,6 +194,8 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
                 log(&format!("stray shell explorer detected: {}", explorers.len()));
                 kill_shell_explorer();
             }
+            let n = leftovers.tick(Instant::now());
+            if n > 0 { log(&format!("idle Explorer processes ended: {n}")); }
         }
         if bar_up() { misses = 0; continue; }
         misses += 1;

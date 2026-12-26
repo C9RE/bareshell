@@ -1,7 +1,7 @@
 //! rust-explorer --desktop: Explorer's own folder windows, which apps and scripts that start `explorer.exe /select,<file>`
 //! themselves still get (#342: rust-explorer only answers `SHOpenFolderAndSelectItems`), come here instead. Such a window is hidden as soon as it shows, its folder and selected file are
 //! read through `IShellWindows`, it is closed, and a window of ours opens on the same folder with the same file selected.
-//! Namespace folders (This PC, Control Panel, Recycle Bin, ZIP files...) have no file system folder: those stay in Explorer,
+//! This PC opens as ours. Other namespace folders (Control Panel, Recycle Bin, ZIP files...) have no file system folder: those stay in Explorer,
 //! where rust-explorer itself sends them (the "explore" verb).
 use std::{cell::RefCell, os::windows::process::CommandExt, path::PathBuf, sync::atomic::{AtomicIsize, Ordering::Relaxed}, time::{Duration, Instant}};
 use windows::Win32::{System::{Com::*, Variant::VARIANT}, UI::Shell::*};
@@ -72,6 +72,9 @@ fn look(h: isize) -> Seen {
             }
             let Some(view) = b.Document().ok().and_then(|d| d.cast::<IShellFolderViewDual>().ok()) else { return Seen::NotYet };
             let Some(dir) = text(view.Folder().and_then(|f| f.cast::<Folder2>()).and_then(|f| f.Self_()).and_then(|s| s.Path())) else { return Seen::NotYet };
+            if winrust_common::is_this_pc_address(&dir.to_string_lossy()) {
+                return Seen::Folder(PathBuf::from(winrust_common::THIS_PC), None); // left in Explorer it kept 100 MB loaded
+            }
             if !dir.is_dir() {
                 return Seen::Namespace;
             }
@@ -184,6 +187,7 @@ mod tests {
     fn hand_over_command_lines() {
         assert_eq!(open_args(Path::new(r"C:\Windows\System32\drivers\etc"), Some(Path::new(r"C:\Windows\System32\drivers\etc\services"))), r#"/select,"C:\Windows\System32\drivers\etc\services""#);
         assert_eq!(open_args(Path::new(r"D:\Mes jeux"), None), r#""D:\Mes jeux""#);
+        assert_eq!(open_args(Path::new(winrust_common::THIS_PC), None), r#""shell:MyComputerFolder""#);
         assert_eq!(open_args(Path::new(r"C:\"), None), r#""C:\\""#); // read back as C:\ , not C:"
     }
 }
