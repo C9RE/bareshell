@@ -68,7 +68,7 @@ pub(super) fn click(x: i32, y: i32, cw: i32, ch: i32) -> Option<Act> {
             Row::Optional(id, ..) => Some(Act::Cmd(Cmd::PickUpdate(id.clone()))),
             Row::Adapter(ad, _) => Some(Act::Adapter(ad.name.clone())),
             Row::Switch(_, _, op) => Some(Act::Do(*op)),
-            Row::Info(..) | Row::Progress(..) | Row::Header(_) | Row::State(..) => None,
+            Row::Info(..) | Row::Progress(..) | Row::Header(_) => None,
         }
     })
 }

@@ -169,7 +169,7 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
     let scroll = p(a.nav_scroll.clamp(0, max_scroll(list.len(), ch * 96 / a.dpi.max(1))));
     let hot = |n: Nav| if a.nav_hover == Some(n) { 1.0 } else { 0.0 };
     let (lg, sp, us, foot) = (logo(a.dpi), search_pill(a.dpi), user_pill(ch, a.dpi), ch - p(FOOT));
-    let tint = |c: u32| if t.square { t.accent } else if t.light { c } else { mix(c, rgb(255, 255, 255), 0.3) };
+    let round = rd(if t.glass { 30 } else { 16 }); // the search field
     let row = |i: usize| RECT { left: p(16), top: p(NAV_TOP + NAV_H * i as i32) - scroll, right: p(SIDE - 16), bottom: p(NAV_TOP + NAV_H * (i as i32 + 1) - 3) - scroll };
     let shown = |r: &RECT| r.bottom > p(NAV_TOP) && r.top < foot;
     let current = |e: &find::Hit| !a.home && e.page == a.page && e.name.is_empty();
@@ -187,23 +187,28 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
             RECT { left: r.right - p(8) - w, top: r.top + p(6), right: r.right - p(8), bottom: r.bottom - p(6) }
         };
         glass::with_canvas(mem, |g| {
-            glass::card(g, lg, t, rd(24));
+            if t.glass {
+                glass::card(g, lg, t, rd(24));
+            }
             if a.home {
                 glass::chosen(g, lg, t, rd(24));
             } else {
                 glass::fill_rounded_on(g, lg, t.fg, 0.05 * hot(Nav::Logo), rd(24));
             }
             let mark = RECT { left: lg.left + p(10), top: lg.top + p(12), right: lg.left + p(42), bottom: lg.top + p(44) };
-            glass::fill_rounded_on(g, mark, if t.light { t.accent } else { mix(t.accent, rgb(255, 255, 255), 0.25) }, if t.square { 1.0 } else { 0.75 }, rd(16));
-            glass::field(g, sp, t, rd(30), hot(Nav::Search));
+            glass::tile(g, ink, mark, ("\u{E713}", rgb(120, 120, 126)), t);
+            glass::field(g, sp, t, round, hot(Nav::Search));
             if searching {
                 let r = RECT { left: sp.left + 1, top: sp.top + 1, right: sp.right - 1, bottom: sp.bottom - 1 };
-                glass::fill_rounded_on(g, r, t.card, 1.0, rd(30) - 2); // the solid colour of the edit control in it
+                glass::fill_rounded_on(g, r, t.card, 1.0, round - 2); // the solid colour of the edit control in it
             }
             glass::fill_rounded_on(g, RECT { left: p(16), top: foot, right: p(SIDE - 16), bottom: foot + 1 }, t.fg, 0.13, 0);
-            glass::field(g, us, t, rd(16), hot(Nav::User));
+            if t.glass {
+                glass::field(g, us, t, rd(16), hot(Nav::User));
+            } else {
+                glass::fill_rounded_on(g, us, t.fg, 0.05 * hot(Nav::User), rd(16));
+            }
         });
-        ink.icon(17.0, "\u{E713}", RECT { left: lg.left + p(10), top: lg.top + p(12), right: lg.left + p(42), bottom: lg.top + p(44) }, rgb(255, 255, 255), DT_CENTER);
         let tx = lg.left + p(52);
         ink.bold(14.0, t!("Параметры", "Settings", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tr: "Ayarlar", tw: "設定", ko: "설정", uk: "Параметри"), RECT { left: tx, top: lg.top + p(9), right: lg.right - p(8), bottom: lg.top + p(29) }, t.fg, DT_LEFT);
         ink.body(12.0, t!("Обзор системы", "System overview", ja: "システムの概要", pt: "Visão geral do sistema", zh: "系统概览", cs: "Přehled systému", es: "Resumen del sistema", de: "Systemübersicht", fr: "Vue d’ensemble", tr: "Sisteme genel bakış", tw: "系統概觀", ko: "시스템 개요", uk: "Огляд системи"), RECT { left: tx, top: lg.top + p(28), right: lg.right - p(8), bottom: lg.top + p(47) }, t.dim, DT_LEFT);
@@ -229,9 +234,13 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
                 } else {
                     glass::fill_rounded_on(g, row(i), t.fg, 0.07 * hot(Nav::Item(i)), rd(16));
                 }
+                let r = row(i);
+                let top = (r.top + r.bottom - p(22)) / 2;
+                glass::tile(g, ink, RECT { left: r.left + p(8), top, right: r.left + p(30), bottom: top + p(22) }, ICONS[e.page], t);
             }
             for (i, b, w) in &badges {
                 match b {
+                    _ if !t.glass => {} // plain grey words
                     overview::Badge::Good(_) => glass::fill_rounded_on(g, pill(*i, *w), winrust_common::style::GOOD, 0.18, rd(20)),
                     overview::Badge::Plain(_) => glass::fill_rounded_on(g, pill(*i, *w), t.fg, 0.12, rd(20)),
                     _ => {}
@@ -240,16 +249,15 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
         });
         for (i, e) in list.iter().enumerate().filter(|(i, _)| shown(&row(*i))) {
             let r = row(i);
-            let (glyph, color) = ICONS[e.page];
             let on = current(e);
-            ink.icon(16.0, glyph, RECT { left: r.left + p(8), right: r.left + p(28), ..r }, tint(color), DT_CENTER);
             let room = badges.iter().find(|b| b.0 == i).map_or(0, |b| b.2 + p(6));
-            ink.body(13.5, &line_text(e, &list, &a.pages), RECT { left: r.left + p(36), right: r.right - p(8) - room, ..r }, if on || t.square { t.fg } else { mix(t.dim, t.fg, 0.8) }, DT_LEFT);
+            ink.body(13.5, &line_text(e, &list, &a.pages), RECT { left: r.left + p(40), right: r.right - p(8) - room, ..r }, if on || t.square { t.fg } else { mix(t.dim, t.fg, 0.8) }, DT_LEFT);
         }
         for (i, b, w) in &badges {
             let r = pill(*i, *w);
             match b {
-                overview::Badge::Good(s) => ink.body(12.0, s, r, good(t), DT_CENTER),
+                overview::Badge::Good(s) if t.glass => ink.body(12.0, s, r, good(t), DT_CENTER),
+                overview::Badge::Good(s) => ink.body(12.0, s, r, t.dim, DT_RIGHT),
                 overview::Badge::Plain(s) => ink.body(12.0, s, r, mix(t.dim, t.fg, 0.5), DT_CENTER),
                 overview::Badge::Ok => ink.icon(14.0, "\u{E73E}", r, good(t), DT_CENTER),
                 overview::Badge::Warn => ink.icon(14.0, "\u{E7BA}", r, winrust_common::style::WARN, DT_CENTER),

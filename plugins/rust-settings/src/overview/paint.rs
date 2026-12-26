@@ -23,6 +23,11 @@ fn disk_text(free: u64, total: u64) -> String {
     drive_used_text(&gb(total.saturating_sub(free)).to_string(), &format!("{} GB", gb(total)))
 }
 
+/// "Needs attention" as text: the yellow of the icons cannot be read on a light background.
+fn warn(t: &Theme) -> u32 {
+    if t.light { rgb(154, 92, 0) } else { winrust_common::style::WARN }
+}
+
 pub(crate) unsafe fn paint(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, scroll: i32, ink: &mut Ink) {
     let p = |v: i32| v * a.dpi / 96;
     let rd = |v: i32| if t.square { 0 } else { p(v) };
@@ -35,12 +40,17 @@ pub(crate) unsafe fn paint(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, scrol
     let visible = |r: &RECT| r.bottom > p(HEAD) && r.top < ch;
     let label = |page: usize, want: &dyn Fn(&Row) -> bool| a.pages[page].rows.iter().find(|r| want(r)).and_then(find::label).unwrap_or_default();
     let above = |r: RECT, dy: i32| RECT { top: r.top - p(dy), bottom: r.top - p(dy) + p(20), ..r };
+    // a square of `size` in the middle of the height, `dx` from the left
+    let middle = |r: RECT, dx: i32, size: i32| {
+        let top = (r.top + r.bottom - p(size)) / 2;
+        RECT { left: r.left + p(dx), top, right: r.left + p(dx + size), bottom: top + p(size) }
+    };
     let white = rgb(255, 255, 255);
     let icon = |page: usize| if t.square { t.accent } else if t.light { ICONS[page].1 } else { mix(ICONS[page].1, white, 0.35) };
     unsafe {
         glass::with_canvas(mem, |g| {
             for c in lay.cards.iter().map(on).filter(visible) {
-                glass::card(g, c, t, rd(28));
+                glass::card(g, c, t, rd(glass::CARD));
             }
             for (i, (part, r)) in lay.parts.iter().enumerate() {
                 let r = on(r);
@@ -56,8 +66,8 @@ pub(crate) unsafe fn paint(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, scrol
                             NET_PAGE => t!("Сеть и устройства", "Network & devices", ja: "ネットワークとデバイス", pt: "Rede e dispositivos", zh: "网络和设备", cs: "Síť a zařízení", es: "Red y dispositivos", de: "Netzwerk und Geräte", fr: "Réseau et appareils", tr: "Ağ ve aygıtlar", tw: "網路與裝置", ko: "네트워크 및 장치", uk: "Мережа та пристрої"),
                             _ => &a.pages[page].title,
                         };
-                        ink.icon(16.0, ICONS[page].0, RECT { right: r.left + p(18), ..r }, icon(page), DT_LEFT);
-                        ink.bold(14.5, name, RECT { left: r.left + p(26), right: r.right - p(20), ..r }, t.fg, DT_LEFT);
+                        glass::tile(g, ink, middle(r, 0, 22), ICONS[page], t);
+                        ink.bold(14.5, name, RECT { left: r.left + p(32), right: r.right - p(20), ..r }, t.fg, DT_LEFT);
                         ink.icon(11.0, "\u{E76C}", r, mix(t.dim, t.accent, lit), DT_RIGHT);
                     }
                     Part::Bright => {
@@ -145,7 +155,7 @@ pub(crate) unsafe fn paint(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, scrol
                             };
                             ("\u{E702}", format!("Bluetooth: {s}"), None)
                         };
-                        ink.icon(14.0, glyph, RECT { right: r.left + p(34), ..r }, icon(if net { NET_PAGE } else { BT_PAGE }), DT_CENTER);
+                        glass::tile(g, ink, middle(r, 7, 20), (glyph, ICONS[if net { NET_PAGE } else { BT_PAGE }].1), t);
                         ink.body(13.5, &text, RECT { left: r.left + p(36), right: r.right - p(28), ..r }, t.fg, DT_LEFT);
                         if let Some(c) = dot {
                             let (x, y) = (r.right - p(18), (r.top + r.bottom) / 2);
@@ -177,16 +187,13 @@ pub(crate) unsafe fn paint(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, scrol
                             SHORTCUTS_PAGE if snap.shortcuts > 0 => (Some(tf!("Активно: {}", "{} active", ja: "有効: {}", pt: "{} ativos", zh: "已启用 {} 个", cs: "Aktivních: {}", es: "{} activos", de: "{} aktiv", fr: "{} actifs", tr: "{} etkin", tw: "已啟用 {} 個", ko: "{}개 사용 중", uk: "Активних: {}", snap.shortcuts)), None),
                             _ => (None, None),
                         };
-                        let color = match ok {
-                            Some(true) => sidebar::good(t),
-                            Some(false) => winrust_common::style::WARN,
-                            None => icon(page),
-                        };
-                        ink.icon(18.0, ICONS[page].0, RECT { right: r.left + p(38), ..r }, color, DT_CENTER);
-                        let tr = RECT { left: r.left + p(40), right: r.right - p(6), ..r };
+                        // only something wrong is coloured
+                        let color = if ok == Some(false) { warn(t) } else { t.dim };
+                        glass::tile(g, ink, middle(r, 9, 28), ICONS[page], t);
+                        let tr = RECT { left: r.left + p(46), right: r.right - p(6), ..r };
                         if let Some(sub) = sub {
                             ink.body(13.5, &a.pages[page].title, RECT { top: r.top + p(6), bottom: r.top + p(26), ..tr }, t.fg, DT_LEFT);
-                            ink.body(12.0, &sub, RECT { top: r.top + p(24), bottom: r.top + p(42), ..tr }, t.dim, DT_LEFT);
+                            ink.body(12.0, &sub, RECT { top: r.top + p(24), bottom: r.top + p(42), ..tr }, color, DT_LEFT);
                         } else {
                             ink.body(13.5, &a.pages[page].title, tr, t.fg, DT_LEFT);
                         }

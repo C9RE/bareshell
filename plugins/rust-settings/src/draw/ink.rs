@@ -9,6 +9,7 @@ pub(crate) struct Ink {
     /// What the texts added next are cut at, and their opacity.
     pub(crate) clip: RECT,
     pub(crate) alpha: f32,
+    unscale: f32, // device px to the height at 100 %
 }
 
 struct Word {
@@ -30,8 +31,8 @@ enum Face {
 }
 
 impl Ink {
-    pub(super) fn new(clip: RECT, alpha: f32) -> Ink {
-        Ink { items: Vec::new(), clip, alpha }
+    pub(super) fn new(clip: RECT, alpha: f32, dpi: i32) -> Ink {
+        Ink { items: Vec::new(), clip, alpha, unscale: 96.0 / dpi.max(1) as f32 }
     }
     fn add(&mut self, face: Face, px: f32, s: &str, r: RECT, color: u32, flags: u32) {
         let (clip, alpha) = (self.clip, self.alpha);
@@ -48,6 +49,10 @@ impl Ink {
     }
     pub(crate) fn icon(&mut self, px: f32, s: &str, r: RECT, color: u32, flags: u32) {
         self.add(Face::Icon, px, s, r, color, flags);
+    }
+    /// A glyph in the middle of a tile `w` device px wide.
+    pub(crate) fn icon_in(&mut self, w: i32, s: &str, r: RECT, color: u32) {
+        self.add(Face::Icon, w as f32 * 0.58 * self.unscale, s, r, color, DT_CENTER);
     }
     /// Draws what was collected.
     pub(super) unsafe fn flush(&mut self, dc: HDC, bounds: RECT, a: &App) {

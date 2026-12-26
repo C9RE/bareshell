@@ -26,8 +26,6 @@ pub(crate) enum Row {
     /// A visible Wi-Fi network and its status text: a click connects (asking for a password when it has no profile),
     /// a right click disconnects or forgets a saved one.
     Wifi(wifi::Net, String),
-    /// A non-clickable status row of the Default apps page: label, status text, colour (green check: done).
-    State(String, String, Tone),
     /// A right-click menu extension: its switch blocks or unblocks the CLSID.
     Menu(menu::Entry),
     /// An optional Windows update (id, title, picked): its switch picks it for "Install selected".
@@ -70,14 +68,6 @@ pub(crate) struct Drag {
     pub(crate) dial: Dial,
     pub(crate) l: i32,
     pub(crate) r: i32,
-}
-
-/// How a `Row::State` shows its value: good (green with a check), needs setup (accent), or not installed / inactive (dim).
-#[derive(Clone, Copy)]
-pub(crate) enum Tone {
-    Good,
-    Todo,
-    Off,
 }
 
 #[derive(Clone, Copy)]

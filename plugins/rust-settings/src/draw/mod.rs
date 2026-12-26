@@ -122,7 +122,7 @@ pub(super) unsafe fn frame(hwnd: HWND) {
     let t = theme();
     let set = |attr: u32, v: u32| unsafe { windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(hwnd, attr, &v as *const u32 as _, 4) };
     set(20, !t.light as u32);
-    set(34, mix(t.bg, t.fg, if t.light { 0.2 } else { 0.32 }));
+    set(34, mix(t.bg, t.fg, if !t.glass { 0.14 } else if t.light { 0.2 } else { 0.32 }));
     set(33, if t.square { 1 } else { 2 });
 }
 

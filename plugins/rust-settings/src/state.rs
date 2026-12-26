@@ -77,13 +77,13 @@ pub(crate) const ICONS: [(&str, u32); 14] = [
     ("\u{E771}", rgb(191, 90, 242)),
     ("\u{E8FD}", rgb(255, 159, 10)),
     ("\u{E83D}", rgb(48, 176, 199)),
-    ("\u{E765}", rgb(50, 173, 230)),
+    ("\u{E765}", rgb(99, 99, 102)),
     ("\u{E896}", rgb(118, 185, 0)),
     ("\u{E946}", rgb(142, 142, 147)),
 ];
 
 pub(crate) const ROW_H: i32 = 52;
-pub(crate) const HEAD_GAP: i32 = 14; // the space between two cards, inside the height of a header row
+pub(crate) const HEAD_GAP: i32 = 14; // the space above a section's title, inside the height of its row
 pub(crate) const HEAD: i32 = 100; // the strip above the page: title and caption buttons
 pub(crate) const ROWS_TOP: i32 = 106;
 pub(crate) const COL_MAX: i32 = 860;

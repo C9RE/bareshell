@@ -71,7 +71,7 @@ pub(super) unsafe fn paint_pick(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32) 
             let saved = SaveDC(mem);
             IntersectClipRect(mem, r.left, r.top + p(2), r.right, r.bottom - p(2));
             let off = if down { 0 } else { r.top - pr.top }; // unfolding upward: the items ride with the top edge
-            let mut ink = Ink::new(RECT { top: r.top + p(2), bottom: r.bottom - p(2), ..r }, 1.0);
+            let mut ink = Ink::new(RECT { top: r.top + p(2), bottom: r.bottom - p(2), ..r }, 1.0, a.dpi);
             for j in 0..n {
                 let idx = pk.top + j;
                 let ir = RECT { left: pr.left + p(6), top: pr.top + off + p(6 + PICK_ROW * j as i32), right: pr.right - p(6), bottom: pr.top + off + p(6 + PICK_ROW * (j as i32 + 1)) };

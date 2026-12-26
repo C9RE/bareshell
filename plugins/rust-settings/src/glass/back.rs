@@ -1,4 +1,4 @@
-//! The picture behind everything: the aurora or the style's own background, the sidebar and the header line. Drawn once per
+//! The picture behind everything: the aurora or the style's own background, and the sidebar. Drawn once per
 //! size and style, then only copied; what is drawn on it can fade back into it.
 
 use super::*;
@@ -85,7 +85,7 @@ impl Drop for Back {
 
 thread_local! { static BACK: RefCell<Option<Back>> = const { RefCell::new(None) } }
 
-/// Copies the picture behind everything (background, sidebar, header line) to `mem`, drawing it first when the window's
+/// Copies the picture behind everything (background, sidebar) to `mem`, drawing it first when the window's
 /// size or the style changed.
 pub(crate) unsafe fn backdrop(mem: HDC, cw: i32, ch: i32, t: &Theme, dpi: i32) {
     let key = (cw, ch, dpi, t.bg, t.fg, style::style());
@@ -125,9 +125,9 @@ unsafe fn draw_back(like: HDC, key: Key, t: &Theme) -> Option<Back> {
         let side = p(SIDE);
         with_canvas(dc, |g| {
             let line = if t.light { 0.10 } else { 0.13 };
-            fill_rounded_on(g, RECT { right: side, ..all }, if t.light { WHITE } else { t.fg }, if t.light { 0.30 } else { 0.055 }, 0);
+            let (film, a) = if !t.glass { (t.fg, 0.03) } else if t.light { (WHITE, 0.30) } else { (t.fg, 0.055) }; // flat: the bar's own sidebar
+            fill_rounded_on(g, RECT { right: side, ..all }, film, a, 0);
             fill_rounded_on(g, RECT { left: side, right: side + 1, ..all }, t.fg, line, 0);
-            fill_rounded_on(g, RECT { left: side + 1, top: p(HEAD) - 1, right: cw, bottom: p(HEAD) }, t.fg, line, 0);
         });
         GdiFlush(); // the pixels are read back by the copies below
         Some(back)

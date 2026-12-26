@@ -22,10 +22,11 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
         let heads: Vec<bool> = pg.rows.iter().map(|r| matches!(r, Row::Header(_))).collect();
         glass::with_canvas(mem, |g| {
             for (from, end) in groups(&heads) {
-                let r = RECT { left: cl, top: row_y(from) + if heads[from] { p(HEAD_GAP) } else { 0 }, right: cr, bottom: row_y(end) };
-                if r.bottom > view.top && r.top < view.bottom {
+                // the header stands above its card
+                let r = RECT { left: cl, top: row_y(from + heads[from] as usize), right: cr, bottom: row_y(end) };
+                if r.bottom > r.top && r.bottom > view.top && r.top < view.bottom {
                     // a list of hundreds of rows: only its part near the window is a shape
-                    glass::card(g, RECT { top: r.top.max(view.top - p(60)), bottom: r.bottom.min(view.bottom + p(60)), ..r }, &t, rd(28));
+                    glass::card(g, RECT { top: r.top.max(view.top - p(60)), bottom: r.bottom.min(view.bottom + p(60)), ..r }, &t, rd(glass::CARD));
                 }
             }
         });
@@ -40,13 +41,19 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
             let r = RECT { left: cl, top: y, right: cr, bottom: y + p(ROW_H) };
             let inner = RECT { left: r.left + p(18), right: r.right - p(18), ..r };
             if let Row::Header(s) = row {
-                ink.bold(14.5, s, RECT { top: r.top + p(HEAD_GAP + 4), ..inner }, t.fg, DT_LEFT);
+                ink.bold(13.5, s, RECT { top: r.top + p(HEAD_GAP), ..inner }, mix(t.dim, t.fg, 0.55), DT_LEFT);
                 continue;
             }
             let first = i == 0 || heads[i - 1];
             glass::with_canvas(mem, |g| {
                 if !first && !matches!(row, Row::Styles(_) | Row::Swatches(_) | Row::Preview(1..) | Row::Arrange(1..)) {
-                    glass::fill_rounded_on(g, RECT { bottom: r.top + 1, ..inner }, t.fg, 0.09, 0);
+                    // from where the text starts to the card's edge
+                    let icon = match row {
+                        Row::Adapter(..) | Row::Wifi(..) => p(34),
+                        Row::Item(_, _, Cmd::Uninstall(..)) => p(36),
+                        _ => 0,
+                    };
+                    glass::fill_rounded_on(g, RECT { left: inner.left + icon, top: r.top, right: r.right, bottom: r.top + 1 }, t.fg, 0.09, 0);
                 }
                 if found == Some(i) {
                     // the row a search result opened, until another page opens
@@ -82,19 +89,6 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                     let lw = text_width(mem, body, label).min((inner.right - inner.left) / 2);
                     ink.body(14.5, label, RECT { right: inner.left + lw, ..inner }, t.fg, DT_LEFT);
                     ink.body(14.5, value, RECT { left: inner.left + lw + p(16), ..inner }, t.dim, DT_RIGHT);
-                }
-                Row::State(label, value, tone) => {
-                    let (color, check) = match tone {
-                        Tone::Good => (sidebar::good(&t), true),
-                        Tone::Todo => (t.accent, false),
-                        Tone::Off => (t.dim, false),
-                    };
-                    let lw = text_width(mem, body, label).min((inner.right - inner.left) / 2);
-                    ink.body(14.5, label, RECT { right: inner.left + lw, ..inner }, t.fg, DT_LEFT);
-                    ink.body(14.5, value, RECT { left: inner.left + lw + p(16), right: inner.right - if check { p(22) } else { 0 }, ..inner }, color, DT_RIGHT);
-                    if check {
-                        ink.icon(13.0, "\u{E73E}", inner, color, DT_RIGHT);
-                    }
                 }
                 Row::Progress(label, pct) => {
                     let pct_s = format!("{pct}%");
