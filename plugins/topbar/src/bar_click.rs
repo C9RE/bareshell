@@ -170,10 +170,10 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
                 (Some(&w), true) => {
                     // like the Windows taskbar: the active app's button minimizes it, a minimized one restores, any other raises
                     let fg = GetForegroundWindow();
-                    // the button's cached list can miss a window the app made or swapped while in front (#2211):
-                    // when it does, ask whether the foreground window is still the button's app by identity.
-                    // Never the desktop: it is the file manager's program too, and a click on Files minimized it with all its icons
-                    let active = wins.contains(&fg) || (!fg.is_null() && !winrust_common::desktop::is_desktop(fg) && same_app_window(fg, w));
+                    let active = fg == w || (
+                        BTNS.with_borrow(|buttons| can_infer_active_window(fg, winrust_common::desktop::is_desktop(fg), uncombine(), buttons))
+                        && same_app_window(fg, w)
+                    );
                     toggle_window(w, fg, active && IsIconic(fg) == 0);
                 }
                 _ => {}
@@ -183,9 +183,42 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
     }
 }
 
+/// A grouped button's cached list can miss a foreground window the app just made or swapped (#2211).
+/// A window with its own button, including on another monitor, already belongs to that button.
+/// The desktop is no window of an app: it runs in the file manager's program, and a click on Files minimized it with all its icons.
+fn can_infer_active_window(fg: HWND, desktop: bool, uncombined: bool, buttons: &[Btn]) -> bool {
+    !fg.is_null() && !desktop && !uncombined && !buttons.iter().any(|b| b.wins.contains(&fg))
+}
+
 /// Whether `fg` is a window of the app the button's `w` stands for (#2211): the same executable and, when a
 /// host process needs it to tell hosted apps apart, the same AppUserModelID — the rule the buttons group by
 /// (`grouping::same_app`). Read fresh rather than from the button's cached list, which is what can lag.
 unsafe fn same_app_window(fg: HWND, w: HWND) -> bool {
     grouping::same_app(&exe_of(fg), &win_meta(fg).0, &exe_of(w), &win_meta(w).0)
+}
+
+#[cfg(test)]
+mod window_click_tests {
+    use super::*;
+
+    fn button(w: HWND, mon: isize) -> Btn {
+        Btn { pin: None, wins: vec![w], icon: null_mut(), mon, title: String::new() }
+    }
+
+    #[test]
+    fn a_foreground_window_on_another_button_cannot_activate_this_one() {
+        let clicked = 1usize as HWND;
+        let foreground = 2usize as HWND;
+        assert!(!can_infer_active_window(foreground, false, true, &[button(clicked, 0), button(foreground, 0)]));
+        assert!(!can_infer_active_window(foreground, false, false, &[button(clicked, 0), button(foreground, 1)]));
+    }
+
+    #[test]
+    fn only_grouped_buttons_can_infer_membership_of_unlisted_windows() {
+        let foreground = 2usize as HWND;
+        let buttons = [button(1usize as HWND, 0)];
+        assert!(can_infer_active_window(foreground, false, false, &buttons));
+        assert!(!can_infer_active_window(foreground, false, true, &buttons));
+        assert!(!can_infer_active_window(null_mut(), false, false, &buttons));
+    }
 }
