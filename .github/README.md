@@ -69,6 +69,10 @@ The Settings window now uses the colours of the style you picked for the bar, wi
 
 <p align="center"><img src="readme/settings.webp" width="720" alt="The Settings window: a sidebar with coloured icons, eleven bar styles to choose from and the colours of the current one"></p>
 
+### Our mark on the Start button
+
+The Start button wears the Bareshell mark instead of the Windows logo, in the colour of your bar style.
+
 ### No instructions under the tray icons
 
 The panel behind the tray arrow shows your icons and nothing else. Middle click or Ctrl+click still moves an icon to the bar.

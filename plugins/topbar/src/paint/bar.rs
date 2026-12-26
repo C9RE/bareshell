@@ -112,7 +112,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
                 fill(dc, r, mix(pal().bg, pal().accent, 0.4), rad);
             }
             if i == 0 {
-                // Windows logo in four tiles, lit from the top left; grows a little on hover, squeezes on click
+                // the Bareshell mark; grows a little on hover, squeezes on click
                 start_logo(dc, r, th, tp);
                 continue;
             }
