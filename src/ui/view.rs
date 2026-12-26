@@ -348,7 +348,8 @@ fn installed(b: &mut Build, m: &Model) {
         more => format!("{} parts are not installed", more.len()),
     };
     let list = listed(&m.have);
-    let mut rows = vec![(list.as_str(), sub.as_str())];
+    // the list of everything is too long for the upper line
+    let mut rows = vec![if missing.is_empty() { (sub.as_str(), list.as_str()) } else { (list.as_str(), sub.as_str()) }];
     let back = m.previous.as_deref().map(|p| format!("Go back to version {}", bare(p)));
     if let Some(s) = &back {
         rows.push((s, "The version you had before the last update"));
@@ -545,6 +546,13 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_list_of_everything_fits_its_line() {
+        let v = view(&Model { any: true, have: [true; PARTS.len()], ..model(Page::Installed) }, &wide);
+        let t = v.texts.iter().find(|t| t.s.starts_with("Taskbar, ")).unwrap();
+        assert!(wide(&t.s, t.font) <= t.b[2] - t.b[0]);
+        assert!(v.texts.iter().any(|t| t.s == "Everything is installed"));
+    }
     #[test]
     fn a_missing_settings_app_is_said_and_can_be_added() {
         let have = PARTS.map(|p| !p.names.contains(&"rust-settings"));
