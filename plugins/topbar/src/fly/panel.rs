@@ -17,14 +17,11 @@ pub fn close() {
     close_with(crate::mac(), winrust_common::motion::enabled());
 }
 
-pub(super) fn close_with(glass: bool, motion_enabled: bool) {
+/// Takes the open flyout out of the state: its window, still there, and what it was.
+fn detach_active() -> (HWND, Option<Kind>) {
     unsafe { unfocused_unwatch() };
     let h = FH.replace(null_mut());
-    unsafe {
-        close_start_letters();
-        close_pin_group(h, true);
-        cancel_pin_drag(true);
-    }
+    unsafe { close_start_letters(); close_pin_group(h, true); cancel_pin_drag(true); }
     draw::release_canvas();
     let kind = FLY.replace(None);
     match kind {
@@ -33,12 +30,16 @@ pub(super) fn close_with(glass: bool, motion_enabled: bool) {
         _ => {}
     }
     START_HW.store(0, Release);
+    FLY_HW.store(0, Release);
     READ_TARGET.store(0, Relaxed);
+    (h, kind)
+}
+
+pub(super) fn close_with(glass: bool, motion_enabled: bool) {
+    let (h, kind) = detach_active();
     let fade = should_fade_out(glass, motion_enabled);
     if h.is_null() {
-        if !fade {
-            unsafe { kill_ghost() };
-        }
+        if !fade { unsafe { kill_ghost() }; }
         return;
     }
     unsafe {
@@ -73,13 +74,32 @@ pub(super) fn should_fade_out(glass: bool, motion_enabled: bool) -> bool {
     !glass && motion_enabled
 }
 
+/// Detaches the current flyout for seamless replacement without destroying it yet, keeping foreground ownership on this thread.
+pub(super) fn detach_for_replace() -> HWND {
+    let (h, _) = detach_active();
+    MPICK.take(); MCLOSE.take(); MHEAD_ACT.take();
+    unsafe {
+        kill_ghost();
+        if h.is_null() || IsWindow(h) == 0 { return null_mut(); }
+        if DRAG.replace(0) != 0 && GetCapture() == h { ReleaseCapture(); }
+        KillTimer(h, 1); KillTimer(h, 2); KillTimer(h, 3);
+        if crate::mac() {
+            // the new menu's glass copies the screen while this one is still up: leave it out of the picture
+            SetWindowDisplayAffinity(h, 0x11);
+            windows_sys::Win32::Graphics::Dwm::DwmFlush();
+        }
+        REPLACING.set(h);
+        h
+    }
+}
+
 /// Closes without the fade (another flyout replaces it, or a fullscreen app needs the screen).
 pub fn close_now() {
     close();
     unsafe { kill_ghost() };
 }
 
-unsafe fn kill_ghost() {
+pub(super) unsafe fn kill_ghost() {
     let (g, _, _) = GHOST.replace((null_mut(), 0, (0, 0)));
     if !g.is_null() {
         crate::liquid::forget(g);

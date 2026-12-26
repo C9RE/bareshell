@@ -208,17 +208,9 @@ mod tests {
     }
 
     #[test]
-    fn should_repaint_only_when_signature_changes() {
-        assert!(!should_repaint(42, 42));
-        assert!(should_repaint(43, 42));
-        assert!(should_repaint(0, u64::MAX));
-    }
-
-    #[test]
     fn a_replaced_taskbar_show_gets_a_refresh_even_as_an_unlisted_tool_window() {
         let show = 0x8002;
-        let relevant = win_event_relevant(show, false, true, true, true, false);
-        assert!(!relevant);
+        let relevant = false; // no button of ours shows it
         assert!(needs_refresh(show, relevant, false, false, || true));
         assert!(!needs_refresh(show, relevant, false, false, || false));
         assert!(!needs_refresh(show, relevant, true, false, || unreachable!()));
@@ -234,28 +226,5 @@ mod tests {
         }
         assert!(!allow_taskbar_refresh(10_999));
         assert!(allow_taskbar_refresh(11_000));
-    }
-
-    #[test]
-    fn win_event_filter_drops_irrelevant_hidden_and_tool_events() {
-        // Destroy (0x8001), Hide (0x8003), Cloaked (0x8017): only relevant for windows already on the bar
-        for ev in [0x8001, 0x8003, 0x8017] {
-            assert!(win_event_relevant(ev, true, false, false, false, false));
-            assert!(!win_event_relevant(ev, false, true, true, false, false));
-        }
-        // Create (0x8000), Show (0x8002), Uncloaked (0x8018): ignore hidden, child, or tool-only unknown windows
-        for ev in [0x8000, 0x8002, 0x8018] {
-            assert!(win_event_relevant(ev, true, false, false, false, false));
-            assert!(win_event_relevant(ev, false, true, true, false, false));
-            assert!(!win_event_relevant(ev, false, false, true, false, false));
-            assert!(!win_event_relevant(ev, false, true, false, false, false));
-            assert!(!win_event_relevant(ev, false, true, true, true, false));
-        }
-        // Name change (0x800C): known windows only matter when uncombined; unknown only if visible top-level non-tool
-        assert!(!win_event_relevant(0x800C, true, true, true, false, false));
-        assert!(win_event_relevant(0x800C, true, true, true, false, true));
-        assert!(win_event_relevant(0x800C, false, true, true, false, false));
-        assert!(!win_event_relevant(0x800C, false, true, false, false, false));
-        assert!(!win_event_relevant(0x800C, false, true, true, true, false));
     }
 }

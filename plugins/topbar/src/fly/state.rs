@@ -51,6 +51,7 @@ thread_local! {
     pub(super) static SINK: Cell<(Option<Kind>, Spring)> = const { Cell::new((None, Spring::rest(0.0))) }; // the same of the closing one, and which it is
     pub(super) static JUST: RefCell<(String, u64)> = const { RefCell::new((String::new(), 0)) }; // the app pinned last and when: its row pulses
     pub(super) static GHOST: Cell<(HWND, u64, (i32, i32))> = const { Cell::new((null_mut(), 0, (0, 0))) }; // the closing flyout: window, start, position
+    pub(super) static REPLACING: Cell<HWND> = const { Cell::new(null_mut()) }; // previous flyout kept alive during seamless handoff
     pub(super) static READ_GENERATION: Cell<u64> = const { Cell::new(0) };
     pub(super) static SCAN_NETWORKS: Cell<bool> = const { Cell::new(false) };
     pub(super) static SCAN_SPIN: Cell<u64> = const { Cell::new(0) }; // when the refresh button was pressed
@@ -67,7 +68,13 @@ thread_local! {
 }
 
 
+pub(super) static FLY_HW: AtomicIsize = AtomicIsize::new(0); // current open flyout HWND for keyboard-hook Esc dismissal
 pub(super) static EXE_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// Current open flyout HWND (any kind), readable from the keyboard hook thread.
+pub(crate) fn active_hwnd() -> HWND {
+    FLY_HW.load(Acquire) as HWND
+}
 pub(super) static LOOSE_WORK: OnceLock<(Mutex<Option<(u64, String, isize)>>, Condvar)> = OnceLock::new();
 
 pub(super) struct NetworkSnapshot {
