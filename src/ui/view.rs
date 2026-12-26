@@ -5,9 +5,7 @@
 
 pub(crate) const WIN_W: f32 = 900.0;
 pub(crate) const WIN_H: f32 = 600.0;
-/// The dark strip with the buttons under the shell.
-pub(crate) const STRIP_T: f32 = WIN_H - 84.0;
-/// Left and right margin of the light pages.
+/// Left and right margin of the pages with rows.
 pub(crate) const PAD: f32 = 40.0;
 const ROW_H: f32 = 53.0;
 
@@ -21,7 +19,7 @@ pub(crate) enum Page { Welcome, Choose, Warn, Working, Installed, Trouble, AskRe
 pub(crate) enum Id { Close, Install, Choose, Try, Back, Part(usize), KeepSearch, Update, Changes, Tell, GoBack, Remove, RemoveYes, Security, Retry, CarryOn, Quit }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Look { Primary, Quiet, Danger, Link, RedLink, WhiteLink, Toggle(bool), Cross, Off }
+pub(crate) enum Look { Primary, Quiet, Danger, Link, RedLink, Toggle(bool), Cross, Off }
 
 pub(crate) struct Item { pub id: Id, pub b: Box4, pub label: String, pub look: Look }
 
@@ -31,7 +29,7 @@ impl Font {
     /// (size, weight, letter spacing in px at 1x)
     pub(crate) const fn spec(self) -> (f32, i32, f32) {
         match self {
-            Font::Hero => (60.0, 600, -2.4),
+            Font::Hero => (64.0, 600, -2.6),
             Font::Mid => (40.0, 600, -1.4),
             Font::Title => (34.0, 600, -1.1), Font::Tagline => (25.0, 600, -0.6),
             Font::Lead => (17.0, 400, 0.0),
@@ -43,14 +41,14 @@ impl Font {
     }
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Tone { White, Peach, Ink, Grey }
+pub(crate) enum Tone { White, Peach, Grey }
 
 pub(crate) struct Text { pub s: String, pub b: Box4, pub font: Font, pub tone: Tone, pub center: bool, pub wrap: bool }
 
 #[derive(Default)]
 pub(crate) struct View {
-    pub dark: bool,
-    pub strip: bool,
+    /// Where the top of the shell stands. It travels there from where the last page had it; None: a card without one.
+    pub sun: Option<f32>,
     pub texts: Vec<Text>,
     /// Grouped rows: the box and how many rows it has.
     pub groups: Vec<(Box4, usize)>,
@@ -172,9 +170,25 @@ pub(crate) struct Model {
     pub message: String,     // an error of something small, on the page it happened
 }
 
+/// The shell is up on the first page, rises with an install, only shows its edge under rows, and sets when Bareshell goes.
+fn sun(m: &Model) -> f32 {
+    match m.page {
+        Page::Welcome => 322.0,
+        Page::Working => 470.0 - 250.0 * m.progress.clamp(0.0, 1.0),
+        Page::WentBack => 372.0,
+        Page::AskRemove => 440.0,
+        Page::Removed => DOWN,
+        // a line of text stands between the buttons
+        Page::Choose if !m.message.is_empty() => DOWN,
+        Page::Choose | Page::Warn | Page::Installed | Page::Trouble => 562.0,
+    }
+}
+/// Below the window, its glow too.
+pub(crate) const DOWN: f32 = WIN_H + 90.0;
+
 /// `width(text, font)` measures one line.
 pub(crate) fn view(m: &Model, width: &dyn Fn(&str, Font) -> f32) -> View {
-    let mut v = View { dark: matches!(m.page, Page::Welcome | Page::Working), ..Default::default() };
+    let mut v = View { sun: Some(sun(m)), ..Default::default() };
     if m.page != Page::Working {
         v.items.push(Item { id: Id::Close, b: [WIN_W - 46.0, 0.0, WIN_W, 32.0], label: String::new(), look: Look::Cross });
     }
@@ -190,21 +204,9 @@ pub(crate) fn view(m: &Model, width: &dyn Fn(&str, Font) -> f32) -> View {
             b.para(&m.warn, 96.0, WIN_H - 100.0);
             b.foot(Some((Id::Back, "Back", Look::Link)), (Id::Install, "Install anyway", Look::Primary));
         }
-        Page::AskRemove => {
-            b.head("Remove Bareshell?", "");
-            b.para("The Windows taskbar, File Explorer, Task Manager and Windows Search come back, with the settings they had before.\n\nThe screen goes blank for a few seconds while they do.", 96.0, 260.0);
-            b.foot(Some((Id::Back, "Keep Bareshell", Look::Link)), (Id::RemoveYes, "Remove", Look::Danger));
-        }
-        Page::WentBack => {
-            b.head(&format!("You're back on version {}", m.version.trim_start_matches('v')), "");
-            b.para("The version you left won't install by itself. You can update again whenever you like.", 96.0, 200.0);
-            b.foot(None, (Id::Quit, "Close", Look::Quiet));
-        }
-        Page::Removed => {
-            b.head("Bareshell is removed", "");
-            b.para("Windows is back to its own taskbar, File Explorer and Task Manager.", 96.0, 200.0);
-            b.foot(None, (Id::Quit, "Close", Look::Quiet));
-        }
+        Page::AskRemove => b.say("Remove Bareshell?", "The Windows taskbar, File Explorer, Task Manager and Windows Search come back, with the settings they had before.\n\nThe screen goes blank for a few seconds while they do.", (Id::RemoveYes, "Remove", Look::Danger), Some((Id::Back, "Keep Bareshell"))),
+        Page::WentBack => b.say(&format!("You're back on version {}", m.version.trim_start_matches('v')), "The version you left won't install by itself. You can update again whenever you like.", (Id::Quit, "Close", Look::Primary), None),
+        Page::Removed => b.say("Bareshell is removed", "Windows is back to its own taskbar, File Explorer and Task Manager.", (Id::Quit, "Close", Look::Primary), None),
     }
     b.v
 }
@@ -215,13 +217,40 @@ impl Build<'_> {
         self.v.texts.push(Text { s: s.into(), b, font, tone, center, wrap });
     }
     fn head(&mut self, title: &str, sub: &str) {
-        self.text(title, [PAD, 32.0, WIN_W - 60.0, 78.0], Font::Title, Tone::Ink, false, false);
+        self.text(title, [PAD, 32.0, WIN_W - 60.0, 78.0], Font::Title, Tone::White, false, false);
         if !sub.is_empty() {
             self.text(sub, [PAD, 80.0, WIN_W - PAD, 104.0], Font::Body, Tone::Grey, false, false);
         }
     }
     fn para(&mut self, s: &str, top: f32, bottom: f32) {
         self.text(s, [PAD, top, WIN_W - PAD - 100.0, bottom], Font::Body, Tone::Grey, false, true);
+    }
+    /// A page that says one thing: title, a few lines and its buttons in the middle.
+    fn say(&mut self, title: &str, s: &str, main: (Id, &str, Look), other: Option<(Id, &str)>) {
+        self.text(title, [40.0, 84.0, WIN_W - 40.0, 138.0], Font::Mid, Tone::White, true, false);
+        const WIDE: f32 = 520.0;
+        // a line may break early: count with less than the real width
+        let lines: f32 = s.split('\n').map(|l| ((self.w)(l, Font::Lead) / (WIDE - 60.0)).ceil().max(1.0)).sum();
+        let bottom = 152.0 + lines * 24.0;
+        self.text(s, [(WIN_W - WIDE) / 2.0, 152.0, (WIN_W + WIDE) / 2.0, bottom], Font::Lead, Tone::Grey, true, true);
+        self.middle(main, bottom + 44.0);
+        if let Some((id, label)) = other {
+            self.links(&[(id, label)], bottom + 92.0);
+        }
+    }
+    /// The main button in the middle of the page.
+    fn middle(&mut self, (id, label, look): (Id, &str, Look), mid: f32) {
+        let half = (self.w)(label, Font::Row).ceil() / 2.0 + 34.0;
+        self.v.items.push(Item { id, b: [WIN_W / 2.0 - half, mid - 23.0, WIN_W / 2.0 + half, mid + 23.0], label: label.into(), look });
+    }
+    /// Links next to each other in the middle of the page.
+    fn links(&mut self, all: &[(Id, &str)], mid: f32) {
+        const GAP: f32 = 36.0;
+        let w: f32 = all.iter().map(|(_, s)| (self.w)(s, Font::Row).ceil() + 2.0).sum::<f32>() + GAP * (all.len() - 1) as f32;
+        let mut x = (WIN_W - w) / 2.0;
+        for (id, s) in all {
+            x = self.link(*id, s, Look::Link, x, mid) + GAP;
+        }
     }
     /// A pill as wide as its label, its right end at `right`.
     fn pill(&mut self, id: Id, label: &str, look: Look, right: f32, mid: f32, small: bool) -> f32 {
@@ -246,7 +275,7 @@ impl Build<'_> {
         self.v.groups.push(([PAD, top, WIN_W - PAD, top + ROW_H * rows.len() as f32], rows.len()));
         for (k, (title, sub)) in rows.iter().enumerate() {
             let t = top + ROW_H * k as f32;
-            self.text(title, [PAD + 16.0, t + 7.0, WIN_W - PAD - 260.0, t + 28.0], Font::Row, Tone::Ink, false, false);
+            self.text(title, [PAD + 16.0, t + 7.0, WIN_W - PAD - 260.0, t + 28.0], Font::Row, Tone::White, false, false);
             self.text(sub, [PAD + 16.0, t + 28.0, WIN_W - PAD - 80.0, t + 48.0], Font::Small, Tone::Grey, false, false);
         }
         top
@@ -258,9 +287,8 @@ impl Build<'_> {
 }
 
 fn welcome(b: &mut Build, m: &Model) {
-    b.v.strip = true;
-    b.text("Bareshell", [0.0, 34.0, WIN_W, 98.0], Font::Hero, Tone::White, true, false);
-    b.text(winrust_common::project::TAGLINE, [0.0, 100.0, WIN_W, 136.0], Font::Tagline, Tone::Peach, true, false);
+    b.text("Bareshell", [0.0, 34.0, WIN_W, 102.0], Font::Hero, Tone::White, true, false);
+    b.text(winrust_common::project::TAGLINE, [0.0, 102.0, WIN_W, 136.0], Font::Tagline, Tone::Peach, true, false);
     let (line, last) = if !m.admin {
         ("This needs an administrator.", "Right-click the installer and choose Run as administrator.".to_string())
     } else if !m.message.is_empty() {
@@ -268,15 +296,13 @@ fn welcome(b: &mut Build, m: &Model) {
     } else {
         ("A faster, lighter Windows desktop. Built on WinRust, with thanks to its authors.", "Replaces the taskbar, File Explorer and Task Manager. You can go back at any time.".to_string())
     };
-    b.text(line, [40.0, 154.0, WIN_W - 40.0, 180.0], Font::Lead, Tone::White, true, false);
-    b.text(&last, [40.0, 180.0, WIN_W - 40.0, 204.0], Font::Body, Tone::Peach, true, false);
-    let mid = (STRIP_T + WIN_H) / 2.0;
+    b.text(line, [40.0, 148.0, WIN_W - 40.0, 174.0], Font::Lead, Tone::White, true, false);
+    b.text(&last, [40.0, 174.0, WIN_W - 40.0, 198.0], Font::Body, Tone::Grey, true, false);
     if m.admin {
-        let r = b.link(Id::Choose, "Choose what to install", Look::WhiteLink, 32.0, mid);
-        b.link(Id::Try, "Try the taskbar for 15 minutes", Look::WhiteLink, r + 28.0, mid);
-        b.pill(Id::Install, "Install", Look::Primary, WIN_W - 32.0, mid, false);
+        b.middle((Id::Install, "Install", Look::Primary), 238.0);
+        b.links(&[(Id::Choose, "Choose what to install"), (Id::Try, "Try the taskbar for 15 minutes")], 284.0);
     } else {
-        b.pill(Id::Quit, "Close", Look::Primary, WIN_W - 32.0, mid, false);
+        b.middle((Id::Quit, "Close", Look::Primary), 238.0);
     }
 }
 
@@ -311,8 +337,8 @@ fn choose(b: &mut Build, m: &Model) {
 
 fn working(b: &mut Build, m: &Model) {
     b.text(&m.doing, [30.0, 68.0, WIN_W - 30.0, 122.0], Font::Mid, Tone::White, true, false);
-    b.v.bar = Some(([270.0, 146.0, 630.0, 152.0], m.progress.clamp(0.0, 1.0)));
-    b.text("Your Windows settings are saved first, so you can go back.", [40.0, 170.0, WIN_W - 40.0, 194.0], Font::Body, Tone::Peach, true, false);
+    b.v.bar = Some(([290.0, 146.0, 610.0, 150.0], m.progress.clamp(0.0, 1.0)));
+    b.text("Your Windows settings are saved first, so you can go back.", [40.0, 170.0, WIN_W - 40.0, 194.0], Font::Body, Tone::Grey, true, false);
 }
 
 fn version_line(m: &Model) -> String {
@@ -429,7 +455,7 @@ pub(crate) const POPUP_H: f32 = 164.0;
 /// The card in the corner of the screen when a new version is out.
 pub(crate) fn popup(version: &str, width: &dyn Fn(&str, Font) -> f32) -> View {
     let mut b = Build { v: View::default(), w: width };
-    b.text(&format!("Bareshell {} is ready", version.trim_start_matches('v')), [24.0, 20.0, POPUP_W - 24.0, 48.0], Font::Card, Tone::Ink, false, false);
+    b.text(&format!("Bareshell {} is ready", version.trim_start_matches('v')), [24.0, 20.0, POPUP_W - 24.0, 48.0], Font::Card, Tone::White, false, false);
     b.text("Your current version is kept, so you can go back.", [24.0, 52.0, POPUP_W - 24.0, 76.0], Font::Small, Tone::Grey, false, false);
     let mid = POPUP_H - 42.0;
     let mut x = 24.0;
@@ -520,6 +546,20 @@ mod tests {
                 assert!(g[3] <= WIN_H - 72.0, "{:?}: a group runs into the buttons", m.page);
             }
         }
+    }
+
+    #[test]
+    fn the_shell_stays_clear_of_the_words() {
+        for m in all() {
+            let v = view(&m, &wide);
+            let top = v.sun.unwrap();
+            // under rows only its edge shows, between the two buttons
+            if m.page == Page::Welcome || m.page == Page::Working || top >= DOWN {
+                assert!(v.texts.iter().map(|t| t.b).chain(v.items.iter().map(|i| i.b)).all(|b| b[3] <= top), "{:?}", m.page);
+            }
+        }
+        let at = |progress| view(&Model { progress, ..model(Page::Working) }, &wide).sun.unwrap();
+        assert!(at(0.0) > at(0.5) && at(0.5) > at(1.0), "it rises");
     }
 
     #[test]

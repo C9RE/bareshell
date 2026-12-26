@@ -55,7 +55,7 @@ pub(crate) unsafe fn with_ui<T>(screen: HDC, size: (f32, f32), s: f32, f: impl F
     let mut g = null_mut::<GpGraphics>();
     GdipCreateFromHDC(dc, &mut g);
     GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
-    let r = f(&Ui { dc, g, s });
+    let r = f(&Ui { dc, g, s, low: Cell::new(0.0) });
     GdipDeleteGraphics(g);
     then(dc, bmp);
     SelectObject(dc, old);
@@ -72,7 +72,17 @@ unsafe fn paint(hwnd: HWND) {
     let m = model();
     with_ui(hdc, (WIN_W, WIN_H), scale(), |ui| {
         let v = view(&m, &|s, f| ui.width(s, f));
-        page(ui, &v, HOVER.get(), FOCUS.get());
+        let now = tick();
+        let going = MOTION.with_borrow_mut(|k| {
+            k.meet(m.page, &v, now);
+            k.paint(now, |m| page(ui, &v, HOVER.get(), FOCUS.get(), m));
+            k.going(now)
+        });
+        if going {
+            SetTimer(hwnd, FRAMES, 10, None);
+        } else {
+            KillTimer(hwnd, FRAMES);
+        }
         VIEW.with(|c| c.replace(v));
     }, |dc, _| { BitBlt(hdc, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY); });
     EndPaint(hwnd, &ps);
@@ -82,6 +92,10 @@ thread_local! {
     /// The page as last painted: what is on screen is what can be pressed.
     static VIEW: std::cell::RefCell<View> = std::cell::RefCell::new(View::default());
 }
+
+/// Paints the next frame while something moves; it stops by itself.
+const FRAMES: usize = 2;
+thread_local! { static MOTION: std::cell::RefCell<Motion> = const { std::cell::RefCell::new(Motion::new()) }; }
 
 fn live(i: &Item) -> bool {
     i.look != Look::Off
@@ -170,6 +184,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             SHOWN_PROGRESS.set(now + (to - now).max(0.0) * 0.02);
             repaint();
         }
+        WM_TIMER if wp == FRAMES => repaint(),
         WM_DPICHANGED => {
             let r = &*(lp as *const RECT);
             SetWindowPos(hwnd, null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER);
@@ -181,7 +196,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     0
 }
 
-/// `--shots <folder>` (debug builds): every page as a .bmp, without a screen, an install or a change to the PC.
+/// `WINRUST_SHOTS=<folder>` (debug builds): every page as a .bmp, without a screen, an install or a change to the PC.
 #[cfg(debug_assertions)]
 pub(crate) fn shots(dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
@@ -205,7 +220,7 @@ pub(crate) fn shots(dir: &Path) -> std::io::Result<()> {
             unsafe {
                 let screen = GetDC(null_mut());
                 let mut file = Vec::new();
-                with_ui(screen, (WIN_W, WIN_H), s, |ui| page(ui, &view(m, &|t, f| ui.width(t, f)), None, *focus), |dc, bmp| file = bmp_file(dc, bmp));
+                with_ui(screen, (WIN_W, WIN_H), s, |ui| { let v = view(m, &|t, f| ui.width(t, f)); page(ui, &v, None, *focus, &Moving::still(&v)) }, |dc, bmp| file = bmp_file(dc, bmp));
                 ReleaseDC(null_mut(), screen);
                 fs::write(dir.join(format!("{name}@{s}.bmp")), file)?;
             }
@@ -213,7 +228,7 @@ pub(crate) fn shots(dir: &Path) -> std::io::Result<()> {
         unsafe {
             let screen = GetDC(null_mut());
             let mut file = Vec::new();
-            with_ui(screen, (POPUP_W, POPUP_H), s, |ui| page(ui, &popup("v1.0.1", &|t, f| ui.width(t, f)), None, None), |dc, bmp| file = bmp_file(dc, bmp));
+            with_ui(screen, (POPUP_W, POPUP_H), s, |ui| { let v = popup("v1.0.1", &|t, f| ui.width(t, f)); page(ui, &v, None, None, &Moving::still(&v)) }, |dc, bmp| file = bmp_file(dc, bmp));
             ReleaseDC(null_mut(), screen);
             fs::write(dir.join(format!("b-popup@{s}.bmp")), file)?;
         }

@@ -28,7 +28,7 @@ unsafe fn paint(hwnd: HWND) {
         let (w, h) = (spx(c.scale, POPUP_W), spx(c.scale, POPUP_H));
         c.view = with_ui(hdc, (POPUP_W, POPUP_H), c.scale, |ui| {
             let v = popup(&c.version, &|t, f| ui.width(t, f));
-            page(ui, &v, c.hover, None);
+            page(ui, &v, c.hover, None, &Moving::still(&v));
             v
         }, |dc, _| { BitBlt(hdc, 0, 0, w, h, dc, 0, 0, SRCCOPY); });
     });

@@ -1,5 +1,5 @@
-//! The shell behind the welcome and progress pages: one picture, fitted once per window size. scripts/wallpaper.py of the
-//! website draws it.
+//! The shell behind every page: one picture, fitted once per window size and moved up and down as a whole.
+//! scripts/wallpaper.py of the website draws it.
 use super::*;
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::core::Interface;
@@ -8,7 +8,11 @@ const PICTURE: &[u8] = include_bytes!("../../assets/shell.jpg");
 
 thread_local! { static DONE: Cell<(HBITMAP, i32, i32)> = const { Cell::new((null_mut(), 0, 0)) }; }
 
-pub(crate) unsafe fn paint(ui: &Ui) {
+/// Where the top of the shell is in the picture, logical px.
+const TOP: f32 = 178.0;
+
+/// The night with the shell's top at `top`, over what is there: 1.0 covers it, less lets it through.
+pub(crate) unsafe fn paint(ui: &Ui, top: f32, cover: f32) {
     let (w, h) = (ui.px(WIN_W), ui.px(WIN_H));
     let (mut bmp, dw, dh) = DONE.get();
     if bmp.is_null() || (dw, dh) != (w, h) {
@@ -18,7 +22,16 @@ pub(crate) unsafe fn paint(ui: &Ui) {
     }
     let dc = CreateCompatibleDC(ui.dc);
     let old = SelectObject(dc, bmp);
-    BitBlt(ui.dc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+    // GDI+ keeps shapes back until it has to draw: let them out before GDI goes over them
+    GdipFlush(ui.g, FlushIntentionSync);
+    let down = ui.px((top - TOP).max(0.0)).min(h);
+    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (cover.clamp(0.0, 1.0) * 255.0).round() as u8, AlphaFormat: 0 };
+    if down > 0 {
+        AlphaBlend(ui.dc, 0, 0, w, down, dc, 0, 0, 1, 1, blend); // above the picture the night goes on, one colour
+    }
+    if down < h {
+        AlphaBlend(ui.dc, 0, down, w, h - down, dc, 0, 0, w, h - down, blend);
+    }
     SelectObject(dc, old);
     DeleteDC(dc);
 }
