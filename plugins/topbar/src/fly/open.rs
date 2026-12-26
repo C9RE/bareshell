@@ -149,7 +149,8 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             } else {
                 (bar_top_y - if w7 { 0 } else { sc(8) } - h).max(mt + sc(8))
             };
-            let hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | if glass { 0 } else { WS_EX_LAYERED }, class.as_ptr(), null(), WS_POPUP, x, if animate { fy + sc(14) } else { fy }, w, h, null_mut(), null_mut(), GetModuleHandleW(null()), null());
+            begin_rise(k);
+            let hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | if glass { 0 } else { WS_EX_LAYERED }, class.as_ptr(), null(), WS_POPUP, x, if animate { fy + rise() } else { fy }, w, h, null_mut(), null_mut(), GetModuleHandleW(null()), null());
             if hw.is_null() { return null_mut(); }
             if quiet {
                 // nothing of it is on screen: the pointer and its wheel go to what is under it
@@ -158,7 +159,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             if glass {
                 crate::mac_glass(hw); // also tells Windows not to round the window: the glass has its own corners
             } else {
-                SetLayeredWindowAttributes(hw, 0, if animate { 0 } else { 255 }, LWA_ALPHA); // starts invisible, anim_step fades it in
+                SetLayeredWindowAttributes(hw, 0, if animate { opacity(RISE.get().at(now_ms()).0) } else { 255 }, LWA_ALPHA); // starts invisible, anim_step fades it in
             }
             if k == Kind::Start {
                 // accept file drops (an app dragged onto the panel is added to Start); the bar may be elevated, so lift UIPI for them
@@ -174,7 +175,6 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             }
             FIN.set((x, fy));
             FIN_TOP.set(at_top());
-            T0.set(now_ms());
             ICON_WAIT.set(false);
             if !glass {
                 let rgn = if w7 { start_region(w, h) } else { CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)) };
@@ -198,7 +198,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             job.join().unwrap();
             drain_ready_icons();
             enqueue_missing_icons();
-            T0.set(now_ms()); // start the fade with the complete list
+            begin_rise(k); // start the fade with the complete list
         }
         if k == Kind::Start || k == Kind::Tools || glass {
             // The fade changes only opacity and position. Draw Start before it begins.

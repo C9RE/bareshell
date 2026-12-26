@@ -2,6 +2,7 @@
 
 use super::*;
 use windows_sys::core::GUID;
+use winrust_common::motion::Spring;
 
 thread_local! {
     pub(super) static READING: Cell<Option<u32>> = const { Cell::new(None) };
@@ -46,6 +47,8 @@ thread_local! {
     pub(super) static FIN_TOP: Cell<bool> = const { Cell::new(false) }; // fixed top rather than fixed bottom on resize
     pub(super) static ICON_WAIT: Cell<bool> = const { Cell::new(false) }; // ICON_TIMER runs on the open panel
     pub(super) static T0: Cell<u64> = const { Cell::new(0) }; // when it started opening
+    pub(super) static RISE: Cell<Spring> = const { Cell::new(Spring::rest(1.0)) }; // how far the open flyout has come up: 0 not at all, 1 at its place
+    pub(super) static SINK: Cell<(Option<Kind>, Spring)> = const { Cell::new((None, Spring::rest(0.0))) }; // the same of the closing one, and which it is
     pub(super) static JUST: RefCell<(String, u64)> = const { RefCell::new((String::new(), 0)) }; // the app pinned last and when: its row pulses
     pub(super) static GHOST: Cell<(HWND, u64, (i32, i32))> = const { Cell::new((null_mut(), 0, (0, 0))) }; // the closing flyout: window, start, position
     pub(super) static READ_GENERATION: Cell<u64> = const { Cell::new(0) };

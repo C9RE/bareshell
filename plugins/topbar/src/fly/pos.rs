@@ -212,7 +212,7 @@ unsafe fn place_at_bar(k: Kind, bar: RECT, top: bool) {
 unsafe fn settle(x: i32, y: i32, w: i32, h: i32) {
     let hw = FH.get();
     let glass = crate::mac(); // no slide-in, and the glass has its own corners
-    let rise = if glass { 0 } else { ((1.0 - opening_opacity(now_ms())) * sc(14) as f32) as i32 }; // where the slide-in is now
+    let rise = if glass { 0 } else { rise() }; // where the slide-in is now
     SetWindowPos(hw, null_mut(), x, y + rise, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
     if !glass {
         SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);
@@ -253,7 +253,7 @@ pub(super) unsafe fn resize_state_panel(hw: HWND, k: Kind) {
     let y = if FIN_TOP.get() { y } else { y + r.bottom - h };
     FIN.set((x, y));
     // the glass does not rise as it fades in, and cuts its own corners (liquid.rs)
-    let offset = if crate::mac() || !winrust_common::motion::enabled() { 0 } else { ((1.0 - opening_opacity(now_ms())) * sc(14) as f32) as i32 };
+    let offset = if crate::mac() { 0 } else { rise() };
     SetWindowPos(hw, null_mut(), x, y + offset, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
     if !crate::mac() {
         SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);

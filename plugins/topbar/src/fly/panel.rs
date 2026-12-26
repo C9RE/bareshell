@@ -1,6 +1,7 @@
 //! topbar flyouts: window lifecycle, animation, and open/close triggers.
 
 use super::*;
+use winrust_common::motion::Spring;
 
 pub fn init(hi: HINSTANCE) {
     pinned_load();
@@ -25,7 +26,8 @@ pub(super) fn close_with(glass: bool, motion_enabled: bool) {
         cancel_pin_drag(true);
     }
     draw::release_canvas();
-    match FLY.replace(None) {
+    let kind = FLY.replace(None);
+    match kind {
         Some(Kind::Start) => start_changed(),
         Some(Kind::Menu) => { MPICK.take(); } // release a pin's shell context menu even on dismissal
         _ => {}
@@ -54,6 +56,7 @@ pub(super) fn close_with(glass: bool, motion_enabled: bool) {
         kill_ghost();
         if fade {
             GHOST.set((h, now_ms(), FIN.get()));
+            SINK.set((kind, RISE.get().turn(0.0, now_ms()))); // from where it is, however far it had come up
             KillTimer(h, 1);
             KillTimer(h, 2);
             winrust_common::frames::next(h, 3);
@@ -84,18 +87,32 @@ unsafe fn kill_ghost() {
     }
 }
 
-pub(super) fn opening_opacity(now: u64) -> f32 {
-    if !winrust_common::motion::enabled() {
-        return 1.0; // there at once with Windows' animation effects off
-    }
-    let t = (now.saturating_sub(T0.get()) as f32 / 220.0).min(1.0);
-    1.0 - (1.0 - t).powi(3)
+/// Starts the open flyout's way up, `k` being which it is. Closed a moment ago and still on its way down, it turns
+/// around where it is.
+pub(super) unsafe fn begin_rise(k: Kind) {
+    let now = now_ms();
+    T0.set(now);
+    let (was, sink) = SINK.replace((None, Spring::rest(0.0)));
+    RISE.set(if was == Some(k) && !sink.settled(now, GONE) { sink.turn(1.0, now) } else { Spring::new(0.0, 0.0, 1.0, now) });
+}
+
+const GONE: f32 = 0.01;
+
+/// How opaque a flyout is that has come up so far.
+pub(super) fn opacity(p: f32) -> u8 {
+    (p.clamp(0.0, 1.0) * 255.0) as u8
+}
+
+/// How far below its place the open flyout is right now.
+pub(super) fn rise() -> i32 {
+    ((1.0 - RISE.get().at(unsafe { now_ms() }).0) * sc(14) as f32).round() as i32
 }
 
 /// One frame of a flyout fade: opening rises up from the bar while fading in, closing fades out while sinking back down.
+/// Either can turn into the other on its way.
 pub(super) unsafe fn anim_step(hw: HWND) {
     let now = now_ms();
-    let (g, gt0, gpos) = GHOST.get();
+    let (g, _, gpos) = GHOST.get();
     if crate::mac() {
         if hw == g {
             kill_ghost();
@@ -123,21 +140,22 @@ pub(super) unsafe fn anim_step(hw: HWND) {
         return;
     }
     if hw == g {
-        let t = (now.saturating_sub(gt0) as f32 / 150.0).min(1.0);
-        let q = t * t;
-        SetLayeredWindowAttributes(hw, 0, ((1.0 - q) * 255.0) as u8, LWA_ALPHA);
-        SetWindowPos(hw, null_mut(), gpos.0, gpos.1 + (q * sc(10) as f32) as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        if t >= 1.0 {
+        let s = SINK.get().1;
+        let p = s.at(now).0;
+        SetLayeredWindowAttributes(hw, 0, opacity(p), LWA_ALPHA);
+        SetWindowPos(hw, null_mut(), gpos.0, gpos.1 + ((1.0 - p) * sc(14) as f32) as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if p <= GONE || s.settled(now, GONE) {
             kill_ghost();
         } else {
             winrust_common::frames::next(hw, 3);
         }
     } else if hw == FH.get() {
-        let p = opening_opacity(now);
-        SetLayeredWindowAttributes(hw, 0, (p * 255.0) as u8, LWA_ALPHA);
+        let s = RISE.get();
+        let done = s.settled(now, GONE / 2.0);
+        SetLayeredWindowAttributes(hw, 0, if done { 255 } else { opacity(s.at(now).0) }, LWA_ALPHA);
         let (x, y) = FIN.get();
-        SetWindowPos(hw, null_mut(), x, y + ((1.0 - p) * sc(14) as f32) as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        if now.saturating_sub(T0.get()) >= 220 {
+        SetWindowPos(hw, null_mut(), x, y + if done { 0 } else { rise() }, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if done {
             if is_open(Kind::Cal) { hover_calendar(hw); }
             KillTimer(hw, 3);
         } else {
@@ -188,7 +206,7 @@ pub(crate) fn move_over_pill(x: i32) {
             let x = x.min(mon[2] - sc(size(Kind::Start).0) - sc(8)).max(mon[0] + sc(8));
             let y = FIN.get().1;
             FIN.set((x, y));
-            let rise = if crate::mac() || !winrust_common::motion::enabled() { 0 } else { sc(14) };
+            let rise = if crate::mac() { 0 } else { rise() };
             SetWindowPos(FH.get(), null_mut(), x, y + rise, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         });
     }
@@ -246,7 +264,7 @@ pub(crate) fn toggle_month(cx: i32, top: i32) {
             let x = (cx - w / 2).min(mon[2] - w - sc(8)).max(mon[0] + sc(8));
             FIN.set((x, top));
             FIN_TOP.set(true);
-            let rise = if crate::mac() || !winrust_common::motion::enabled() { 0 } else { sc(14) };
+            let rise = if crate::mac() { 0 } else { rise() };
             SetWindowPos(FH.get(), null_mut(), x, top + rise, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             hover_calendar(FH.get());
         });

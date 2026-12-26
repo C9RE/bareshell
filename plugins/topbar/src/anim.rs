@@ -19,6 +19,7 @@ pub(super) struct BarSlide {
     show_ms: f32,
     hide_ms: f32,
     last_pos: Option<(i32, i32)>,
+    turn: Option<f32>, // sent back on its way: the speed it had then (progress per ms)
 }
 
 impl BarSlide {
@@ -28,8 +29,16 @@ impl BarSlide {
             return self.target;
         }
         let dur = span * if self.target > self.p0 { self.show_ms } else { self.hide_ms };
-        let t = (now.saturating_sub(self.t0) as f32 / dur).clamp(0.0, 1.0);
-        self.p0 + (self.target - self.p0) * t
+        let ms = now.saturating_sub(self.t0) as f32;
+        let t = (ms / dur).clamp(0.0, 1.0);
+        // turned around, it first loses the speed it had: it swings back instead of bouncing off
+        let carry = self.turn.map_or(0.0, |v| (v - (self.target - self.p0) / dur) * ms * (1.0 - t) * (1.0 - t));
+        (self.p0 + (self.target - self.p0) * t + carry).clamp(0.0, 1.0)
+    }
+
+    /// Its speed now, in progress per ms.
+    fn speed(self, now: u64) -> f32 {
+        (self.progress(now + 1) - self.progress(now.saturating_sub(1).max(self.t0))) / (now + 1 - now.saturating_sub(1).max(self.t0)) as f32
     }
 }
 
@@ -204,7 +213,7 @@ pub(super) unsafe fn bar_anim(hwnd: HWND) {
         return;
     }
     let (show_ms, hide_ms) = slide_durations();
-    BAR_SLIDE.set(Some(BarSlide { t0: now_ms(), p0: cur, target, show_ms, hide_ms, last_pos: None }));
+    BAR_SLIDE.set(Some(BarSlide { t0: now_ms(), p0: cur, target, show_ms, hide_ms, last_pos: None, turn: BAR_SLIDE.get().map(|s| s.speed(now_ms())) }));
     set_hi_res_timer(true);
     SetTimer(hwnd, 5, BAR_TIMER_MS, None);
 }
@@ -219,7 +228,7 @@ pub(super) unsafe fn bar_step(hwnd: HWND) {
     };
     if slide.target != target {
         let (show_ms, hide_ms) = slide_durations();
-        slide = BarSlide { t0: now, p0: BAR_P.get(), target, show_ms, hide_ms, last_pos: slide.last_pos };
+        slide = BarSlide { t0: now, p0: BAR_P.get(), target, show_ms, hide_ms, last_pos: slide.last_pos, turn: Some(slide.speed(now)) };
     }
     let p = slide.progress(now);
     BAR_P.set(p);
@@ -269,7 +278,7 @@ mod tests {
 
     #[test]
     fn bar_slide_tracks_wall_clock_without_frame_cap_or_reset() {
-        let slide = BarSlide { t0: 1000, p0: 0.0, target: 1.0, show_ms: 380.0, hide_ms: 240.0, last_pos: None };
+        let slide = BarSlide { t0: 1000, p0: 0.0, target: 1.0, show_ms: 380.0, hide_ms: 240.0, last_pos: None, turn: None };
         // A 150 ms DWM stall jumps to the real elapsed ratio rather than clamping dt to 50 ms.
         assert!((slide.progress(1190) - 0.5).abs() < 0.01);
         assert_eq!(slide.progress(1380), 1.0);
@@ -277,16 +286,30 @@ mod tests {
         assert!(!should_start_slide(Some(slide), 0.5, 1.0));
         // Reversing mid-slide restarts from the current progress with proportional remaining duration.
         assert!(should_start_slide(Some(slide), 0.5, 0.0));
-        let rev = BarSlide { t0: 2000, p0: 0.5, target: 0.0, show_ms: 380.0, hide_ms: 240.0, last_pos: None };
+        let rev = BarSlide { t0: 2000, p0: 0.5, target: 0.0, show_ms: 380.0, hide_ms: 240.0, last_pos: None, turn: None };
         assert!((rev.progress(2060) - 0.25).abs() < 0.01);
         assert_eq!(rev.progress(2120), 0.0);
         // The dock keeps its faster timing: in in a fifth of a second, out in a seventh.
-        let dock = BarSlide { t0: 1000, p0: 0.0, target: 1.0, show_ms: 200.0, hide_ms: 150.0, last_pos: None };
+        let dock = BarSlide { t0: 1000, p0: 0.0, target: 1.0, show_ms: 200.0, hide_ms: 150.0, last_pos: None, turn: None };
         assert!((dock.progress(1100) - 0.5).abs() < 0.01);
         assert_eq!(dock.progress(1200), 1.0);
-        let dock_out = BarSlide { t0: 2000, p0: 1.0, target: 0.0, show_ms: 200.0, hide_ms: 150.0, last_pos: None };
+        let dock_out = BarSlide { t0: 2000, p0: 1.0, target: 0.0, show_ms: 200.0, hide_ms: 150.0, last_pos: None, turn: None };
         assert!((dock_out.progress(2075) - 0.5).abs() < 0.01);
         assert_eq!(dock_out.progress(2150), 0.0);
+    }
+
+    #[test]
+    fn a_bar_sent_back_on_its_way_turns_without_a_jolt() {
+        let up = BarSlide { t0: 1000, p0: 0.0, target: 1.0, show_ms: 380.0, hide_ms: 240.0, last_pos: None, turn: None };
+        let (p, v) = (up.progress(1190), up.speed(1190));
+        assert!(v > 0.0);
+        let back = BarSlide { t0: 1190, p0: p, target: 0.0, turn: Some(v), ..up };
+        assert_eq!(back.progress(1190), p);
+        assert!((back.speed(1191) - v).abs() < 0.0006, "it still has the speed it had");
+        assert!(back.progress(1194) > p);
+        assert_eq!(back.progress(1190 + 120), 0.0);
+        let way: Vec<f32> = (0..=120).map(|t| back.progress(1190 + t)).collect();
+        assert!(way.windows(2).all(|w| (w[0] - w[1]).abs() < 0.02), "no jump anywhere");
     }
 
     #[test]
