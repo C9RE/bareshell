@@ -208,9 +208,7 @@ fn copying() -> bool {
 /// After our bar is gone: the Windows taskbar is not only there but shows something; else Explorer starts once more. False
 /// when it had to. Not while it copies files: an empty taskbar lasts until the next sign-in, half a copy stays half.
 pub fn ensure_taskbar_drawn() -> bool {
-    if !crate::win11() {
-        return true;
-    }
+    if !crate::win11() { return true; }
     wait(80, taskbar_drawn);
     let drawn = taskbar_drawn() || copying();
     if !drawn {

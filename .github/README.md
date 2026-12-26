@@ -60,6 +60,16 @@ Disk Cleaner, Safely Remove Hardware and Remove Windows junk no longer show when
 
 One window to install, update, go back and remove. If your antivirus takes a file halfway, that part is undone and the window tells you which file it was. The two tools that delete Windows apps and add Defender exceptions, debloat and purge, are not inside.
 
+### No second Notepad
+
+The original can also install its own Notepad, Calculator, Registry Editor, Event Viewer, Device Manager, Disk Management and media player, which then open instead of the Windows ones. We left them out: this version is the taskbar, Start, the desktop, files, search, Settings and Task Manager. If you have them from the original, our installer gives Windows its own back.
+
+### Settings that match your bar
+
+The Settings window now uses the colours of the style you picked for the bar, with quieter cards and one coloured icon per page.
+
+<p align="center"><img src="readme/settings.webp" width="720" alt="The Settings window: a sidebar with coloured icons, eleven bar styles to choose from and the colours of the current one"></p>
+
 ### No instructions under the tray icons
 
 The panel behind the tray arrow shows your icons and nothing else. Middle click or Ctrl+click still moves an icon to the bar.

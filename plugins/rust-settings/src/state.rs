@@ -84,8 +84,8 @@ pub(crate) const ICONS: [(&str, u32); 14] = [
 
 pub(crate) const ROW_H: i32 = 52;
 pub(crate) const HEAD_GAP: i32 = 14; // the space above a section's title, inside the height of its row
-pub(crate) const HEAD: i32 = 100; // the strip above the page: title and caption buttons
-pub(crate) const ROWS_TOP: i32 = 106;
+pub(crate) const HEAD: i32 = 88; // the strip above the page: title and caption buttons
+pub(crate) const ROWS_TOP: i32 = 90;
 pub(crate) const COL_MAX: i32 = 860;
 pub(crate) const SIDE: i32 = 244; // the sidebar
 
