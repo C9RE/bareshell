@@ -41,6 +41,14 @@ WinRust 0.8.9 offers it on programs and scripts, but not on shortcuts to them. M
 
 It's gone from the right-click menu of the desktop and of folder backgrounds. The disk map itself is still there: open WinRust Disk from Start.
 
+### A shorter taskbar menu
+
+Disk Cleaner, Safely Remove Hardware and Remove Windows junk no longer show when you right-click the taskbar. You can turn each one back on in Bar settings.
+
+### No instructions under the tray icons
+
+The panel behind the tray arrow shows your icons and nothing else. Middle click or Ctrl+click still moves an icon to the bar.
+
 <br>
 
 ## What you get from WinRust
@@ -60,10 +68,10 @@ There is no download yet. You need Windows x64 and Rust with the MSVC toolchain.
 ```powershell
 git clone https://github.com/C9RE/winrust-without-the-shit
 cd winrust-without-the-shit
-cargo build --release --locked -p rust-explorer
+cargo build --release --locked -p rust-explorer -p topbar
 ```
 
-You'll find the file manager, the only program we've changed so far, at `target\release\rust-explorer.exe`.
+You'll find the two programs we've changed, `rust-explorer.exe` (the file manager) and `topbar.exe` (the taskbar), in `target\release`.
 
 <br>
 
