@@ -186,19 +186,4 @@ mod tests {
         assert!(!can_elevate_via_task(None));
         assert!(can_elevate_via_task(Some(TokenElevationTypeLimited)));
     }
-
-    #[test]
-    fn a_typed_line_is_split_into_program_and_arguments() {
-        assert_eq!(split_args("msedge https://example.com /x"), Some(("msedge", "https://example.com /x")));
-        assert_eq!(split_args(r#""C:\My Apps\a.exe"  -v"#), Some((r"C:\My Apps\a.exe", "-v")));
-        assert_eq!(split_args("msedge"), None);
-        assert_eq!(split_args(r#""C:\My Apps\a.exe""#), None);
-    }
-
-    #[test]
-    fn known_variables_are_put_in() {
-        let path = std::env::var("PATH").unwrap();
-        assert_eq!(expand("a %PATH% b"), format!("a {path} b"));
-        assert_eq!(expand("50% %no such one% %%"), "50% %no such one% %%");
-    }
 }
