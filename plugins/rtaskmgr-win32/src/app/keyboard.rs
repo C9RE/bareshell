@@ -253,7 +253,7 @@ impl App {
             }
         }
         self.rebuild();
-        self.invalidate();
+        self.invalidate_changed();
     }
 
     pub fn toast(&self, msg: &str) {
