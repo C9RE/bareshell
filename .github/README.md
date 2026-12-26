@@ -83,7 +83,7 @@ Some apps open "This PC" in Windows' own Explorer, and that Explorer stays loade
 
 ### Quieter when you do nothing
 
-The bar used to look through every running program every two seconds, and the desktop looked through every window each second. Now they wait for Windows to tell them something changed.
+The bar used to look through every running program every two seconds. The part that keeps the desktop running did the same every three, and went through every open window each second. Now they wait for Windows to say something changed, with a slow check behind that in case one gets missed.
 
 ### Newer fixes, picked by hand
 
