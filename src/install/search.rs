@@ -41,12 +41,37 @@ const KEEP_KEY: &str = r"HKLM\SOFTWARE\plugin-launcher";
 const KEEP: &str = "KeepWindowsSearch";
 
 pub(crate) fn keep_windows_search() -> bool {
-    i18n::reg::get_dword(KEEP_KEY, KEEP) == Some(1)
+    i18n::reg::get_dword(KEEP_KEY, KEEP).map_or_else(shared_pc, |v| v == 1)
+}
+
+/// Other people have an account here. Windows' search can only be switched off for all of them at once, and they may not use
+/// ours: it stays on unless someone chose otherwise.
+fn shared_pc() -> bool {
+    const LIST: &str = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+    static SHARED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SHARED.get_or_init(|| {
+        let homes = i18n::reg::subkeys(LIST).into_iter().filter_map(|sid| person(&sid, &i18n::reg::get_text(&format!(r"{LIST}\{sid}"), "ProfileImagePath")?));
+        homes.filter(|h| h.is_dir()).count() > 1
+    })
+}
+
+/// The home folder of a profile that belongs to a person (a local, domain or Microsoft Entra account), not to a service or to
+/// Windows' own setup.
+fn person(sid: &str, home: &str) -> Option<PathBuf> {
+    let home = PathBuf::from(home);
+    let name = home.file_name()?.to_string_lossy().to_lowercase();
+    ((sid.starts_with("S-1-5-21-") || sid.starts_with("S-1-12-1-")) && !sid.ends_with(".bak") && !name.starts_with("defaultuser")).then_some(home)
 }
 
 /// What the component says instead of its usual text (which promises to switch Windows' search off) while that one is kept.
 pub(crate) fn kept_text(plugin: &str) -> Option<&'static str> {
-    (plugin == "rust-search" && keep_windows_search()).then(|| t!("Быстрый поиск файлов по NTFS (Alt+Space). Поиск Windows остаётся включённым рядом с ним: так выбрано в настройках компонента.", "Fast NTFS file search (Alt+Space). Windows' own search stays on next to it, as chosen in this component's settings.", ja: "NTFS の高速ファイル検索 (Alt+Space)。このコンポーネントの設定により、Windows 検索も有効のままになります。", pt: "Pesquisa rápida de arquivos em NTFS (Alt+Space). A pesquisa do Windows continua ativa ao lado dela, como escolhido nas configurações deste componente.", zh: "基于 NTFS 的快速文件搜索（Alt+Space）。按照此组件的设置，Windows 自带的搜索同时保持启用。", es: "Búsqueda rápida de archivos en NTFS (Alt+Espacio). La búsqueda de Windows sigue activa junto a ella, según la configuración de este componente.", de: "Schnelle NTFS-Dateisuche (Alt+Space). Die Windows-Suche bleibt daneben eingeschaltet, wie in den Einstellungen dieser Komponente gewählt.", fr: "Recherche rapide de fichiers NTFS (Alt+Espace). La recherche Windows reste active à côté, comme choisi dans les paramètres de ce composant.", tr: "Hızlı NTFS dosya araması (Alt+Space). Bu bileşenin ayarlarında seçildiği gibi Windows araması da açık kalır.", tw: "基於 NTFS 的快速檔案搜尋（Alt+Space）。依照此元件的設定，Windows 內建的搜尋會同時保持啟用。", ko: "빠른 NTFS 파일 검색(Alt+Space). 이 구성 요소의 설정에 따라 Windows 검색도 계속 켜져 있습니다.", uk: "Швидкий пошук файлів по NTFS (Alt+Space). Пошук Windows лишається ввімкненим поруч із ним: так вибрано в налаштуваннях компонента."))
+    if plugin != "rust-search" || !keep_windows_search() {
+        return None;
+    }
+    if i18n::reg::get_dword(KEEP_KEY, KEEP).is_none() {
+        return Some(t!("Быстрый поиск файлов по NTFS (Alt+Space). Поиск Windows остаётся включённым: у этого компьютера есть и другие пользователи. Это можно изменить в настройках компонента.", "Fast NTFS file search (Alt+Space). Windows' own search stays on, because other people have an account on this PC. You can change that in this component's settings.", ja: "NTFS の高速ファイル検索 (Alt+Space)。この PC には他のユーザーのアカウントもあるため、Windows 検索は有効のままです。このコンポーネントの設定で変更できます。", pt: "Pesquisa rápida de arquivos em NTFS (Alt+Space). A pesquisa do Windows continua ativa, porque outras pessoas têm conta neste PC. Você pode mudar isso nas configurações deste componente.", zh: "基于 NTFS 的快速文件搜索（Alt+Space）。此电脑上还有其他用户的帐户，因此 Windows 自带的搜索保持启用。可在此组件的设置中更改。", es: "Búsqueda rápida de archivos en NTFS (Alt+Espacio). La búsqueda de Windows sigue activa porque otras personas tienen cuenta en este PC. Puedes cambiarlo en la configuración de este componente.", de: "Schnelle NTFS-Dateisuche (Alt+Space). Die Windows-Suche bleibt eingeschaltet, weil auch andere ein Konto auf diesem PC haben. Das lässt sich in den Einstellungen dieser Komponente ändern.", fr: "Recherche rapide de fichiers NTFS (Alt+Espace). La recherche Windows reste active, car d’autres personnes ont un compte sur ce PC. Vous pouvez changer cela dans les paramètres de ce composant.", tr: "Hızlı NTFS dosya araması (Alt+Space). Bu bilgisayarda başkalarının da hesabı olduğu için Windows araması açık kalır. Bunu bu bileşenin ayarlarından değiştirebilirsiniz.", tw: "基於 NTFS 的快速檔案搜尋（Alt+Space）。這部電腦上還有其他使用者的帳戶，因此 Windows 內建的搜尋會保持啟用。可在此元件的設定中變更。", ko: "빠른 NTFS 파일 검색(Alt+Space). 이 PC에 다른 사용자의 계정도 있으므로 Windows 검색은 계속 켜져 있습니다. 이 구성 요소의 설정에서 바꿀 수 있습니다.", uk: "Швидкий пошук файлів по NTFS (Alt+Space). Пошук Windows лишається ввімкненим, бо на цьому ПК є облікові записи інших людей. Це можна змінити в налаштуваннях компонента."));
+    }
+    Some(t!("Быстрый поиск файлов по NTFS (Alt+Space). Поиск Windows остаётся включённым рядом с ним: так выбрано в настройках компонента.", "Fast NTFS file search (Alt+Space). Windows' own search stays on next to it, as chosen in this component's settings.", ja: "NTFS の高速ファイル検索 (Alt+Space)。このコンポーネントの設定により、Windows 検索も有効のままになります。", pt: "Pesquisa rápida de arquivos em NTFS (Alt+Space). A pesquisa do Windows continua ativa ao lado dela, como escolhido nas configurações deste componente.", zh: "基于 NTFS 的快速文件搜索（Alt+Space）。按照此组件的设置，Windows 自带的搜索同时保持启用。", es: "Búsqueda rápida de archivos en NTFS (Alt+Espacio). La búsqueda de Windows sigue activa junto a ella, según la configuración de este componente.", de: "Schnelle NTFS-Dateisuche (Alt+Space). Die Windows-Suche bleibt daneben eingeschaltet, wie in den Einstellungen dieser Komponente gewählt.", fr: "Recherche rapide de fichiers NTFS (Alt+Espace). La recherche Windows reste active à côté, comme choisi dans les paramètres de ce composant.", tr: "Hızlı NTFS dosya araması (Alt+Space). Bu bileşenin ayarlarında seçildiği gibi Windows araması da açık kalır.", tw: "基於 NTFS 的快速檔案搜尋（Alt+Space）。依照此元件的設定，Windows 內建的搜尋會同時保持啟用。", ko: "빠른 NTFS 파일 검색(Alt+Space). 이 구성 요소의 설정에 따라 Windows 검색도 계속 켜져 있습니다.", uk: "Швидкий пошук файлів по NTFS (Alt+Space). Пошук Windows лишається ввімкненим поруч із ним: так вибрано в налаштуваннях компонента."))
 }
 
 /// Turns the switch. With the search installed Windows changes at once; else the next install reads it. The choice is stored
@@ -140,4 +165,19 @@ pub(crate) fn uninstall() -> Result<(), String> {
         let _ = fs::remove_file(std::path::Path::new(&local).join(r"rs-search\content.bin"));
     }
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::person;
+
+    #[test]
+    fn only_people_count_as_other_accounts() {
+        assert!(person("S-1-5-21-1-2-3-1001", r"C:\Users\sam").is_some());
+        assert!(person("S-1-12-1-1-2-3-4", r"C:\Users\kim").is_some());
+        for (sid, home) in [("S-1-5-18", r"C:\Windows\system32\config\systemprofile"), ("S-1-5-80-1-2", r"C:\Users\sshd"),
+                            ("S-1-5-21-1-2-3-1001.bak", r"C:\Users\sam"), ("S-1-5-21-1-2-3-1000", r"C:\Users\defaultuser0")] {
+            assert!(person(sid, home).is_none(), "{sid} {home}");
+        }
+    }
 }

@@ -15,7 +15,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW, GetShellWindow, GetWindowThreadProcessId};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, FindWindowW, GetShellWindow, GetWindowThreadProcessId, IsWindowVisible, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL,
+};
 use winrust_common::reg;
 
 /// `rs-shell --overlay`: runs next to explorer.exe, which stays the real shell (Win+D / Win+E / wallpaper / Run keys are
@@ -43,12 +45,10 @@ impl DesktopPolicy {
 
 /// Ends the Explorer that runs as the shell (started without arguments). Folder windows (started with a path) and the COM
 /// host (`/factory ... -Embedding`) are other explorer.exe processes and keep running.
-fn kill_shell_explorer() -> bool {
+fn kill_shell_explorer() {
     let n = winrust_common::proc::kill_shell_explorers();
     log(&format!("explorer shell stopped: {n}"));
-    n > 0
 }
-
 
 /// Store apps (Calculator) need the immersive shell services Explorer hosted: without them activation fails with "Class not
 /// registered" or a hidden window (#242). ShellAppRuntime provides them without an Explorer shell.
@@ -119,6 +119,17 @@ pub(crate) fn overlay() {
     }
 }
 
+/// The window is on screen and its program answers. A program that hangs while it starts has a window too, and ending
+/// Explorer on the strength of that left people with nothing but a black screen.
+fn working(class: &str, title: Option<&str>) -> bool {
+    let title = title.map(wide);
+    unsafe {
+        let h = FindWindowW(wide(class).as_ptr(), title.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()));
+        let mut r = 0;
+        !h.is_null() && IsWindowVisible(h) != 0 && SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 1000, &mut r) != 0
+    }
+}
+
 /// How often the process list is read for a stray shell Explorer when no window gives one away.
 const STRAY_SCAN: Duration = Duration::from_secs(15);
 
@@ -173,26 +184,25 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
             if winrust_common::proc::shell_explorers().is_empty() { start_native_explorer(); }
         }
         if replace && !killed {
-            // both our surfaces must be on screen before the system's one goes away
-            stable = if bar_up() && up() { stable + 1 } else { 0 };
+            // both our surfaces must be on screen and answer before the system's one goes away
+            stable = if working("topbar", None) && working("Progman", Some("rs-desktop")) { stable + 1 } else { 0 };
             record_running(&mut seen_procs, &winrust_common::proc::list());
             let missing = missing_autostart(&expected, &seen_procs);
             last = last_start(&mut kids, winrust_common::proc::children(&winrust_common::proc::shell_explorers()), last, Instant::now());
             if stable >= 3 && may_end_explorer(began.elapsed(), missing.is_empty(), untracked, last.elapsed()) {
                 log(&format!("autostart done (markers: {}, after {} s, last start {} s ago, not running: {:?})", startup_run(), began.elapsed().as_secs(), last.elapsed().as_secs(), missing));
-                let ended = kill_shell_explorer();
+                kill_shell_explorer();
                 killed = true;
                 // Explorer wrote its markers before the pass and may have been stopped in the middle of it: start what
                 // it never reached ourselves. Only once per session, and never when it had finished before we started.
-                if ended {
-                    let relaunch = fallback_allowed(handled, markers_at_start, last != began);
-                    record_running(&mut seen_procs, &winrust_common::proc::list());
-                    for c in fallback_commands(&list, &seen_procs, relaunch) {
-                        log(&format!("autostart fallback: {c}"));
-                        launch(&c);
-                    }
-                    mark_session_value("WinRustAutostartDone");
+                // Also with no Explorer to end: one that never became the shell started nothing (WinRust #2954).
+                let relaunch = fallback_allowed(handled, markers_at_start, last != began);
+                record_running(&mut seen_procs, &winrust_common::proc::list());
+                for c in fallback_commands(&list, &seen_procs, relaunch) {
+                    log(&format!("autostart fallback: {c}"));
+                    launch(&c);
                 }
+                mark_session_value("WinRustAutostartDone");
                 crate::runonce::start_hkcu_run_once(replace);
             }
         }

@@ -8,7 +8,7 @@ KEEP_FILES = ("tests/", "common/tests/", "vendor/", "tools/", "common/src/projec
               "common/src/assoc.rs", "src/install/wintools_links.rs",      # names an official WinRust registered with Windows
               "common/src/names.rs")                                       # the old Start entries, to rename them
 # exact literals that are identifiers, and sentences that mean the original project
-KEEP = [r'^WinRust ?$', r'uilt on WinRust', r'riginal WinRust', r'based on WinRust', r'official WinRust', r'HuhDept', r'https?://',
+KEEP = [r'^WinRust ?$', r'^✓ .*WinRust', r'uilt on WinRust', r'riginal WinRust', r'based on WinRust', r'official WinRust', r'HuhDept', r'https?://',
         r'^(Основано|Baseado|Based|Basado|Basiert|Basé|Zbudowano) .*WinRust', r'WinRust.?(に基づく|ベース|기반)', r'基于 ?WinRust', r'基於 ?WinRust', r'以 WinRust 為基礎', r'На основі WinRust', r'WinRust tabanlı',
         r'(На основе|ベースの|Temel alınan|기반) WinRust', r'^WinRust without the shit$',      # credit, and the tagline
         r'^WinRust (Notepad|Calculator|Registry Editor|Event Viewer|Device Manager|Disk Management|Player|Notifications)$', r'WinRust%20', r'^WinRust Disk decoy$',

@@ -1,12 +1,12 @@
 name: Bug report
-description: Report a bug or crash in WinRust
+description: Report a bug or crash in Bareshell
 labels: [bug]
 body:
   - type: dropdown
     id: component
     attributes:
       label: Component
-      description: Which part of WinRust is affected?
+      description: Which part of Bareshell is affected?
       options:
         - topbar
         - rust-explorer
@@ -26,8 +26,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: WinRust version
-      placeholder: e.g. v0.8.7
+      label: Bareshell version
+      placeholder: e.g. 1.1.1
     validations:
       required: true
 

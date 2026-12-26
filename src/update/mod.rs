@@ -35,6 +35,7 @@ use settings::*;
 use release_targets::*;
 use watch::*;
 
+pub(crate) use locks::changing_components;
 pub(crate) use apply::{autoupdate, autoupdate_apply, finish_by_hand};
 pub(crate) use settings::{
     manual_check, probe_latest, set_autoupdate, set_notify_only, sync_updater_presence,

@@ -26,6 +26,12 @@ impl UpdateLock {
     }
 }
 
+/// Held while components are installed or removed: the hourly check swaps the same files, and its sweep deletes half-done ones.
+/// Let go before starting a copy of this program that updates: it waits for the same lock.
+pub(crate) fn changing_components() -> Result<impl Drop, String> {
+    UpdateLock::wait(120).ok_or_else(|| "An update is already running. Try again in a minute.".to_string())
+}
+
 impl Drop for UpdateLock {
     fn drop(&mut self) {
         use windows_sys::Win32::System::Threading::ReleaseMutex;

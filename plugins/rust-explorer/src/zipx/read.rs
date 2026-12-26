@@ -203,7 +203,7 @@ pub fn dos_to_filetime(t: (u16, u16)) -> u64 {
 /// Unpacks the archive into `out` (created) and gives files and folders their stored times. Stops at the first bad entry.
 /// `total` is told the unpacked size of everything up front; `step` the bytes written in each step (false = stop, "cancelled").
 pub fn extract(archive: &Path, out: &Path, total: impl FnOnce(u64), step: impl FnMut(u64) -> bool) -> Result<(), String> {
-    extract_where(archive, out, |n| Some(n.to_string()), total, step)
+    made::extract_where(archive, out, |n| Some(n.to_string()), total, step)
 }
 
 /// Only the entries under the given archive paths (files or folders, '/' separated): each lands in `out` under its own name,
@@ -223,17 +223,10 @@ pub fn extract_some_with(archive: &Path, names: &[String], out: &Path, total: im
         let end = entry.match_indices('/').map(|(i, _)| i).chain([entry.len()]).find(|&end| chosen.contains(&entry[..end]))?;
         Some(n[entry[..end].rfind('/').map_or(0, |i| i + 1)..].to_string())
     };
-    extract_where(archive, out, pick, total, step)
+    made::extract_where(archive, out, pick, total, step)
 }
 
-fn extract_where(archive: &Path, out: &Path, pick: impl Fn(&str) -> Option<String>, total: impl FnOnce(u64), step: impl FnMut(u64) -> bool) -> Result<(), String> {
-    let mut made = Made::default();
-    let r = unpack(archive, out, pick, total, step, &mut made);
-    if r.as_ref().is_err_and(|e| e == "cancelled") { made.remove(); }
-    r
-}
-
-fn unpack(archive: &Path, out: &Path, pick: impl Fn(&str) -> Option<String>, total: impl FnOnce(u64), mut step: impl FnMut(u64) -> bool, made: &mut Made) -> Result<(), String> {
+pub(super) fn unpack(archive: &Path, out: &Path, pick: impl Fn(&str) -> Option<String>, total: impl FnOnce(u64), mut step: impl FnMut(u64) -> bool, made: &mut Made) -> Result<(), String> {
     let mut f = fs::File::open(archive).map_err(|e| e.to_string())?;
     let mut entries = vec![];
     central_directory(&mut f, |name, e| entries.push((name.into_owned(), e))).map_err(|e| e.to_string())?;

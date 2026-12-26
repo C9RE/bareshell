@@ -97,9 +97,10 @@ fn opened(h: HWND, o: Opened) {
 pub(crate) unsafe fn refresh_if_changed(h: HWND) { unsafe {
     static BUSY: AtomicBool = AtomicBool::new(false);
     // a running copy / move / delete already owns the disks and reloads the list when it posts WM_JOB
-    if RENAMING.load(Relaxed) || jobs::busy() { return; }
+    // minimized: nobody looks at the list, and the next tick after it is restored catches up
+    if RENAMING.load(Relaxed) || jobs::busy() || IsIconic(h) != 0 { return; }
     let (list, dir) = ST.with_borrow(|st| (st.list, st.dir.clone()));
-    if IsIconic(h) == 0 && ui::refresh_capacity() && showing_drives() {
+    if ui::refresh_capacity() && showing_drives() {
         InvalidateRect(list, ptr::null(), 0); // This PC draws free space from the drive table: no reload, the selection stays
         details::refresh();
     }
