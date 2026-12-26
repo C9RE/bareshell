@@ -118,12 +118,18 @@ pub fn component_statuses(latest: Option<&str>) -> Vec<(&'static str, &'static s
 
 /// Reads the most recent `autoupdate:` line from `%ProgramData%\plugin-launcher\install.log`
 /// (legacy releases write there instead of `update-state.txt`).
-pub fn read_last_install_log_autoupdate() -> Option<String> {
+/// Only a line written at or after `since` (seconds): an old one says nothing about the update that just failed.
+pub fn read_last_install_log_autoupdate(since: u64) -> Option<String> {
     let pd = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
     let log = fs::read_to_string(PathBuf::from(pd).join(r"plugin-launcher\install.log")).ok()?;
-    let line = log.lines().rev().find(|l| l.contains("autoupdate:"))?;
-    let msg = line.split_once("autoupdate:").map(|(_, rest)| rest.trim()).unwrap_or(line.trim());
-    (!msg.is_empty()).then(|| msg.to_string())
+    last_autoupdate_note(&log, since)
+}
+
+pub(super) fn last_autoupdate_note(log: &str, since: u64) -> Option<String> {
+    let (stamp, msg) = log.lines().rev().find_map(|l| l.split_once("autoupdate:"))?;
+    let at: u64 = stamp.trim().strip_prefix('[')?.strip_suffix(']')?.parse().ok()?;
+    let msg = msg.trim();
+    (at >= since && !msg.is_empty()).then(|| msg.to_string())
 }
 
 /// Restarts every stale running process belonging to `id` (skipping the current PID so an elevated helper

@@ -24,12 +24,15 @@ fn run_elevated_hidden(exe: &std::path::Path, args_str: &str) -> Result<u32, Ele
     let verb = wide("runas");
     let file = wide(&exe.to_string_lossy());
     let args = wide(args_str);
+    // its own folder: started by the update card this process may sit in one the user cannot open, and then nothing starts
+    let folder = wide(&exe.parent().unwrap_or(exe).to_string_lossy());
     let mut sei: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
     sei.fMask = SEE_MASK_NOCLOSEPROCESS;
     sei.lpVerb = verb.as_ptr();
     sei.lpFile = file.as_ptr();
     sei.lpParameters = args.as_ptr();
+    sei.lpDirectory = folder.as_ptr();
     sei.nShow = SW_HIDE;
     if unsafe { ShellExecuteExW(&mut sei) } == 0 || sei.hProcess.is_null() {
         let err = unsafe { GetLastError() };
@@ -120,7 +123,7 @@ pub(crate) fn run_winrust_apply(version: String) {
             && !disk_note.is_empty()
             && disk_note != "Up to date"
             && !disk_note.starts_with("Update available:");
-        let log_note = winrust_common::install::read_last_install_log_autoupdate().unwrap_or_default();
+        let log_note = winrust_common::install::read_last_install_log_autoupdate(started_at).unwrap_or_default();
         let err_detail = if fresh_disk_err {
             winrust_common::install::friendly_update_error(&disk_note)
         } else if !log_note.is_empty() && !log_note.ends_with("up to date") {

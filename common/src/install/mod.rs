@@ -188,6 +188,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_old_log_line_is_not_the_reason_a_new_update_failed() {
+        let log = "[100] autoupdate: ERROR no network\n[200] autoupdate: back from v1.1.1 to v1.1.0\n[250] topbar: updated \n";
+        assert_eq!(stale::last_autoupdate_note(log, 150).as_deref(), Some("back from v1.1.1 to v1.1.0"));
+        assert_eq!(stale::last_autoupdate_note(log, 201), None);
+        assert_eq!(stale::last_autoupdate_note("autoupdate: no time", 0), None);
+    }
+
+    #[test]
     fn installed_version_prefers_marker_and_prefixes_arp_fallback() {
         let dir = std::env::temp_dir().join(format!("winrust-install-meta-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
