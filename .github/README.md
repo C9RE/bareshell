@@ -12,11 +12,22 @@
 </p>
 
 <p align="center">
+  <a href="#download">Download</a> &nbsp;&nbsp;&nbsp;
   <a href="#what-we-changed">What we changed</a> &nbsp;&nbsp;&nbsp;
   <a href="#build-it">Build it</a> &nbsp;&nbsp;&nbsp;
   <a href="#before-you-install">Before you install</a> &nbsp;&nbsp;&nbsp;
   <a href="#credit-where-its-due">Credit</a>
 </p>
+
+<br>
+
+## Download
+
+<p align="center"><img src="readme/installer.webp" width="720" alt="The installer: WinRust without the shit, with an Install button, a link to choose what to install and a link to try the taskbar for 15 minutes"></p>
+
+**[Download WinRust.exe](https://github.com/C9RE/winrust-without-the-shit/releases/latest/download/WinRust.exe)** for Windows 10 and 11, 64-bit. Run it as administrator, pick the parts you want, and press Install. Read [Before you install](#before-you-install) first.
+
+When there is a new version, a small card tells you. Nothing installs until you say so, and you can go back to the version you had before.
 
 <br>
 
@@ -45,6 +56,10 @@ It's gone from the right-click menu of the desktop and of folder backgrounds. Th
 
 Disk Cleaner, Safely Remove Hardware and Remove Windows junk no longer show when you right-click the taskbar. You can turn each one back on in Bar settings.
 
+### An installer of our own
+
+One window to install, update, go back and remove. If your antivirus takes a file halfway, that part is undone and the window tells you which file it was. The two tools that delete Windows apps and add Defender exceptions, debloat and purge, are not inside.
+
 ### No instructions under the tray icons
 
 The panel behind the tray arrow shows your icons and nothing else. Middle click or Ctrl+click still moves an icon to the bar.
@@ -63,15 +78,16 @@ A tabbed file manager, a taskbar with nine styles, instant file search and a new
 
 ## Build it
 
-There is no download yet. You need Windows x64 and Rust with the MSVC toolchain.
+You need Windows x64 and Rust with the MSVC toolchain.
 
 ```powershell
 git clone https://github.com/C9RE/winrust-without-the-shit
 cd winrust-without-the-shit
-cargo build --release --locked -p rust-explorer -p topbar
+powershell -ExecutionPolicy Bypass -File scripts\build-plugins.ps1
+cargo build --release --locked -p plugin-launcher
 ```
 
-You'll find the two programs we've changed, `rust-explorer.exe` (the file manager) and `topbar.exe` (the taskbar), in `target\release`.
+The first command builds the programs, the second the installer that carries them: `target\release\plugin-launcher.exe`.
 
 <br>
 
@@ -79,13 +95,9 @@ You'll find the two programs we've changed, `rust-explorer.exe` (the file manage
 
 **It replaces parts of Windows.** Make a restore point, and try it on a spare PC or a virtual machine first.
 
-**Your antivirus may object.** Neither the original nor this fork is code-signed. Microsoft Defender has flagged the official download on our own PCs, and it may flag a build of yours.
+**Your antivirus or SmartScreen may object.** Neither the original nor this fork is code-signed. Microsoft Defender has flagged the official download on our own PCs. It found nothing in ours when we scanned it there, but that can change.
 
-**The updater still belongs to the original.** It downloads their releases and can replace a build of ours. To be told about updates without installing them, run this as administrator:
-
-```powershell
-& "$env:ProgramFiles\WinRust\WinRust.exe" autoupdate notify on
-```
+**Coming from the original?** Run our installer over it. Your settings stay, and from then on updates come from here. They are signed with our key, and a file that doesn't match is refused.
 
 <br>
 

@@ -177,6 +177,7 @@ pub(super) fn enable() -> Result<(), String> {
         }
         kept.keep_if_replaced();
     }
+    previous::mark_ours();
     let exe = self_exe().display().to_string();
     let uninstall = format!("\"{exe}\" rollback --yes");
     let vals = [("DisplayName", "REG_SZ", "WinRust"), ("DisplayVersion", "REG_SZ", env!("WINRUST_VERSION")), ("Publisher", "REG_SZ", "C9RE, based on WinRust by HuhDept"), ("DisplayIcon", "REG_SZ", &exe), ("UninstallString", "REG_SZ", &uninstall), ("NoModify", "REG_DWORD", "1"), ("NoRepair", "REG_DWORD", "1")];

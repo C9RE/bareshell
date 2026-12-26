@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 version="v$(tr -d '[:space:]' < VERSION)"
 out=data/release/$version
 repo=C9RE/winrust-without-the-shit
-[[ $version =~ ^v[0-9]+(\.[0-9]+){3}$ ]] || { echo "VERSION must have four numbers"; exit 1; }
+[[ $version =~ ^v[0-9]+(\.[0-9]+){2}$ ]] || { echo "VERSION must have three numbers"; exit 1; }
 if cmp -s release-key.pub update-key.pub; then echo "release-key.pub is still the WinRust authors' key: make our own first"; exit 1; fi
 
 verify() { # the signature must hold with the key that is inside the installer

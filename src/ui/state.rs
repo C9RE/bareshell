@@ -55,6 +55,11 @@ pub(super) fn stale() -> Vec<usize> {
     ready().filter(|&i| STALE[i].load(Relaxed)).collect()
 }
 
+/// This installer is a later version than the one installed, also when every program in it is the same.
+pub(super) fn newer_here() -> bool {
+    !WENT_BACK.load(Relaxed) && any() && outdated_by_us()
+}
+
 /// The choices as the system is; on a PC without WinRust, what we suggest.
 pub(super) fn reset_picks() {
     PICKS.set(if any() { have() } else { PARTS.map(|p| p.first) });
@@ -67,7 +72,7 @@ pub(super) fn home_page() -> Page {
 /// What a page needs from the disk, the registry and the process list: read when something may have changed, not on every
 /// paint (60 a second while the bar moves).
 #[derive(Clone)]
-struct Facts { admin: bool, version: String, keep_search: bool, tell: bool, previous: Option<String>, defender: bool }
+struct Facts { admin: bool, version: String, keep_search: bool, tell: bool, previous: Option<String>, defender: bool, outdated: bool }
 static FACTS: Mutex<Option<Facts>> = Mutex::new(None);
 
 fn facts() -> Facts {
@@ -78,6 +83,7 @@ fn facts() -> Facts {
         tell: i18n::install::autoupdate_enabled(),
         previous: previous_version(),
         defender: !winrust_common::proc::pids("MsMpEng.exe").is_empty(),
+        outdated: newer_here(),
     }
 }
 
@@ -89,10 +95,10 @@ pub(super) fn look_around() {
 
 pub(super) fn model() -> Model {
     let mut update = UPDATE.lock().unwrap().clone();
-    if !stale().is_empty() && !matches!(update, Update::Online(_)) {
+    let f = FACTS.lock().unwrap().clone().unwrap_or_else(facts);
+    if (!stale().is_empty() || f.outdated) && !matches!(update, Update::Online(_)) {
         update = Update::Here;
     }
-    let f = FACTS.lock().unwrap().clone().unwrap_or_else(facts);
     let (doing, warn) = (JOB.lock().unwrap().doing.clone(), WARNING.lock().unwrap().clone());
     Model {
         page: PAGE.get(),
@@ -100,6 +106,7 @@ pub(super) fn model() -> Model {
         any: any(),
         version: f.version,
         own: current().into(),
+        based_on: based_on(),
         picks: PICKS.get(),
         have: have(),
         keep_search: f.keep_search,

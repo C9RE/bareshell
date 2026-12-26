@@ -85,8 +85,12 @@ fn run_steps(hwnd: HWND, steps: Vec<(usize, bool)>) {
             refresh();
         }
         *JOB.lock().unwrap() = Job { doing: "Checking everything is in place".into(), done: steps.len() as f32 / total };
+        let update = !added.is_empty() || newer_here();
         check_again(added);
-        if FAILED.lock().unwrap().is_empty() { refresh(); home_page() } else { Page::Trouble }
+        if !FAILED.lock().unwrap().is_empty() {
+            return Page::Trouble;
+        }
+        after(if update { finish_by_hand() } else { Ok(()) })
     });
 }
 

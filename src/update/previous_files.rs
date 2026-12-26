@@ -19,9 +19,17 @@ fn recorded(home: &Path) -> Option<String> {
     fs::read_to_string(home.join("version.txt")).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-/// Only our own releases have a fourth number. An official WinRust.exe would bring its own updater back.
-pub(crate) fn ours(v: &str) -> bool {
-    v.split('.').count() == 4
+/// Whether the installed `version` is one of our own releases: ours.txt names it. An official WinRust put over ours writes
+/// version.txt only, so the two no longer agree. An official WinRust.exe kept here would bring its own updater back.
+pub(crate) fn ours(home: &Path, version: &str) -> bool {
+    fs::read_to_string(home.join("ours.txt")).is_ok_and(|s| !version.is_empty() && s.trim() == version)
+}
+
+/// Called by our own WinRust.exe of version `own`, once it is the installed one.
+pub(crate) fn mark_ours(home: &Path, own: &str) {
+    if recorded(home).as_deref() == Some(own) && !ours(home, own) {
+        let _ = fs::write(home.join("ours.txt"), own);
+    }
 }
 
 /// The version somebody went back from: it is not installed again, or offered, unless they ask for it.
@@ -43,7 +51,7 @@ pub(crate) fn set_aside(home: &Path, copy: bool) -> Aside {
     let next = home.join("previous.new");
     let _ = fs::remove_dir_all(&next);
     let v = was.as_deref().unwrap_or("");
-    let copied = copy && ours(v) && fs::create_dir_all(&next).and_then(|_| fs::copy(home.join(EXE), next.join(EXE))).and_then(|_| fs::write(next.join("version.txt"), v)).is_ok();
+    let copied = copy && ours(home, v) && fs::create_dir_all(&next).and_then(|_| fs::copy(home.join(EXE), next.join(EXE))).and_then(|_| fs::write(next.join("version.txt"), v)).is_ok();
     Aside { home: home.into(), was, copied }
 }
 
@@ -75,43 +83,44 @@ mod tests {
     fn install(d: &Path, version: &str) {
         fs::write(d.join(EXE), version).unwrap();
         fs::write(d.join("version.txt"), version).unwrap();
+        mark_ours(d, version);
     }
 
     #[test]
     fn an_update_keeps_the_version_before_it() {
-        let d = home("update", "v0.8.9.1");
+        let d = home("update", "v1.0.1");
         let a = set_aside(&d, true);
-        install(&d, "v0.8.9.2");
+        install(&d, "v1.0.2");
         a.keep_if_replaced();
         let (v, exe) = kept(&d).unwrap();
-        assert_eq!((v.as_str(), fs::read_to_string(exe).unwrap().as_str()), ("v0.8.9.1", "v0.8.9.1"));
+        assert_eq!((v.as_str(), fs::read_to_string(exe).unwrap().as_str()), ("v1.0.1", "v1.0.1"));
         assert!(!d.join("previous.new").exists());
         let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
     fn a_check_that_changes_nothing_leaves_the_kept_one_alone() {
-        let d = home("same", "v0.8.9.1");
+        let d = home("same", "v1.0.1");
         let a = set_aside(&d, true);
-        install(&d, "v0.8.9.2");
+        install(&d, "v1.0.2");
         a.keep_if_replaced();
         set_aside(&d, true).keep_if_replaced(); // up to date, or the download failed
-        assert_eq!(kept(&d).unwrap().0, "v0.8.9.1");
+        assert_eq!(kept(&d).unwrap().0, "v1.0.1");
         assert!(!d.join("previous.new").exists());
         let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
     fn a_silent_update_drops_a_kept_version_that_is_no_longer_the_one_before() {
-        let d = home("silent", "v0.8.9.1");
+        let d = home("silent", "v1.0.1");
         let a = set_aside(&d, true);
-        install(&d, "v0.8.9.2");
+        install(&d, "v1.0.2");
         a.keep_if_replaced();
         let a = set_aside(&d, false);
         a.keep_if_replaced(); // an hourly check without news
-        assert_eq!(kept(&d).unwrap().0, "v0.8.9.1");
+        assert_eq!(kept(&d).unwrap().0, "v1.0.1");
         let a = set_aside(&d, false);
-        install(&d, "v0.8.9.3");
+        install(&d, "v1.0.3");
         a.keep_if_replaced();
         assert!(kept(&d).is_none());
         let _ = fs::remove_dir_all(&d);
@@ -119,12 +128,12 @@ mod tests {
 
     #[test]
     fn a_version_left_is_remembered_until_another_one_is_installed() {
-        let d = home("left", "v0.8.9.1");
-        leave(&d, "v0.8.9.2").unwrap();
+        let d = home("left", "v1.0.1");
+        leave(&d, "v1.0.2").unwrap();
         set_aside(&d, true).keep_if_replaced();
-        assert_eq!(left(&d).as_deref(), Some("v0.8.9.2"));
+        assert_eq!(left(&d).as_deref(), Some("v1.0.2"));
         let a = set_aside(&d, true);
-        install(&d, "v0.8.9.3");
+        install(&d, "v1.0.3");
         a.keep_if_replaced();
         assert_eq!(left(&d), None);
         let _ = fs::remove_dir_all(&d);
@@ -133,10 +142,22 @@ mod tests {
     #[test]
     fn an_official_release_is_not_something_to_go_back_to() {
         let d = home("official", "v0.8.9");
+        fs::remove_file(d.join("ours.txt")).unwrap();
         let a = set_aside(&d, true);
-        install(&d, "v0.8.9.1");
+        install(&d, "v1.0.1");
         a.keep_if_replaced();
         assert!(kept(&d).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_official_release_put_over_ours_is_not_taken_for_ours() {
+        let d = home("over", "v1.0.0");
+        assert!(ours(&d, "v1.0.0"));
+        fs::write(d.join("version.txt"), "v1.2.0").unwrap(); // what the official installer does
+        assert!(!ours(&d, "v1.2.0"));
+        mark_ours(&d, "v1.0.0"); // an old copy of ours still running
+        assert!(!ours(&d, "v1.2.0"));
         let _ = fs::remove_dir_all(&d);
     }
 }

@@ -162,6 +162,10 @@ pub(crate) fn cli(args: &[String]) -> i32 {
                     }
                 }
             }
+            if let (false, Err(e)) = (failed, finish_by_hand()) {
+                failed = true;
+                say(&e);
+            }
             return if failed { 1 } else { 0 };
         }
         ["update", n] => match plugin_index(n) {

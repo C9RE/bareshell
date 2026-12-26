@@ -153,6 +153,7 @@ pub(crate) struct Model {
     pub any: bool,           // something of WinRust is installed
     pub version: String,     // of what is installed, else of this installer
     pub own: String,         // of this installer
+    pub based_on: &'static str,
     pub picks: Picks,
     pub have: Picks,
     pub keep_search: bool,   // Windows Search stays on next to ours
@@ -310,8 +311,14 @@ fn working(b: &mut Build, m: &Model) {
     b.text("Your Windows settings are saved first, so you can go back.", [40.0, 170.0, WIN_W - 40.0, 194.0], Font::Body, Tone::Peach, true, false);
 }
 
+fn version_line(m: &Model) -> String {
+    let v = m.version.trim_start_matches('v');
+    // what this installer is built from says nothing about another version
+    if m.version == m.own { format!("Version {v}, based on WinRust {}", m.based_on.trim_start_matches('v')) } else { format!("Version {v}") }
+}
+
 fn installed(b: &mut Build, m: &Model) {
-    b.head("WinRust is installed", &format!("Version {}", m.version.trim_start_matches('v')));
+    b.head("WinRust is installed", &version_line(m));
     let bare = |v: &str| v.trim_start_matches('v').to_string();
     let (title, sub, buttons) = match &m.update {
         Update::Looking => ("Looking for updates".to_string(), String::new(), 0),
@@ -435,7 +442,7 @@ mod tests {
     use super::*;
 
     fn model(page: Page) -> Model {
-        Model { page, admin: true, any: false, version: "v0.8.9.1".into(), own: "v0.8.9.1".into(), picks: PARTS.map(|p| p.first), have: [false; 5], keep_search: false, update: Update::None, tell: true, previous: None, warn: "One\nTwo".into(), doing: "Installing the file manager".into(), progress: 0.4, failed: vec![], defender: true, message: String::new() }
+        Model { page, admin: true, any: false, version: "v1.0.0".into(), own: "v1.0.0".into(), based_on: "v0.8.9", picks: PARTS.map(|p| p.first), have: [false; 5], keep_search: false, update: Update::None, tell: true, previous: None, warn: "One\nTwo".into(), doing: "Installing the file manager".into(), progress: 0.4, failed: vec![], defender: true, message: String::new() }
     }
     fn wide(s: &str, f: Font) -> f32 { s.chars().count() as f32 * f.spec().0 * 0.6 } // wider than the real letters
     fn failed(n: usize, taken: bool) -> Vec<Failed> {
@@ -468,8 +475,8 @@ mod tests {
     }
     #[test]
     fn the_popup_fits_its_card() {
-        let v = popup("v0.8.9.12", &wide);
-        assert_eq!(v.texts[0].s, "WinRust 0.8.9.12 is ready");
+        let v = popup("v1.10.12", &wide);
+        assert_eq!(v.texts[0].s, "WinRust 1.10.12 is ready");
         for w in v.items.windows(2) {
             assert!(w[0].b[2] < w[1].b[0], "{:?} {:?}", w[0].id, w[1].id);
         }

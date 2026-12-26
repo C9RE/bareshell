@@ -124,7 +124,7 @@ pub fn friendly_update_error(raw: &str) -> String {
             ko: "업데이트 실패: GitHub 연결 시간이 초과되었습니다. 다시 시도하세요.", uk: "Помилка оновлення: час очікування GitHub вичерпано. Спробуйте ще раз."
         ).into();
     }
-    if lower.contains("curl: (7)") || lower.contains("failed to connect") || lower.contains("connection refused") {
+    if ["curl: (7)", "curl: (35)", "curl: (52)", "curl: (56)"].iter().any(|c| lower.contains(c)) || lower.contains("failed to connect") || lower.contains("connection refused") {
         return t!(
             "Ошибка обновления: не удалось подключиться к GitHub. Проверьте сеть.",
             "Update failed: Could not connect to GitHub. Check your network and try again.",

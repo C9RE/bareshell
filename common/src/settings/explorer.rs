@@ -190,6 +190,31 @@ pub fn ensure_explorer_shell() {
     }
 }
 
+/// Windows 11 draws its taskbar in a child window of its own. An Explorer that started while our bar was still hiding
+/// taskbars can be left without it: Shell_TrayWnd is there, "visible", and empty.
+fn taskbar_drawn() -> bool {
+    let (tray, content) = (w("Shell_TrayWnd"), w("Windows.UI.Composition.DesktopWindowContentBridge"));
+    unsafe {
+        let t = FindWindowExW(std::ptr::null_mut(), std::ptr::null_mut(), tray.as_ptr(), std::ptr::null());
+        !t.is_null() && !FindWindowExW(t, std::ptr::null_mut(), content.as_ptr(), std::ptr::null()).is_null()
+    }
+}
+
+/// After our bar is gone: the Windows taskbar is not only there but shows something; else Explorer starts once more. False
+/// when it had to. A taskbar replaced by another program also counts as empty: one more start does it no harm.
+pub fn ensure_taskbar_drawn() -> bool {
+    if !crate::win11() {
+        return true;
+    }
+    wait(80, taskbar_drawn);
+    let drawn = taskbar_drawn();
+    if !drawn {
+        restart_explorer_shell();
+        wait(80, taskbar_drawn);
+    }
+    drawn
+}
+
 /// A new Explorer as the shell, with its taskbar on screen.
 pub fn restart_explorer_shell() {
     proc::kill_shell_explorers();

@@ -34,12 +34,12 @@ use settings::*;
 use release_targets::*;
 use watch::*;
 
-pub(crate) use apply::{autoupdate, autoupdate_apply};
+pub(crate) use apply::{autoupdate, autoupdate_apply, finish_by_hand};
 pub(crate) use settings::{
     manual_check, probe_latest, set_autoupdate, set_notify_only, sync_updater_presence,
     tracked_version, updater_sync,
 };
-pub(crate) use previous::{go_back, newer_official, previous_version};
+pub(crate) use previous::{based_on, go_back, newer_official, outdated_by_us, previous_version};
 pub(crate) use release_targets::{StaleCheck, missing_file};
 pub(crate) use watch::{
     autoupdate_watch, current, internet_online, look_for_update, NOTIFY_SUPPRESSED,
