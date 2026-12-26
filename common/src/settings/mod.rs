@@ -20,14 +20,21 @@ use std::{
     time::Duration,
 };
 
+/// Ends our desktop, a window of class Progman too: with it up Explorer thinks a shell exists and starts as a plain folder
+/// host. File windows run in processes of their own and stay.
+pub fn end_desktop() {
+    let ours = || proc::pids("rust-explorer.exe").into_iter().filter(|&p| has_desktop(p));
+    ours().for_each(proc::kill);
+    wait(30, || ours().next().is_none()); // a process is not gone yet when kill returns
+}
+
 fn run(uri: &str) {
     kill_stale();
     let mut started = false;
     let mut lent = std::ptr::null_mut();
     if !settings_shell() {
         lent = unsafe { windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, w(LENT).as_ptr()) };
-        // our desktop is a window of class Progman too: with it up Explorer thinks a shell exists and starts as a plain folder host
-        proc::pids("rust-explorer.exe").into_iter().filter(|&p| has_desktop(p)).for_each(proc::kill);
+        end_desktop();
         // a frame host left from an earlier Explorer stays tied to that dead shell: the Settings frame it hosts is cloaked for
         // good. Without a shell its windows are not on screen anyway; COM starts a fresh one for the new Explorer.
         proc::pids("ApplicationFrameHost.exe").into_iter().for_each(proc::kill);

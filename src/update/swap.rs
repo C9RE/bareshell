@@ -41,7 +41,9 @@ pub(crate) fn swap_all(new: &Path, targets: &[PathBuf]) -> Result<(), String> {
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     for t in targets {
         let stage = with_ext(t, "new");
-        if let Err(e) = fs::copy(new, &stage) {
+        // on the disk before the renames below: after a power cut a renamed but unwritten program would be empty
+        let staged = fs::copy(new, &stage).and_then(|_| fs::OpenOptions::new().write(true).open(&stage)?.sync_all());
+        if let Err(e) = staged {
             targets.iter().for_each(|t| drop(fs::remove_file(with_ext(t, "new"))));
             return Err(err(t, e));
         }

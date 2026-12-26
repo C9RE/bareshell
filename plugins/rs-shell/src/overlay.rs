@@ -63,6 +63,7 @@ pub(crate) fn start_app_runtime() {
 
 /// Gives the user Explorer back (with a normal, not elevated, token: the shell must never run elevated).
 pub(crate) fn start_shell_explorer() {
+    winrust_common::settings::end_desktop(); // or the user is left with a folder window and no taskbar at all
     let r = winrust_common::proc::start_shell_explorer();
     log(&format!("explorer shell started -> {:?}", r.map(|_| ())));
 }
