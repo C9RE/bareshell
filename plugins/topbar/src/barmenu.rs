@@ -5,9 +5,9 @@
 //! stand in the saved order, and a divider can be put between any two rows. The order lives in
 //! `%APPDATA%\topbar-barmenu.txt`, one line per shown entry in menu order — an item's key (`close`), a run of
 //! dashes (`---`) for a divider, `-` before a key hides it (`-close`). A key the file does not mention stands
-//! last, shown: an item a new version brings is there without the user having to look for it. Without the file
-//! the menu is the Windows 10-like default below. Pure here: parsing, defaults, the order math and the
-//! on-screen collapse are tested on the host.
+//! last, shown: an item a new version brings is there without the user having to look for it. The exceptions are the
+//! ones in `OPT_IN`, which stay hidden until asked for. Without the file the menu is the Windows 10-like default
+//! below. Pure here: parsing, defaults, the order math and the on-screen collapse are tested on the host.
 
 use super::*;
 
@@ -44,6 +44,9 @@ use Item::*;
 /// are entries of the order now ([`default_order`]); what stands on screen comes from [`shown`].
 pub(crate) const CATALOG: [Item; 15] = [Cascade, Stacked, SideBySide, ShowDesktop, TaskMgr, Lock, BarSettings, WinSettings, Personalization, DiskCleaner, Hardware, Opacity, Oxid, Purge, CloseBar];
 
+/// Off the menu until the user turns them on in the settings, or the file names them.
+const OPT_IN: [Item; 3] = [DiskCleaner, Hardware, Purge];
+
 /// The key of an item in `topbar-barmenu.txt` (never changes: the file outlives versions).
 pub(crate) fn key(i: Item) -> &'static str {
     match i {
@@ -73,8 +76,8 @@ fn from_key(s: &str) -> Option<Item> {
 /// puts them — before Lock the taskbar, before the bar's own rows, and before the danger rows at the end.
 pub(crate) fn default_order() -> Vec<Entry> {
     let mut v: Vec<Entry> = Vec::new();
-    for i in CATALOG {
-        if matches!(i, Lock | BarSettings | Purge | CloseBar) {
+    for i in CATALOG.into_iter().filter(|i| !OPT_IN.contains(i)) {
+        if matches!(i, Lock | BarSettings | CloseBar) {
             v.push(Entry::Divider);
         }
         v.push(Entry::Item(i));
@@ -154,7 +157,7 @@ pub(crate) fn parse(text: &str) -> Vec<Entry> {
         next_div += 1;
     }
     for i in CATALOG {
-        if !seen.contains(&i) {
+        if !seen.contains(&i) && !OPT_IN.contains(&i) {
             v.push(Entry::Item(i));
         }
     }
@@ -284,12 +287,12 @@ mod tests {
     }
 
     #[test]
-    fn default_order_is_the_whole_catalog_with_windows_breaks() {
+    fn default_order_is_the_catalog_without_the_opt_ins_with_windows_breaks() {
         let s = shown(&default_order(), |_| true);
-        assert_eq!(items(&default_order()), CATALOG.to_vec());
-        // Windows 10's breaks: before Lock the taskbar, before the bar's own rows, before the danger rows
-        assert_eq!(s.iter().filter(|(_, sep)| *sep).count(), 4);
-        for i in [Lock, BarSettings, Purge, CloseBar] {
+        assert_eq!(items(&default_order()), [Cascade, Stacked, SideBySide, ShowDesktop, TaskMgr, Lock, BarSettings, WinSettings, Personalization, Opacity, Oxid, CloseBar]);
+        // Windows 10's breaks: before Lock the taskbar, before the bar's own rows, before Close
+        assert_eq!(s.iter().filter(|(_, sep)| *sep).count(), 3);
+        for i in [Lock, BarSettings, CloseBar] {
             assert!(s.iter().find(|(x, _)| *x == i).unwrap().1, "{i:?} keeps its break");
         }
         assert!(!s[0].1); // no divider over the first row
@@ -299,7 +302,19 @@ mod tests {
     #[test]
     fn file_order_wins_and_minus_hides() {
         let v = of("bars\ncascade\n-close\nstacked\n");
-        assert_eq!(items(&v), vec![BarSettings, Cascade, Stacked, SideBySide, ShowDesktop, TaskMgr, Lock, WinSettings, Personalization, DiskCleaner, Hardware, Opacity, Oxid, Purge]);
+        assert_eq!(items(&v), vec![BarSettings, Cascade, Stacked, SideBySide, ShowDesktop, TaskMgr, Lock, WinSettings, Personalization, Opacity, Oxid]);
+    }
+
+    #[test]
+    fn opt_in_items_show_only_when_the_file_names_them() {
+        for i in OPT_IN {
+            assert!(!items(&default_order()).contains(&i), "{i:?}");
+            assert!(!items(&of("lock\n")).contains(&i), "{i:?}");
+            // turned on in the settings: it shows, and still does after the file is written back
+            let v = of(&format!("lock\n{}\n", key(i)));
+            assert_eq!(items(&v)[1], i);
+            assert_eq!(parse(&serialize(&v)), v);
+        }
     }
 
     #[test]
@@ -309,7 +324,7 @@ mod tests {
         assert!(!shown_items.contains(&CloseBar));
         assert!(!shown_items.contains(&WinSettings));
         assert_eq!(shown_items[0], Lock);
-        assert_eq!(shown_items.len(), CATALOG.len() - 2);
+        assert_eq!(shown_items.len(), CATALOG.len() - OPT_IN.len() - 2);
         // a later line wins: the same item hidden and then named is shown
         assert!(of("-close\nclose\n").iter().any(|e| matches!(e, Entry::Item(x) if *x == CloseBar)));
         assert!(!of("close\n-close\n").iter().any(|e| matches!(e, Entry::Item(x) if *x == CloseBar)));
@@ -337,7 +352,7 @@ mod tests {
         assert_eq!(parse(&text), v);
         assert!(text.starts_with("lock\n---\nbars\n"));
         assert!(text.contains("-oxid\n"));
-        assert_eq!(text.lines().last(), Some("-oxid"));
+        assert!(text.ends_with("-disk\n-hardware\n-oxid\n-purge\n")); // the hidden ones close the file
         // an item the file never mentions stands last, shown (a version that adds one puts it on the menu)
         let mut v = of("lock\n");
         assert_eq!(v.pop(), Some(Entry::Item(CloseBar)));
@@ -369,8 +384,8 @@ mod tests {
         assert!(shifted(&mut w, Cascade, true));
         assert_eq!(w[0], Entry::Item(CloseBar));
         assert_eq!(w[1], Entry::Item(Stacked));
-        assert_eq!(w[17], Entry::Divider);
-        assert_eq!(w[18], Entry::Item(Cascade));
+        assert_eq!(w[13], Entry::Divider);
+        assert_eq!(w[14], Entry::Item(Cascade));
         // the last item moved down wraps to the front
         let mut u = default_order();
         assert!(shifted(&mut u, CloseBar, false));
@@ -412,6 +427,6 @@ mod tests {
         // a divider after the very last row of a whole order cannot show and gets no line
         let mut whole = default_order();
         whole.push(Entry::Divider);
-        assert_eq!(serialize(&whole).matches("---").count(), 4);
+        assert_eq!(serialize(&whole).matches("---").count(), 3);
     }
 }
