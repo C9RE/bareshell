@@ -75,7 +75,9 @@ pub enum Style {
     Mac,      // Oxid: a Liquid Glass dock hugging its icons, glass menus, Inter type
 }
 
-pub const ALL: [Style; 11] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Mac];
+/// The styles there are to choose from. Bareshell leaves out Windows 98 and Windows 7: a file that still names one of
+/// them gives the normal style. Their variants stay so that WinRust's own changes keep fitting.
+pub const ALL: [Style; 9] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win11Light, Style::Win11Dark, Style::Mac];
 
 impl Style {
     pub fn name(self) -> &'static str {
@@ -258,6 +260,9 @@ mod tests {
         assert_eq!(Style::parse(" Tiling\r\n"), Style::Tiling);
         assert_eq!(Style::parse(""), Style::Normal);
         assert_eq!(Style::parse("neon"), Style::Normal);
+        // left out of Bareshell: whoever had one gets the normal style
+        assert_eq!(Style::parse("win98"), Style::Normal);
+        assert_eq!(Style::parse("win7"), Style::Normal);
         assert_eq!(PALS.len(), ALL.len());
     }
 
@@ -279,10 +284,10 @@ mod tests {
         assert!(!Style::Win11Dark.light());
         assert!(!square_with(Style::Win11Light, Corners::Style) && !square_with(Style::Win11Dark, Corners::Style));
         assert!(!Style::Win11Light.beta() && !Style::Win11Dark.beta());
-        assert_eq!(PALS[8].bg, rgb(243, 243, 243));
-        assert_eq!(PALS[9].bg, rgb(32, 32, 32));
-        assert_eq!(PALS[8].accent, rgb(0, 103, 192));
-        assert_eq!(PALS[9].accent, rgb(96, 205, 255));
+        assert_eq!(PALS[6].bg, rgb(243, 243, 243));
+        assert_eq!(PALS[7].bg, rgb(32, 32, 32));
+        assert_eq!(PALS[6].accent, rgb(0, 103, 192));
+        assert_eq!(PALS[7].accent, rgb(96, 205, 255));
     }
 
     #[test]

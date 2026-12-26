@@ -68,7 +68,8 @@ mod tests {
             assert_eq!(OwnStyle::parse(own.name()), own);
         }
         assert_eq!(OwnStyle::parse(" Windows\r\n"), OwnStyle::Windows);
-        assert_eq!(OwnStyle::parse("WIN98"), OwnStyle::Fixed(Style::Win98));
+        assert_eq!(OwnStyle::parse("RUBY"), OwnStyle::Fixed(Style::Ruby));
+        assert_eq!(OwnStyle::parse("win98"), OwnStyle::Bar);
         assert_eq!(OwnStyle::parse(""), OwnStyle::Bar);
         assert_eq!(OwnStyle::parse("neon"), OwnStyle::Bar);
     }
