@@ -30,7 +30,7 @@ prepare)
     git archive --format=zip -o "$out/src.zip" HEAD
     scp -q "$out/src.zip" "$host:C:/wr-build/release-src.zip"
     # its own folder, with the build output kept next to it so that the next release only rebuilds what changed
-    ssh "$host" "powershell -NoProfile -Command \"\$ErrorActionPreference='Stop'; Set-Location C:\\wr-build; if (!(Test-Path rel)) { mkdir rel | Out-Null }; Get-ChildItem rel -Force | ? Name -ne 'target' | Remove-Item -Recurse -Force; Expand-Archive release-src.zip rel; Set-Location rel; & scripts\\build-plugins.ps1; cargo build --release --locked -p plugin-launcher; if (\$LASTEXITCODE) { exit 1 }\""
+    ssh "$host" "powershell -NoProfile -ExecutionPolicy Bypass -Command \"\$ErrorActionPreference='Stop'; Set-Location C:\\wr-build; if (!(Test-Path rel)) { mkdir rel | Out-Null }; Get-ChildItem rel -Force | ? Name -ne 'target' | Remove-Item -Recurse -Force; Expand-Archive release-src.zip rel; Set-Location rel; & scripts\\build-plugins.ps1; cargo build --release --locked -p plugin-launcher; if (\$LASTEXITCODE) { exit 1 }\""
     scp -q "$host:C:/wr-build/rel/target/release/plugin-launcher.exe" "$out/WinRust.exe"
     printf 'winrust-manifest 1\nversion %s\n%s WinRust.exe\n' "$version" "$(sha256sum "$out/WinRust.exe" | cut -d' ' -f1)" > "$out/manifest.txt"
     RUSTFLAGS='-C target-feature=-crt-static' cargo build -q --release -p winrust-sign # .cargo/config.toml is for Windows

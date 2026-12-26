@@ -57,7 +57,7 @@ pub(crate) struct StaleCheck {
 
 impl StaleCheck {
     pub(crate) fn new() -> Self {
-        let outdated = fs::read_to_string(version_file()).is_ok_and(|s| marker_outdated(current(), &s));
+        let outdated = fs::read_to_string(version_file()).is_ok_and(|s| marker_outdated(current(), &s)) || previous::newer_official().is_some();
         Self {
             outdated,
             disk_dir: disk_payload(),

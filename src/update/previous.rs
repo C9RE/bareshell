@@ -26,9 +26,9 @@ pub(crate) fn based_on() -> &'static str {
     concat!("v", env!("WINRUST_BASED_ON"))
 }
 
-/// The installed version is older than this copy.
+/// The installed version is older than this copy, and this copy may go over it.
 pub(crate) fn outdated_by_us() -> bool {
-    marker_outdated(&tracked_version(), current())
+    newer_official().is_none() && marker_outdated(&tracked_version(), current())
 }
 
 pub(super) fn mark_ours() {

@@ -59,7 +59,7 @@ pub(super) fn run_self_apply() -> Result<String, String> {
 /// After an update by hand: what the component list leaves out (WinTools, the file manager app) gets its new files too, and
 /// plugins.txt names this version, as after an online update.
 pub(crate) fn finish_by_hand() -> Result<(), String> {
-    if previous::newer_official().is_none() && previous::outdated_by_us() {
+    if previous::outdated_by_us() {
         settings::enable()?; // no program differed, so nothing has put this copy in place yet
     }
     let read = |f: &str| fs::read_to_string(home().join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
