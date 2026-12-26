@@ -5,15 +5,16 @@ use super::preview_state::{DRAG_CARD, PV, PV_AWAY, PV_BAR, PV_HOLD, PreviewCard,
 use super::preview_wnd::layout_cards;
 use super::thumbbar;
 
-/// The pointer is neither over the previews nor over a bar of ours.
+/// The pointer is on the screen: clear of the previews, by the width of a gap, and of our bars.
 unsafe fn off_previews(hwnd: HWND) -> bool {
-    let mut p: POINT = zeroed();
+    let (mut p, mut r): (POINT, RECT) = (zeroed(), zeroed());
     GetCursorPos(&mut p);
+    GetWindowRect(hwnd, &mut r);
     let w = GetAncestor(WindowFromPoint(p), GA_ROOT);
-    w != hwnd && w != BAR.load(Relaxed) as HWND && !crate::second::is_bar(w)
+    PtInRect(&inflate_rect(r, sc(GAP)), p) == 0 && w != BAR.load(Relaxed) as HWND && !crate::second::is_bar(w)
 }
 
-/// A pressed card with the pointer off the previews: the window's see-through copy follows it.
+/// A held card with the pointer off the previews: the window's see-through copy follows it.
 pub(super) unsafe fn drag_out(hwnd: HWND) {
     let Some((source, ..)) = DRAG_CARD.get() else { return };
     if off_previews(hwnd) { snapview::carry(source, hwnd) } else { snapview::carry_pause() }
@@ -24,12 +25,18 @@ pub(super) unsafe fn release(hwnd: HWND, msg: u32, x: i32, y: i32) {
         let out = off_previews(hwnd);
         let to = snapview::carry_end();
         if GetCapture() == hwnd { ReleaseCapture(); }
+        SetTimer(hwnd, 1, 150, None);
         if out {
             if let Some(to) = to {
                 hide_preview();
-                snapview::land(source, to); // the card was dropped on the screen: the window goes there
+                if GetAsyncKeyState(VK_ESCAPE as i32) == 0 {
+                    snapview::land(source, to); // the card was dropped on the screen: the window goes there
+                }
             }
             return;
+        }
+        if to.is_some() && !drag_previews() {
+            return; // taken out and brought back: nothing was meant
         }
         if drag_previews() && ((sx - x).abs() >= sc(4) || (sy - y).abs() >= sc(4)) {
             let (mut cards, cx, to) = PV.with_borrow(|p| (p.cards.clone(), p.cx, card_at(&p.rects, x, y)));

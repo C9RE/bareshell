@@ -35,11 +35,9 @@ pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, 
             }
             WM_MOUSEMOVE => {
                 let (x, y) = tip_xy(lp);
-                shot::drag_move(BAR.load(Relaxed) as HWND, hwnd, x, y);
-                return 0;
-            }
-            WM_CAPTURECHANGED => {
-                shot::drag_press(None);
+                if wp & 1 != 0 { // MK_LBUTTON
+                    shot::drag_move(BAR.load(Relaxed) as HWND, hwnd, x, y);
+                }
                 return 0;
             }
             WM_LBUTTONUP => {
@@ -59,6 +57,10 @@ pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, 
             }
             _ => {}
         }
+    }
+    if msg == WM_CAPTURECHANGED || msg == WM_LBUTTONUP {
+        // also when something else took the notice's place with the button down
+        if shot::drag_press(None) && msg == WM_LBUTTONUP { ReleaseCapture(); }
     }
     if code_tip::on() && let Some(r) = code_tip::mouse(hwnd, msg, lp) {
         return r;

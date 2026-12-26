@@ -184,6 +184,7 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
         WM_CAPTURECHANGED | WM_CANCELMODE => {
             DRAG_CARD.set(None);
             snapview::carry_end();
+            if IsWindowVisible(hwnd) != 0 { SetTimer(hwnd, 1, 150, None); }
             if msg == WM_CANCELMODE && GetCapture() == hwnd { ReleaseCapture(); }
         }
         WM_MOUSEMOVE => {
@@ -210,7 +211,7 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
         WM_TIMER if wp == glide::TIMER => glide::step(hwnd),
         WM_TIMER if wp == 1 => {
             if DRAG_CARD.get().is_some() && GetCapture() == hwnd {
-                if GetAsyncKeyState(VK_ESCAPE as i32) < 0 { hide_preview() } else { drag_out(hwnd) } // a pointer at rest on an edge
+                if GetAsyncKeyState(VK_ESCAPE as i32) != 0 { hide_preview() } else { drag_out(hwnd) } // a pointer at rest on an edge
                 return 0;
             }
             let mut pt = POINT { x: 0, y: 0 };

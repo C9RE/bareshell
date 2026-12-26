@@ -49,15 +49,18 @@ unsafe fn begin(w: HWND) -> Option<Carry> {
     let mut r: RECT = zeroed();
     GetWindowRect(w, &mut r);
     let small = IsIconic(w) != 0;
+    let mons = snapshot_monitors();
+    let on = |r: RECT| pick_monitor(&mons, POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
+    let shown = on(r)?;
     if small || IsZoomed(w) != 0 {
         r = wp.rcNormalPosition;
     }
-    let mons = snapshot_monitors();
-    let home = pick_monitor(&mons, POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 })?;
+    let own = on(r)?; // where its own size belongs: a maximized window can be on another monitor than that
+    let home = if small { own } else { shown };
     refresh_accent();
     let max = IsZoomed(w) != 0 || small && wp.flags & WPF_RESTORETOMAXIMIZED != 0;
     let snaps = crate::opt(crate::Opt::NoDragSnap) == 0 && GetWindowLongW(w, GWL_STYLE) as u32 & WS_THICKFRAME != 0;
-    Some(Carry { w, size: (r.right - r.left, r.bottom - r.top), dpi: home.dpi, home: home.monitor, max, snaps, mons, dwell: Dwell::default(), thumb: 0 })
+    Some(Carry { w, size: (r.right - r.left, r.bottom - r.top), dpi: own.dpi, home: home.monitor, max, snaps, mons, dwell: Dwell::default(), thumb: 0 })
 }
 
 impl Carry {

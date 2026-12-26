@@ -92,7 +92,7 @@ unsafe fn kill_ghost() {
 pub(super) unsafe fn begin_rise(k: Kind) {
     let now = now_ms();
     T0.set(now);
-    let (was, sink) = SINK.replace((None, Spring::rest(0.0)));
+    let (was, sink) = SINK.get(); // another flyout's goes on: that one is still fading out
     RISE.set(if was == Some(k) && !sink.settled(now, GONE) { sink.turn(1.0, now) } else { Spring::new(0.0, 0.0, 1.0, now) });
 }
 

@@ -94,7 +94,8 @@ pub(super) unsafe fn mouse(h: HWND, msg: u32, lp: LPARAM) -> Option<LRESULT> {
             let (x, y) = tip_xy(lp);
             if PtInRect(&BTN.get(), POINT { x, y }) != 0 {
                 let bar = BAR.load(Relaxed) as HWND;
-                if CODE.with_borrow(|c| c.as_ref().is_some_and(|c| hist::set_secret(bar, c))) {
+                let code = CODE.with_borrow(Clone::clone);
+                if code.is_some_and(|c| hist::set_secret(bar, &c)) {
                     shot::say(bar, shot::copied());
                 }
             }

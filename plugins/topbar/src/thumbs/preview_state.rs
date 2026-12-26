@@ -289,6 +289,11 @@ pub(super) unsafe fn begin_drag(hwnd: HWND, x: i32, y: i32) {
     });
     if let Some(w) = source {
         SetCapture(hwnd);
-        if GetCapture() == hwnd { DRAG_CARD.set(Some((w, x, y))); }
+        if GetCapture() == hwnd {
+            DRAG_CARD.set(Some((w, x, y)));
+            glide::stop(); // the popup must not slide away under a pointer that holds a card
+            GetAsyncKeyState(VK_ESCAPE as i32); // forgets an Escape from before
+            SetTimer(hwnd, 1, 30, None); // Escape is looked for often while a card is held
+        }
     }
 }

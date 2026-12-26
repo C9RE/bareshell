@@ -204,7 +204,14 @@ pub(crate) unsafe fn notice_click(bar: HWND) {
 
 /// `file` was dragged off the bar and taken somewhere: its shot leaves the bar.
 pub(super) unsafe fn notice_done(bar: HWND, file: &std::path::Path) {
-    SHOTS.with_borrow_mut(|s| s.retain(|n| n.path != file));
+    let left = SHOTS.with_borrow_mut(|s| {
+        let n = s.len();
+        s.retain(|n| n.path != file);
+        s.len() < n
+    });
+    if !left {
+        return; // something else is said in its place by now
+    }
     SEL.set(0);
     if notice_on() {
         arm(bar);
