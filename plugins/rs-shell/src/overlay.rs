@@ -15,7 +15,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetShellWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW, GetShellWindow, GetWindowThreadProcessId};
 use winrust_common::reg;
 
 /// `rs-shell --overlay`: runs next to explorer.exe, which stays the real shell (Win+D / Win+E / wallpaper / Run keys are
@@ -111,6 +111,26 @@ pub(crate) fn overlay() {
     }
 }
 
+/// How often the process list is read for a stray shell Explorer when no window gives one away.
+const STRAY_SCAN: Duration = Duration::from_secs(15);
+
+/// Whether to read the process list for a stray shell Explorer now. That read was most of what this process cost while idle.
+fn stray_scan_due(foreign_taskbar: bool, since_last: Option<Duration>) -> bool {
+    foreign_taskbar || since_last.is_none_or(|d| d >= STRAY_SCAN)
+}
+
+/// A taskbar window that is not the bar's own: an Explorer that came back as the shell puts one up at once.
+fn foreign_taskbar() -> bool {
+    let pid = |h| { let mut p = 0; unsafe { GetWindowThreadProcessId(h, &mut p) }; p };
+    let (bar, class) = (pid(unsafe { FindWindowW(wide("topbar").as_ptr(), std::ptr::null()) }), wide("Shell_TrayWnd"));
+    let mut h = std::ptr::null_mut();
+    loop {
+        h = unsafe { FindWindowExW(std::ptr::null_mut(), h, class.as_ptr(), std::ptr::null()) };
+        if h.is_null() { return false; }
+        if pid(h) != bar { return true; }
+    }
+}
+
 /// Keeps topbar and the desktop alive. With `replace` it also ends the shell Explorer once both are up, and gives it back
 /// (so the user is never left without a shell) if the bar will not stay up.
 fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool) {
@@ -136,6 +156,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
     let (mut kids, mut last) = (vec![], began);
     let mut seen_procs = std::collections::HashSet::new();
     let mut leftovers = Leftovers::new(began);
+    let mut stray_scan: Option<Instant> = None;
     loop {
         thread::sleep(Duration::from_secs(3));
         schedule::apply(); // turns Night Light on and off at the user's times while the session runs
@@ -189,10 +210,13 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         // unless it is only lent by Settings. Kill promptly (no long cooldown) so a stray never stays visible for more
         // than one 3 s poll tick; the tick itself bounds how often we act.
         if replace && killed && !winrust_common::settings::explorer_lent() {
-            let explorers = winrust_common::proc::shell_explorers();
-            if !explorers.is_empty() {
-                log(&format!("stray shell explorer detected: {}", explorers.len()));
-                kill_shell_explorer();
+            if stray_scan_due(foreign_taskbar(), stray_scan.map(|t| t.elapsed())) {
+                stray_scan = Some(Instant::now());
+                let explorers = winrust_common::proc::shell_explorers();
+                if !explorers.is_empty() {
+                    log(&format!("stray shell explorer detected: {}", explorers.len()));
+                    kill_shell_explorer();
+                }
             }
             let n = leftovers.tick(Instant::now());
             if n > 0 { log(&format!("idle Explorer processes ended: {n}")); }
@@ -239,3 +263,16 @@ pub(crate) fn bootstrap() -> bool {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stray_explorer_is_looked_for_at_once_when_its_taskbar_shows_and_now_and_then_without() {
+        let s = Duration::from_secs;
+        assert!(stray_scan_due(false, None), "the first round always looks");
+        assert!(!stray_scan_due(false, Some(s(3))));
+        assert!(stray_scan_due(true, Some(s(3))), "its taskbar is there: no waiting");
+        assert!(stray_scan_due(false, Some(STRAY_SCAN)));
+    }
+}

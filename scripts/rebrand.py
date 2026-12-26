@@ -9,11 +9,11 @@ KEEP_FILES = ("tests/", "common/tests/", "vendor/", "tools/", "common/src/projec
               "common/src/names.rs")                                       # the old Start entries, to rename them
 # exact literals that are identifiers, and sentences that mean the original project
 KEEP = [r'^WinRust ?$', r'uilt on WinRust', r'riginal WinRust', r'based on WinRust', r'official WinRust', r'HuhDept', r'https?://',
-        r'^(Основано|Baseado|Based|Basado|Basiert|Basé|Zbudowano) .*WinRust', r'WinRust.?(に基づく|ベース|기반)', r'基于 ?WinRust', r'基於 ?WinRust', r'На основі WinRust', r'WinRust tabanlı',
+        r'^(Основано|Baseado|Based|Basado|Basiert|Basé|Zbudowano) .*WinRust', r'WinRust.?(に基づく|ベース|기반)', r'基于 ?WinRust', r'基於 ?WinRust', r'以 WinRust 為基礎', r'На основі WinRust', r'WinRust tabanlı',
         r'(На основе|ベースの|Temel alınan|기반) WinRust', r'^WinRust without the shit$',      # credit, and the tagline
         r'^WinRust (Notepad|Calculator|Registry Editor|Event Viewer|Device Manager|Disk Management|Player|Notifications)$', r'WinRust%20', r'^WinRust Disk decoy$',
         r'WinRust-update', r'WinRust Updater\.exe', r'WinRust Wallpapers', r'^# WinRust Quick access', r'^WinRust-(test|zip|overflow|1\.0)|=WinRust-1']
-WORD = re.compile(r'(?<![\w\\/.%-])WinRust(?![\w\\/]|\.\w|\s*\\\\)')
+WORD = re.compile(r'(?<![\w\\/.%-])WinRust(?![\w\\/]|\.\w|\s*\\\\)', re.A)  # ASCII: a Chinese or Korean letter may touch the name
 SHOWN = {  # "WinRust" alone, where it is a title on screen and not a name to look up
     "src/ui/view.rs": ['b.text("WinRust"'], "src/cli.rs": ['wide("WinRust")'], "plugins/rust-explorer/src/power.rs": ["MessageBoxW"], "plugins/rust-search/src/script/engine.rs": ["h.say("],
     "plugins/rust-search/src/store_win/paint.rs": ["text(dc"], "plugins/rust-settings/src/rows/pages.rs": ["head("], "plugins/rust-settings/src/rows/winrust_updates.rs": ["head("],

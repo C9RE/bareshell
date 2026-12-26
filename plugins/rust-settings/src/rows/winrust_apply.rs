@@ -59,7 +59,7 @@ pub(crate) fn run_winrust_apply(version: String) {
         *g = Some(WrCheck {
             busy: true,
             is_error: false,
-            prog_label: Some(tf!("Обновление Bareshell до {version}…", "Updating Bareshell to {version}…", ja: "Bareshell を {version} に更新中…", pt: "Atualizando o Bareshell para {version}…", zh: "正在将 Bareshell 更新到 {version}…", es: "Actualizando Bareshell a {version}…", de: "Bareshell wird auf {version} aktualisiert…", fr: "Mise à jour de Bareshell vers {version}…", tr: "Bareshell {version} sürümüne güncelleniyor…", tw: "正在將 Bareshell 更新至 {version}…", ko: "WinRust를 {version}(으)로 업데이트 중…", uk: "Оновлення Bareshell до {version}…")),
+            prog_label: Some(tf!("Обновление Bareshell до {version}…", "Updating Bareshell to {version}…", ja: "Bareshell を {version} に更新中…", pt: "Atualizando o Bareshell para {version}…", zh: "正在将 Bareshell 更新到 {version}…", es: "Actualizando Bareshell a {version}…", de: "Bareshell wird auf {version} aktualisiert…", fr: "Mise à jour de Bareshell vers {version}…", tr: "Bareshell {version} sürümüne güncelleniyor…", tw: "正在將 Bareshell 更新至 {version}…", ko: "Bareshell을 {version}(으)로 업데이트 중…", uk: "Оновлення Bareshell до {version}…")),
             prog_pct: 5,
             latest: Some(version.clone()),
             note: tf!("Обновление до {version}…", "Updating to {version}…", ja: "{version} に更新中…", pt: "Atualizando para {version}…", zh: "正在更新到 {version}…", es: "Actualizando a {version}…", de: "Wird auf {version} aktualisiert…", fr: "Mise à jour vers {version}…", tr: "{version} sürümüne güncelleniyor…", tw: "正在更新至 {version}…", ko: "{version}(으)로 업데이트 중…", uk: "Оновлення до {version}…"),
@@ -82,7 +82,7 @@ pub(crate) fn run_winrust_apply(version: String) {
             }
             if let Some(c) = g.as_mut() {
                 c.prog_pct = pct;
-                c.prog_label = Some(tf!("Обновление Bareshell до {v_anim}…", "Updating Bareshell to {v_anim}…", ja: "Bareshell を {v_anim} に更新中…", pt: "Atualizando o Bareshell para {v_anim}…", zh: "正在将 Bareshell 更新到 {v_anim}…", es: "Actualizando Bareshell a {v_anim}…", de: "Bareshell wird auf {v_anim} aktualisiert…", fr: "Mise à jour de Bareshell vers {v_anim}…", tr: "Bareshell {v_anim} sürümüne güncelleniyor…", tw: "正在將 Bareshell 更新至 {v_anim}…", ko: "WinRust를 {v_anim}(으)로 업데이트 중…", uk: "Оновлення Bareshell до {v_anim}…"));
+                c.prog_label = Some(tf!("Обновление Bareshell до {v_anim}…", "Updating Bareshell to {v_anim}…", ja: "Bareshell を {v_anim} に更新中…", pt: "Atualizando o Bareshell para {v_anim}…", zh: "正在将 Bareshell 更新到 {v_anim}…", es: "Actualizando Bareshell a {v_anim}…", de: "Bareshell wird auf {v_anim} aktualisiert…", fr: "Mise à jour de Bareshell vers {v_anim}…", tr: "Bareshell {v_anim} sürümüne güncelleniyor…", tw: "正在將 Bareshell 更新至 {v_anim}…", ko: "Bareshell을 {v_anim}(으)로 업데이트 중…", uk: "Оновлення Bareshell до {v_anim}…"));
             }
             drop(g);
             ping();

@@ -165,7 +165,7 @@ pub(super) unsafe fn about_rows() -> Vec<Row> {
     use i18n::project::{Link, based_on};
     let version = i18n::install::installed_version().unwrap_or_else(|| "-".into());
     let mut v = vec![head(i18n::project::NAME)];
-    v.push(Row::new(format!("{} {} · {} {} · C9RE\n{}", t!("Версия", "Version", ja: "バージョン", pt: "Versão", zh: "版本", es: "Versión", tr: "Versiyon", tw: "版本", uk: "Версія"), version.trim_start_matches('v'), t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 Bareshell 為基礎", ko: "기반 WinRust", uk: "На основі WinRust"), based_on(), i18n::project::TAGLINE), Kind::Note, |_| {}));
+    v.push(Row::new(format!("{} {} · {} {} · C9RE\n{}", t!("Версия", "Version", ja: "バージョン", pt: "Versão", zh: "版本", es: "Versión", tr: "Versiyon", tw: "版本", uk: "Версія"), version.trim_start_matches('v'), t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 WinRust 為基礎", ko: "기반 WinRust", uk: "На основі WinRust"), based_on(), i18n::project::TAGLINE), Kind::Note, |_| {}));
     v.extend(Link::ALL.map(|l| Row::new(l.label().to_string(), Kind::Action, move |_| _ = l.open()).hint(l.hint())));
     v
 }

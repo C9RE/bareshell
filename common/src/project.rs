@@ -38,7 +38,7 @@ impl Link {
             Link::Site => SITE.into(),
             Link::Home => REPO.into(),
             Link::Original => ORIGINAL_REPO.into(),
-            Link::News | Link::Report => String::new(),
+            Link::News | Link::Report => "GitHub".into(),
         }
     }
 
