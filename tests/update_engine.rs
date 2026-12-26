@@ -2,6 +2,9 @@
 #[path = "../src/update/manifest.rs"]
 mod manifest;
 #[allow(dead_code)]
+#[path = "../src/update/previous_files.rs"]
+mod previous_files;
+#[allow(dead_code)]
 #[path = "../src/update/swap.rs"]
 mod swap;
 #[allow(dead_code)]
@@ -83,6 +86,7 @@ fn swaps_outdated_exe_installs_companion_and_records_version() {
     assert_eq!(fs::read(bar.join("oxid-settings.exe")).unwrap(), b"new-oxid");
     assert!(!root.join("purge").join("purge.exe").exists());
     assert_eq!(fs::read_to_string(home.join("version.txt")).unwrap(), "v0.8.7");
+    assert!(previous_files::ours(&home, "v0.8.7"), "the next check must not take it for an official release");
     let _ = fs::remove_dir_all(&root);
 }
 

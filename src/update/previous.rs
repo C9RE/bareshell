@@ -1,8 +1,7 @@
 //! Going back to the version before the last update.
 use super::*;
 
-#[path = "previous_files.rs"]
-mod files;
+use super::previous_files as files;
 
 pub(super) fn set_aside(wanted: bool) -> files::Aside {
     files::set_aside(&home(), wanted)
@@ -36,6 +35,7 @@ pub(crate) fn outdated_by_us() -> bool {
     newer_official().is_none() && marker_outdated(&tracked_version(), current())
 }
 
+/// Also at the start of every hourly check: an update by 1.0.0, or one cut off, may have left it undone.
 pub(super) fn mark_ours() {
     files::mark_ours(&home(), current());
 }
@@ -64,6 +64,7 @@ pub(crate) fn go_back() -> Result<(), String> {
     } else {
         put(&exe, &self_exe())?; // an antivirus took it
     }
+    files::expect(&home(), &version).map_err(|e| format!("ours.txt: {e}"))?;
     fs::write(version_file(), &version).map_err(|e| format!("version.txt: {e}"))?;
     let _ = fs::remove_file(home().join("plugins.txt")); // else the old copy believes its programs are in place
     sync_arp_version(&version);

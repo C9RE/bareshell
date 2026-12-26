@@ -200,14 +200,19 @@ fn taskbar_drawn() -> bool {
     }
 }
 
+/// Explorer copies, moves or deletes something right now.
+fn copying() -> bool {
+    unsafe { !FindWindowExW(std::ptr::null_mut(), std::ptr::null_mut(), w("OperationStatusWindow").as_ptr(), std::ptr::null()).is_null() }
+}
+
 /// After our bar is gone: the Windows taskbar is not only there but shows something; else Explorer starts once more. False
-/// when it had to. A taskbar replaced by another program also counts as empty: one more start does it no harm.
+/// when it had to. Not while it copies files: an empty taskbar lasts until the next sign-in, half a copy stays half.
 pub fn ensure_taskbar_drawn() -> bool {
     if !crate::win11() {
         return true;
     }
     wait(80, taskbar_drawn);
-    let drawn = taskbar_drawn();
+    let drawn = taskbar_drawn() || copying();
     if !drawn {
         restart_explorer_shell();
         wait(80, taskbar_drawn);

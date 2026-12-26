@@ -259,5 +259,5 @@ fn after(r: Result<(), String>) -> Page {
 
 /// A page of a Windows app (not a web page: `project::open`), opened as the person at the desktop.
 fn open_as_user(address: &str) {
-    let _ = Command::new(winrust_common::launch::system_program("explorer.exe")).arg(address).spawn();
+    winrust_common::launch::executable_args(Path::new(&winrust_common::launch::system_program("explorer.exe")), &[address]);
 }

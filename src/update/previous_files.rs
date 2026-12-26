@@ -22,12 +22,20 @@ fn recorded(home: &Path) -> Option<String> {
 /// Whether the installed `version` is one of our own releases: ours.txt names it. An official WinRust put over ours writes
 /// version.txt only, so the two no longer agree. An official WinRust.exe kept here would bring its own updater back.
 pub(crate) fn ours(home: &Path, version: &str) -> bool {
-    fs::read_to_string(home.join("ours.txt")).is_ok_and(|s| !version.is_empty() && s.trim() == version)
+    fs::read_to_string(home.join("ours.txt")).is_ok_and(|s| !version.is_empty() && s.lines().any(|l| l.trim() == version))
+}
+
+/// Called before version.txt changes to `version`, one of ours. The new exe marks itself too, but only once it has run: cut
+/// off before that (a power failure, an antivirus), our own release would pass for a newer official one, and no update
+/// would touch it again.
+pub(crate) fn expect(home: &Path, version: &str) -> std::io::Result<()> {
+    let now = recorded(home).filter(|v| ours(home, v)).map(|v| v + "\n").unwrap_or_default();
+    fs::write(home.join("ours.txt"), now + version)
 }
 
 /// Called by our own WinRust.exe of version `own`, once it is the installed one.
 pub(crate) fn mark_ours(home: &Path, own: &str) {
-    if recorded(home).as_deref() == Some(own) && !ours(home, own) {
+    if recorded(home).as_deref() == Some(own) && !fs::read_to_string(home.join("ours.txt")).is_ok_and(|s| s.trim() == own) {
         let _ = fs::write(home.join("ours.txt"), own);
     }
 }
@@ -147,6 +155,27 @@ mod tests {
         install(&d, "v1.0.1");
         a.keep_if_replaced();
         assert!(kept(&d).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_cut_off_before_the_new_exe_ran_is_still_ours() {
+        let d = home("cut", "v1.0.1");
+        expect(&d, "v1.0.2").unwrap();
+        assert!(ours(&d, "v1.0.1")); // cut before version.txt was written
+        fs::write(d.join("version.txt"), "v1.0.2").unwrap();
+        assert!(ours(&d, "v1.0.2")); // and after
+        mark_ours(&d, "v1.0.2");
+        assert!(!ours(&d, "v1.0.1")); // done: an official release of that number would be somebody else's
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_official_release_does_not_become_ours_by_the_next_update() {
+        let d = home("theirs", "v1.0.1");
+        fs::write(d.join("version.txt"), "v1.0.5").unwrap();
+        expect(&d, "v1.0.6").unwrap();
+        assert!(!ours(&d, "v1.0.5"));
         let _ = fs::remove_dir_all(&d);
     }
 

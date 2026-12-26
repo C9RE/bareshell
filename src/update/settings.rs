@@ -181,7 +181,10 @@ pub(super) fn enable() -> Result<(), String> {
     let newer = fs::read_to_string(version_file()).ok().filter(|s| self_exe().is_file() && marker_outdated(current(), s));
     if !same && newer.is_none() {
         let kept = previous::set_aside(true);
-        put(&me, &self_exe())?;
+        // moved in with one rename, so a power cut never leaves half a WinRust.exe
+        if !self_exe().is_file() || super::swap::swap_all(&me, &[self_exe()]).is_err() {
+            put(&me, &self_exe())?; // tries for longer, and tells an antivirus from other errors
+        }
         // installed by hand over an older release (or fresh install with no marker yet): keep version.txt current (#836)
         let marker = version_file();
         let existing = fs::read_to_string(&marker).ok();

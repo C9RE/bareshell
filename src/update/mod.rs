@@ -24,6 +24,7 @@ const UPDATER_LNK: &str = "WinRust Updater";
 mod apply;
 mod locks;
 mod previous;
+mod previous_files;
 mod settings;
 mod release_targets;
 mod watch;

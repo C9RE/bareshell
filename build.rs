@@ -7,6 +7,11 @@ fn main() {
     println!("cargo:rerun-if-changed=payload.txt");
     embed_resource::compile("app.rc", embed_resource::NONE).manifest_required().unwrap();
 
+    // It runs as administrator straight from Downloads: its libraries come from System32 only, never from the folder it is in.
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
+
     // VERSION: our own release number. BASED_ON: the official WinRust release it is built from.
     for (file, var) in [("VERSION", "WINRUST_VERSION"), ("BASED_ON", "WINRUST_BASED_ON")] {
         println!("cargo:rerun-if-changed={file}");
