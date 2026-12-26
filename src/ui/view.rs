@@ -226,7 +226,7 @@ fn welcome(b: &mut Build, m: &Model) {
         ("A faster, lighter Windows desktop. Built on WinRust, with thanks to its authors.", "Replaces the taskbar, File Explorer and Task Manager. You can go back at any time.".to_string())
     };
     b.text(line, [40.0, 148.0, WIN_W - 40.0, 174.0], Font::Lead, Tone::White, true, false);
-    b.text(&last, [40.0, 174.0, WIN_W - 40.0, 213.0], Font::Body, Tone::Grey, true, true); // an error may need two lines
+    b.text(&last, [40.0, 172.0, WIN_W - 40.0, 215.0], Font::Body, Tone::Grey, true, true); // an error may need two lines
     if m.admin {
         b.middle((Id::Install, "Install", Look::Primary), 238.0);
         b.links(&[(Id::Choose, "Choose what to install"), (Id::Try, "Try the taskbar for 15 minutes")], 284.0);
