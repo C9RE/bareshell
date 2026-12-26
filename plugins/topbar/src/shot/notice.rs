@@ -100,7 +100,7 @@ pub(super) fn notice_sel_path() -> Option<PathBuf> {
 /// and which of how many.
 pub(crate) fn notice_data() -> (String, String, String, usize, usize) {
     let title = t!("Скриншот сохранён", "Screenshot saved", ja: "スクリーンショットを保存しました", pt: "Captura de tela salva", zh: "截图已保存", es: "Captura guardada", de: "Screenshot gespeichert", fr: "Capture d’écran enregistrée", tr: "Ekran görüntüsü kaydedildi", tw: "截圖已儲存", ko: "스크린샷 저장됨", uk: "Знімок екрана збережено").to_string();
-    let click = t!("Нажмите, чтобы изменить, или перетащите", "Click to edit, or drag it out", tw: "按一下以編輯，或拖曳出去", zh: "点击编辑，或拖出去", es: "Haz clic para editar o arrástrala", uk: "Натисніть, щоб змінити, або перетягніть").to_string();
+    let click = t!("Изменить или перетащить", "Click to edit or drag", tw: "按一下編輯，或拖曳", zh: "点击编辑，或拖出去", es: "Clic o arrastrar", uk: "Змінити або перетягнути").to_string();
     SHOTS.with_borrow(|s| {
         let n = s.len();
         let i = SEL.get().min(n.saturating_sub(1));
