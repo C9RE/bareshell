@@ -15,14 +15,8 @@ thread_local! {
 pub(super) fn forget_frame() { STILL.set(None); }
 
 fn can_reuse(a: &App) -> bool {
-    if a.pick.is_some() || a.drag.is_some() || a.arr.is_some() || a.thumb.is_some()
-        || a.pending != 0 || a.prompt.is_some() || a.edit != 0 || a.msg.is_some() || a.connecting.is_some() {
-        return false;
-    }
-    // The clock and island previews read the current time while painting.
-    a.home || a.page != TOPBAR_PAGE || !a.pages.get(a.page).is_some_and(|page| {
-        page.rows.iter().any(|row| matches!(row, Row::BarPreview(0 | 1, _)))
-    })
+    a.pick.is_none() && a.drag.is_none() && a.arr.is_none() && a.thumb.is_none()
+        && a.pending == 0 && a.prompt.is_none() && a.edit == 0 && a.msg.is_none() && a.connecting.is_none()
 }
 
 pub(crate) unsafe fn invalidate_sidebar(hwnd: HWND, rc: RECT) {
@@ -58,7 +52,7 @@ unsafe fn paint_sidebar(hwnd: HWND, dc: HDC, rc: RECT, update: RECT) -> bool {
             glass::backdrop(mem, rc.right, rc.bottom, &t, dpi);
             let searching = !GetDlgItem(hwnd, sidebar::NAV_SEARCH).is_null();
             APP.with_borrow(|a| {
-                let mut ink = Ink::new(update, 1.0);
+                let mut ink = Ink::new(update, 1.0, dpi);
                 sidebar::paint(mem, a, &t, rc.bottom, searching, &mut ink);
                 ink.flush(mem, update, a);
             });
@@ -228,14 +222,8 @@ mod tests {
     }
 
     #[test]
-    fn prompts_countdowns_and_live_clocks_keep_the_full_paint_path() {
-        let mut a = App { page: TOPBAR_PAGE, ..App::default() };
-        a.pages.resize_with(TOPBAR_PAGE + 1, || Page { title: String::new(), rows: Vec::new() });
-        for kind in [0, 1] {
-            a.pages[TOPBAR_PAGE].rows = vec![Row::BarPreview(kind, 0), Row::BarPreview(kind, 1)];
-            assert!(!can_reuse(&a));
-        }
-        a.home = true;
+    fn prompts_and_countdowns_keep_the_full_paint_path() {
+        let mut a = App::default();
         assert!(can_reuse(&a));
         a.prompt = Some(Prompt::Ssid);
         assert!(!can_reuse(&a));
