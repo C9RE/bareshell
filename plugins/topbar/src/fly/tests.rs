@@ -275,7 +275,7 @@ mod fly_tests {
             SetFocus(null_mut());
             assert_eq!(GetActiveWindow(), live);
             assert!(GetFocus().is_null());
-            let y = if crate::start_win7() { win7::keyboard_rect(size(Kind::Start).1).top + sc(10) } else { sc(38) };
+            let y = if super::style() == winrust_common::style::Style::Win7 { win7::keyboard_rect(size(Kind::Start).1).top + sc(10) } else { sc(38) };
             SendMessageW(live, WM_LBUTTONDOWN, 1, (y << 16 | sc(96)) as isize);
             assert_eq!(GetFocus(), live);
             DestroyWindow(live);

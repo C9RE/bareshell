@@ -278,8 +278,14 @@ fn port_move_cards() {
     assert!(cards[0].is_group());
 }
 
+const DRAG_KEY: &str = r"HKCU\Software\WinRust\Enhancements";
+
+/// Whether the previews of a group can be dragged into another order (off by default).
+pub(crate) fn drag_previews() -> bool { i18n::reg::get_dword(DRAG_KEY, "DragPreviews") == Some(1) }
+pub(crate) fn set_drag_previews(on: bool) { i18n::reg::set_dword(DRAG_KEY, "DragPreviews", u32::from(on)); }
+
 pub(super) unsafe fn begin_drag(hwnd: HWND, x: i32, y: i32) {
-    if i18n::reg::get_dword(r"HKCU\Software\WinRust\Enhancements", "DragPreviews") != Some(1) { return; }
+    if !drag_previews() { return; }
     let source = PV.with_borrow(|p| {
         let k = card_at(&p.rects, x, y)?;
         let rect = p.rects.get(k)?;

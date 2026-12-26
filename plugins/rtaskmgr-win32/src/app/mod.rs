@@ -267,7 +267,7 @@ mod tests {
         let mut d = Data::new(store::Settings::default());
         let entry = |name: &str, enabled| crate::startup::Item { name: name.into(), command: String::new(), source: 0, enabled };
         let startup = vec![entry("on", true), entry("off", false)];
-        d.startup = Some(startup.clone());
+        d.startup = startup.clone();
         let row = |key: String, pid| Row { key, pids: vec![pid], ..Default::default() };
         for (key, enabled) in [(startup[0].key(), true), (startup[1].key(), false)] {
             assert_eq!(applies(&d, &row(key.clone(), 0), Btn::StartEnable), !enabled);

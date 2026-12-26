@@ -13,7 +13,7 @@ fn acts(row: &Row) -> bool {
     match row {
         Row::Cycle(_, _, op) => !matches!(op, Op::Nop),
         Row::Toggle { .. } | Row::Slider(..) | Row::Item(..) | Row::Adapter(..) | Row::Switch(..) | Row::Wifi(..) | Row::Menu(_) | Row::Optional(..) => true,
-        Row::Info(..) | Row::Progress(..) | Row::Arrange(_) | Row::Header(_) | Row::State(..) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_) => false,
+        Row::Info(..) | Row::Progress(..) | Row::Arrange(_) | Row::Header(_) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_) => false,
     }
 }
 

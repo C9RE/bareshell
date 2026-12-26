@@ -80,6 +80,17 @@ fn capacity(root: &str) -> Option<(u64, u64)> {
     (ok != 0 && total > 0).then_some((free, total))
 }
 
+/// "56 GB free of 238 GB"
+fn free_text((free, total): (u64, u64)) -> String {
+    let gb = |b: u64| b as f64 / 1_073_741_824.0;
+    // whole gigabytes would read "0 GB", or a number of four digits
+    if free < 1 << 30 || !(10 << 30..1 << 40).contains(&total) {
+        tf!("{} свободно из {}", "{} free of {}", ja: "{} 空き / {}", pt: "{} livres de {}", zh: "{} 可用，共 {}", es: "{} libres de {}", de: "{} frei von {}", fr: "{} libres sur {}", tr: "{} boş / {}", tw: "可用 {}，共 {}", uk: "{} вільно з {}", size_text(free), size_text(total))
+    } else {
+        tf!("Свободно {} ГБ из {} ГБ", "{} GB free of {} GB", ja: "空き {} GB / {} GB", pt: "{} GB livres de {} GB", zh: "可用 {} GB，共 {} GB", es: "{} GB libres de {} GB", de: "{} GB frei von {} GB", fr: "{} Go libres sur {} Go", tr: "{} GB boş / {} GB", tw: "可用 {} GB，共 {} GB", uk: "Вільно {} ГБ із {} ГБ", format!("{:.0}", gb(free)), format!("{:.0}", gb(total)))
+    }
+}
+
 /// What a drive's capacity looks like: the sizes in words, and the bar. Every program that writes anything moves the free
 /// space, and most of the time none of this changes.
 fn shown(cap: (u64, u64)) -> (String, String, String, u128) {
@@ -271,7 +282,7 @@ mod capacity_tests {
 
 #[cfg(test)]
 mod nav_tab_tests {
-    use super::{FAVORITES, MAPDRIVE, can_open_nav_in_tab};
+    use super::{MAPDRIVE, can_open_nav_in_tab};
     use std::path::Path;
 
     #[test]
@@ -293,7 +304,7 @@ mod nav_tab_tests {
 
     #[test]
     fn non_tab_sidebar_rows_are_rejected() {
-        for p in ["", MAPDRIVE, FAVORITES, crate::ui::RECENT, crate::BIN] {
+        for p in ["", MAPDRIVE, crate::ui::RECENT, crate::BIN] {
             assert!(!can_open_nav_in_tab(Path::new(p)), "expected non-tab row: {p}");
         }
         assert!(!can_open_nav_in_tab(&Path::new(r"C:\Users\me\Desktop").join(crate::BIN)));
