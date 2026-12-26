@@ -113,10 +113,7 @@ pub(super) unsafe fn island_rows() -> Vec<Row> {
     vec![
         head(t!("Остров", "Island", ja: "アイランド", pt: "Ilha", zh: "岛", es: "Isla", tw: "動態島", uk: "Острів")),
         toggle(t!("Показывать вверху экрана", "Show at the top of the screen", ja: "画面上部に表示", pt: "Mostrar no topo da tela", zh: "在屏幕顶部显示", es: "Mostrar en la parte superior de la pantalla", tw: "顯示於螢幕頂端", uk: "Показувати вгорі екрана"), crate::opt(Opt::Island) != 0, || {
-                    // Only the legacy default ties the two switches together.
-                    if crate::opt(Opt::IslandQuiet) == 0 {
-                        crate::set_opt(Opt::IslandQuiet, if island::hud_on() { 2 } else { 1 });
-                    }
+            // IslandQuiet stays as it is: 0 follows this switch, so an island switched off is silent too (#3417)
             flip(Opt::Island);
             island::update();
         }),
