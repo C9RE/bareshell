@@ -57,7 +57,18 @@ Disk Cleaner, Safely Remove Hardware and Remove Windows junk no longer show when
 
 ### An installer of our own
 
-One window to install, update, go back and remove. If your antivirus takes a file halfway, that part is undone and the window tells you which file it was. The two tools that delete Windows apps and add Defender exceptions, debloat and purge, are not inside.
+Dark and quiet, with one button that matters. One window to install, update, go back and remove. If your antivirus takes a file halfway, that part is undone and the window tells you which file it was. The two tools that delete Windows apps and add Defender exceptions, debloat and purge, are not inside.
+
+### Small things that save time
+
+- A login code in a notification gets a button that copies it. The code stays out of the clipboard history.
+- Drag a new screenshot from its notice straight into a chat or a folder.
+- Drag a window's preview off the taskbar and drop the window where you want it.
+- Panels and previews move like something with weight, and turn round the moment you change your mind.
+
+### Nine styles
+
+The Windows 98 and Windows 7 looks are gone.
 
 ### No second Notepad
 
@@ -67,7 +78,7 @@ The original can also install its own Notepad, Calculator, Registry Editor, Even
 
 The Settings window now uses the colours of the style you picked for the bar, with quieter cards and one coloured icon per page.
 
-<p align="center"><img src="readme/settings.webp" width="720" alt="The Settings window: a sidebar with coloured icons, eleven bar styles to choose from and the colours of the current one"></p>
+<p align="center"><img src="readme/settings.webp" width="720" alt="The Settings window: a sidebar with coloured icons, nine bar styles to choose from and the colours of the current one"></p>
 
 ### Our mark on the Start button
 
@@ -95,7 +106,7 @@ WinRust's authors fix a lot between releases. We take the fixes that protect you
 
 <p align="center"><img src="../docs/screenshots/explorer.webp" width="100%" alt="WinRust's file manager with tabs, Quick Access, drives and a folder of project files"></p>
 
-A tabbed file manager, a taskbar with eleven styles, instant file search and a new Task Manager. The [original README](../README.md) covers every part, with their benchmarks and how to uninstall it.
+A tabbed file manager, a taskbar with nine styles, instant file search and a new Task Manager. The [original README](../README.md) covers every part, with their benchmarks and how to uninstall it.
 
 <sub>Screenshot by the WinRust project.</sub>
 
