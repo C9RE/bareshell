@@ -166,8 +166,11 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
             if !fly::any_open() {
                 if let Some(n) = fresh.last() { island::note(&n.app, &n.text); }
                 let text = fresh.iter().map(|n| format!("{}\n{}", n.app, n.text)).collect::<Vec<_>>().join("\n\n");
-                if !text.is_empty() && show_tip(text, tip_cx(&bar_layout(hwnd), CLOCK), false) {
-                    SetTimer(hwnd, 6, 6000, None);
+                let cx = tip_cx(&bar_layout(hwnd), CLOCK);
+                // a login code gets a button that copies it, and time to reach it
+                match fresh.iter().rev().find_map(|n| codes::find(&n.text)) {
+                    Some(code) => if code_tip::show(text, code, cx) { SetTimer(hwnd, 6, 15000, None); },
+                    None => if !text.is_empty() && show_tip(text, cx, false) { SetTimer(hwnd, 6, 6000, None); },
                 }
             }
         }

@@ -126,7 +126,8 @@ pub(crate) unsafe fn open(owner: HWND) -> bool {
     })
 }
 
-unsafe fn set_bytes(bar: HWND, fmt: u32, bytes: &[u8]) -> bool {
+/// Puts one format on the clipboard, and `marks` beside it: formats that hold a zero (see `set_secret`).
+unsafe fn set_bytes(bar: HWND, fmt: u32, bytes: &[u8], marks: &[&str]) -> bool {
     let g = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
     if g.is_null() {
         return false;
@@ -140,6 +141,12 @@ unsafe fn set_bytes(bar: HWND, fmt: u32, bytes: &[u8]) -> bool {
     }
     EmptyClipboard();
     let ok = !SetClipboardData(fmt, g as _).is_null(); // the clipboard owns the memory from here on
+    for m in marks {
+        let z = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 4);
+        if !z.is_null() && SetClipboardData(format(m), z as _).is_null() {
+            GlobalFree(z);
+        }
+    }
     CloseClipboard();
     if !ok {
         GlobalFree(g);
@@ -169,15 +176,24 @@ pub(crate) unsafe fn get_text_capped(hw: HWND, max_chars: usize) -> Option<Strin
 }
 
 pub(crate) unsafe fn set_text(bar: HWND, s: &str) -> bool {
+    set_marked(bar, s, &[])
+}
+
+/// Copies a login code: it can be pasted, but no clipboard history keeps it and Windows does not send it to other PCs.
+pub(crate) unsafe fn set_secret(bar: HWND, s: &str) -> bool {
+    set_marked(bar, s, &["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"])
+}
+
+unsafe fn set_marked(bar: HWND, s: &str, marks: &[&str]) -> bool {
     let w: Vec<u16> = s.encode_utf16().chain([0]).collect();
     let bytes = std::slice::from_raw_parts(w.as_ptr() as *const u8, w.len() * 2);
-    set_bytes(bar, CF_UNICODETEXT, bytes)
+    set_bytes(bar, CF_UNICODETEXT, bytes, marks)
 }
 
 pub(super) unsafe fn set_entry(bar: HWND, entry: &Entry) -> bool {
     match &entry.content {
         Content::Text(s) => set_text(bar, s),
-        Content::Image { dib, .. } => dib.unpack().is_some_and(|b| set_bytes(bar, CF_DIB, &b)),
+        Content::Image { dib, .. } => dib.unpack().is_some_and(|b| set_bytes(bar, CF_DIB, &b, &[])),
     }
 }
 

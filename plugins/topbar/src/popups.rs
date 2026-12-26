@@ -21,6 +21,7 @@ thread_local! {
 }
 
 
+pub(crate) mod code_tip;
 mod fly_wnd;
 mod notice;
 mod notice_draw;
@@ -145,6 +146,7 @@ pub(super) unsafe fn show_tip_at(s: String, cx: i32, buttons: bool, anchor: Opti
             return false; // Dynamic Island HUD already shows volume changes
         }
         shot::forget_notice();
+        code_tip::forget();
         liquid::forget(tw);
         TIP_VOL_OSD.set(true);
         let (w, h) = (sc(204), sc(52));
@@ -178,6 +180,7 @@ pub(super) unsafe fn show_tip_at(s: String, cx: i32, buttons: bool, anchor: Opti
     }
     liquid::forget(tw);
     TIP_VOL_OSD.set(false);
+    code_tip::forget();
     shot::forget_notice(); // whatever is said now takes a screenshot's notice's place
     thumb_drop();
     let (dc, f) = (GetDC(tw), tip_font());
@@ -216,6 +219,7 @@ unsafe fn show_notice_bar(tw: HWND, cx: i32) -> bool {
     SelectObject(dc, of);
     DeleteObject(f);
     ReleaseDC(tw, dc);
+    code_tip::forget();
     TIP.set(String::new());
     TIP_BTNS.set(geo.btns);
     place_tip(tw, geo.w, geo.h, cx, 14);
@@ -271,8 +275,8 @@ pub(super) unsafe fn clipped(c: &RECT) -> bool {
 
 pub(super) unsafe fn hide_tip(bar: HWND) {
     KillTimer(bar, 2);
-    if shot::notice_on() {
-        return; // a screenshot's notice stays its time: the pointer may cross the dock on its way to it
+    if shot::notice_on() || code_tip::on() {
+        return; // a screenshot's notice, or a code to copy, stays its time: the pointer may cross the dock on its way to it
     }
     KillTimer(bar, 6);
     TIP_VOL_OSD.set(false);

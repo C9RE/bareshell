@@ -59,6 +59,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
                 } else {
                     KillTimer(hwnd, 6);
                     shot::forget_notice();
+                    code_tip::forget();
                     hide_tip(hwnd);
                 }
             }

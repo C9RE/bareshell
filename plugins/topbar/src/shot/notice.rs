@@ -141,6 +141,11 @@ fn take_sel() -> Option<PathBuf> {
     })
 }
 
+/// Said once something is on the clipboard.
+pub(crate) fn copied() -> String {
+    t!("Скопировано в буфер обмена", "Copied to the clipboard", ja: "クリップボードにコピーしました", pt: "Copiado para a área de transferência", zh: "已复制到剪贴板", es: "Copiado al portapapeles", de: "In die Zwischenablage kopiert", fr: "Copié dans le presse-papiers", tr: "Panoya kopyalandı", tw: "已複製到剪貼簿", ko: "클립보드에 복사됨", uk: "Скопійовано до буфера обміну").to_string()
+}
+
 fn now_hms() -> String {
     let mut t: SYSTEMTIME = unsafe { zeroed() };
     unsafe { GetLocalTime(&mut t) };
@@ -218,7 +223,7 @@ pub(crate) unsafe fn notice_btn(bar: HWND, b: NoticeBtn) {
                     arm(bar);
                 } else {
                     hide_tip(bar);
-                    say(bar, t!("Снимок на буфере обмена", "Copied to the clipboard", ja: "クリップボードにコピーしました", pt: "Copiado para a área de transferência", zh: "已复制到剪贴板", es: "Copiado al portapapeles", de: "In die Zwischenablage kopiert", fr: "Copié dans le presse-papiers", tr: "Panoya kopyalandı", tw: "已複製到剪貼簿", ko: "클립보드에 복사됨", uk: "Скопійовано до буфера обміну").to_string());
+                    say(bar, copied());
                 }
             }
         }
