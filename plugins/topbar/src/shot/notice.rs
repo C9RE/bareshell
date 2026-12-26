@@ -92,7 +92,7 @@ pub(crate) fn notice_video() -> bool {
 }
 
 /// The picture the bar shows now.
-fn notice_sel_path() -> Option<PathBuf> {
+pub(super) fn notice_sel_path() -> Option<PathBuf> {
     SHOTS.with_borrow(|s| s.get(SEL.get().min(s.len().saturating_sub(1))).map(|n| n.path.clone()))
 }
 
@@ -100,7 +100,7 @@ fn notice_sel_path() -> Option<PathBuf> {
 /// and which of how many.
 pub(crate) fn notice_data() -> (String, String, String, usize, usize) {
     let title = t!("Скриншот сохранён", "Screenshot saved", ja: "スクリーンショットを保存しました", pt: "Captura de tela salva", zh: "截图已保存", es: "Captura guardada", de: "Screenshot gespeichert", fr: "Capture d’écran enregistrée", tr: "Ekran görüntüsü kaydedildi", tw: "截圖已儲存", ko: "스크린샷 저장됨", uk: "Знімок екрана збережено").to_string();
-    let click = t!("Нажмите, чтобы изменить", "Click to edit", tw: "按一下以編輯", zh: "点击编辑", es: "Haz clic para editar", uk: "Натисніть, щоб змінити").to_string();
+    let click = t!("Нажмите, чтобы изменить, или перетащите", "Click to edit, or drag it out", tw: "按一下以編輯，或拖曳出去", zh: "点击编辑，或拖出去", es: "Haz clic para editar o arrástrala", uk: "Натисніть, щоб змінити, або перетягніть").to_string();
     SHOTS.with_borrow(|s| {
         let n = s.len();
         let i = SEL.get().min(n.saturating_sub(1));
@@ -170,7 +170,7 @@ pub(crate) unsafe fn notice_tick(bar: HWND) {
         hide_tip(bar);
         return;
     }
-    if popups::pointer_on_tip() {
+    if popups::pointer_on_tip() || super::drag::dragging() {
         if let Some(t) = DEADLINE.get() {
             let (t, left) = hold(t, HELD.get(), std::time::Instant::now()); // the fade holds while the pointer rests on the bar
             DEADLINE.set(Some(t));
@@ -195,6 +195,17 @@ pub(crate) unsafe fn notice_tick(bar: HWND) {
 pub(crate) unsafe fn notice_click(bar: HWND) {
     let Some(file) = take_sel() else { return };
     open_editor(&file);
+    if notice_on() {
+        arm(bar);
+    } else {
+        hide_tip(bar);
+    }
+}
+
+/// `file` was dragged off the bar and taken somewhere: its shot leaves the bar.
+pub(super) unsafe fn notice_done(bar: HWND, file: &std::path::Path) {
+    SHOTS.with_borrow_mut(|s| s.retain(|n| n.path != file));
+    SEL.set(0);
     if notice_on() {
         arm(bar);
     } else {

@@ -192,9 +192,11 @@ pub(crate) fn check_drag(
 
 
 mod cache;
+mod carry;
 mod overlay;
 mod window;
 
+pub(crate) use carry::{carry, carry_end, carry_pause, land};
 pub(crate) use window::{edge_target, from, invalidate_monitors, put, start, stop};
 #[cfg(test)]
 use overlay::{Pmv2, PREVIEW, show_at};

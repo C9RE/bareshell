@@ -6,7 +6,7 @@ use super::overlay::{PREVIEW, Pmv2, SHOWN, hide, refresh_accent, show_at, window
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 
 /// Captures every monitor's physical rectangle, work area, and effective DPI once in PMv2.
-unsafe fn snapshot_monitors() -> Vec<MonitorSnap> {
+pub(super) unsafe fn snapshot_monitors() -> Vec<MonitorSnap> {
     unsafe extern "system" fn collect(mon: HMONITOR, _: HDC, _: *mut RECT, lp: LPARAM) -> windows_sys::core::BOOL {
         let mut mi: MONITORINFO = zeroed();
         mi.cbSize = size_of::<MONITORINFO>() as u32;

@@ -7,10 +7,12 @@ mod capture;
 mod upload;
 mod notice;
 mod editor;
+mod drag;
 
 pub(crate) use capture::{screenshot, window_name, cfg_file, cfg, folder, save_bitmap, copy_bitmap, encode};
 pub(crate) use upload::{upload_notice, clip_notice, rec_notice, screenshot_notice, say};
 pub(crate) use notice::{NoticeBtn, copied, success, notice_on, forget_notice, notice_video, notice_data, notice_remaining, notice_tick, notice_click, notice_btn};
+pub(crate) use drag::{drag_move, drag_press};
 pub(crate) use editor::{open_editor, edit};
 #[cfg(test)]
 pub(crate) use editor::editor_class;

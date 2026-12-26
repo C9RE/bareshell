@@ -4,7 +4,7 @@ use super::*;
 use super::preview_draw::{paint_pv, register_pv_cards, release_pv};
 use super::preview_state::{DRAG_CARD, HoldInput, HoldStep, PV, PV_AWAY, PV_BAR, PV_BTN, PV_GEN, PV_HOLD, PVWND, PreviewCard, PreviewHold, PvState, layout_pv_rects, step_hold, strip_flags};
 use super::thumbbar::{self, TbButton};
-use super::preview_click::release;
+use super::preview_click::{drag_out, release};
 
 /// Shows the windows (and any snap groups containing them) of app button `btn` as live previews above it.
 /// False when it has no windows (the caller shows the tip).
@@ -132,6 +132,7 @@ pub(crate) unsafe fn hide_preview() {
     let prev_bar = PV_BAR.get();
     let was_open = PV_BTN.get() != NONE || (!PVWND.get().is_null() && IsWindowVisible(PVWND.get()) != 0);
     if DRAG_CARD.take().is_some() && GetCapture() == PVWND.get() { ReleaseCapture(); }
+    snapview::carry_end();
     let pv = PVWND.get();
     if !pv.is_null() && IsWindowVisible(pv) != 0 {
         KillTimer(pv, 1);
@@ -181,9 +182,11 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
         WM_LBUTTONDOWN => super::preview_state::begin_drag(hwnd, x, y),
         WM_CAPTURECHANGED | WM_CANCELMODE => {
             DRAG_CARD.set(None);
+            snapview::carry_end();
             if msg == WM_CANCELMODE && GetCapture() == hwnd { ReleaseCapture(); }
         }
         WM_MOUSEMOVE => {
+            drag_out(hwnd);
             let (old_sel, new_sel, old_mh, new_mh) = PV.with_borrow_mut(|p| {
                 let (old_sel, old_mh) = (p.sel, p.media_hot);
                 let k = card_at(&p.rects, x, y);
@@ -204,7 +207,10 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
         }
         WM_LBUTTONUP | WM_MBUTTONUP => release(hwnd, msg, x, y),
         WM_TIMER if wp == 1 => {
-            if DRAG_CARD.get().is_some() && GetCapture() == hwnd { return 0; }
+            if DRAG_CARD.get().is_some() && GetCapture() == hwnd {
+                if GetAsyncKeyState(VK_ESCAPE as i32) < 0 { hide_preview() } else { drag_out(hwnd) } // a pointer at rest on an edge
+                return 0;
+            }
             let mut pt = POINT { x: 0, y: 0 };
             GetCursorPos(&mut pt);
             let mut wr: RECT = zeroed();

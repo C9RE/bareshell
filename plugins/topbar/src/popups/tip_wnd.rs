@@ -25,9 +25,32 @@ pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, 
                 SetCursor(LoadCursorW(null_mut(), if notice_btn_at(p.x, p.y).is_some() { IDC_ARROW } else { IDC_HAND }));
                 return 1;
             }
+            WM_LBUTTONDOWN => {
+                let (x, y) = tip_xy(lp);
+                if notice_btn_at(x, y).is_none() {
+                    SetCapture(hwnd); // it may become a drag, and the pointer leaves the bar fast
+                    shot::drag_press(Some((x, y)));
+                }
+                return 0;
+            }
+            WM_MOUSEMOVE => {
+                let (x, y) = tip_xy(lp);
+                shot::drag_move(BAR.load(Relaxed) as HWND, hwnd, x, y);
+                return 0;
+            }
+            WM_CAPTURECHANGED => {
+                shot::drag_press(None);
+                return 0;
+            }
             WM_LBUTTONUP => {
                 let bar = BAR.load(Relaxed) as HWND;
                 let (x, y) = tip_xy(lp);
+                if shot::drag_press(None) {
+                    ReleaseCapture();
+                    if !popups::pointer_on_tip() {
+                        return 0; // pressed on the shot, let go beside it
+                    }
+                }
                 match notice_btn_at(x, y) {
                     Some(b) => shot::notice_btn(bar, b),
                     None => shot::notice_click(bar),
