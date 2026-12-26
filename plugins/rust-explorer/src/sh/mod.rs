@@ -13,11 +13,12 @@ mod clip;
 mod menu_util;
 #[allow(clippy::duplicate_mod)]
 mod menu;
+mod drop_async;
 mod drop_util;
 mod drop;
 mod tab_drop;
 
-pub use portable::{PORTABLE, is_portable, paste_target, portable_devices, portable_rows, open_portable};
+pub use portable::{PORTABLE, is_portable, paste_target, portable_devices, portable_rows, open_portable, PortablePidl, marshal_portable, enter_portable};
 use portable::name_of;
 
 pub use fileop::{paste_items, fileop, move_as, copy_as, delete_recycle, rename};
@@ -36,6 +37,8 @@ pub use menu::show;
 pub use menu::menu_dump;
 
 pub use drop_util::{drag, takes_files, open_with_files, create_shortcut, write_shortcut};
+pub use drop_async::end_async_drop;
+pub(crate) use drop_async::dispatch_drop;
 pub use drop::register_drop;
 pub use tab_drop::register_tab_drop;
 
