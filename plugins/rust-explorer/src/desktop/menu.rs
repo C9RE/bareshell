@@ -8,7 +8,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     if this_pc(&cur_dir()) {
         let menu = CreatePopupMenu();
         menu::item(menu, 1, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理", uk: "Оновити"), false);
-        if menu::track(h, menu) == 1 { ui::nav_refresh(); reload(h); }
+        if menu::track(h, menu) == 1 { ui::nav_refresh(); reload_kept(h); }
         return;
     }
     let m = CreatePopupMenu();
@@ -190,7 +190,7 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         5 => properties(&dir),
         _ => {}
     }
-    if id != 0 { reload(h); }
+    if id != 0 { reload_kept(h); }
     if id == 23 && !desk() { calc_dir_folder_sizes(h, true, None); }
 }
 
