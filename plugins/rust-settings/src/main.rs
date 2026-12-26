@@ -56,6 +56,7 @@ mod sidebar;
 mod draw;
 mod input;
 mod keys;
+mod pick_keys;
 mod prompts;
 use labels::*;
 use rows::*;
