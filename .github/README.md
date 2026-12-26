@@ -64,6 +64,14 @@ One window to install, update, go back and remove. If your antivirus takes a fil
 
 The panel behind the tray arrow shows your icons and nothing else. Middle click or Ctrl+click still moves an icon to the bar.
 
+### Windows Explorer stays out of memory
+
+Some apps open "This PC" in Windows' own Explorer, and that Explorer stays loaded after you close the window, at about 100 MB. "This PC" now opens in WinRust's file manager. An Explorer left without a window is closed after three quiet minutes, unless you still have something copied from it.
+
+### Newer fixes, picked by hand
+
+WinRust's authors fix a lot between releases. We take the fixes that protect your files, your administrator rights and your patience, and leave the rest for their next release.
+
 <br>
 
 ## What you get from WinRust
