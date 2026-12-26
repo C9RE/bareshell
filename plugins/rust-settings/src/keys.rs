@@ -122,7 +122,7 @@ mod tests {
     fn the_page_scrolls_only_as_far_as_the_row_needs() {
         assert_eq!(reveal(0, 200, 250, 600), 0); // on screen
         assert_eq!(reveal(0, 700, 750, 600), 162); // below
-        assert_eq!(reveal(300, 200, 250, 600), 88); // above, under the title
-        assert_eq!(reveal(300, 106, 150, 600), 0);
+        assert_eq!(reveal(300, 200, 250, 600), 200 - HEAD - 12); // above, under the title
+        assert_eq!(reveal(300, HEAD + 6, HEAD + 50, 600), 0);
     }
 }
