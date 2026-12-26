@@ -173,7 +173,7 @@ mod values;
 #[cfg(test)]
 pub(super) use cache::scaled_wallpaper;
 pub(super) use ink::Ink;
-pub(super) use paint::paint;
+pub(super) use paint::{invalidate_sidebar, paint};
 pub(super) use values::stale;
 
 #[cfg(test)]
