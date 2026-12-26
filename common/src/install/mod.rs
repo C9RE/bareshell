@@ -144,7 +144,7 @@ pub fn component_label(id: &str) -> &'static str {
         "wiztree" => t!("Анализ диска", "Disk analysis", ja: "ディスク分析", pt: "Análise de disco", zh: "磁盘分析", es: "Análisis de disco", de: "Datenträgeranalyse", fr: "Analyse de disque", tr: "Disk analizi", tw: "磁碟分析", ko: "디스크 분석", uk: "Аналіз диска"),
         "debloat" => t!("Отключить лишнее", "Debloat", ja: "不要な機能をオフ", pt: "Desativar o lixo", zh: "精简优化", es: "Desactivar extras", de: "Entfernen unnötiger Extras", fr: "Allègement", tr: "Gereksizleri kapat", tw: "停用多餘功能", ko: "불필요한 기능 끄기", uk: "Вимкнути зайве"),
         "purge" => t!("Удалить приложения", "Purge", ja: "アプリを削除", pt: "Remover apps", zh: "移除应用", es: "Eliminar apps", de: "Apps entfernen", fr: "Suppression d’apps", tr: "Uygulamaları kaldır", tw: "移除應用程式", ko: "앱 제거", uk: "Видалити програми"),
-        _ => "WinRust",
+        _ => "Bareshell",
     }
 }
 

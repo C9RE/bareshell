@@ -48,7 +48,7 @@ fn status_text(installed: bool, ours: usize, total: usize) -> String {
 /// The display name of a handler; its registered name stays the same in every language.
 fn app_label(app: &str) -> String {
     match app {
-        "WinRust Photo Viewer" => t!("Просмотр фотографий WinRust", "WinRust Photo Viewer", ja: "WinRust フォト ビューアー", pt: "WinRust Visualizador de Fotos", zh: "WinRust 照片查看器", es: "WinRust Visor de fotos", de: "WinRust Fotoanzeige", fr: "WinRust Visionneuse de photos", tr: "WinRust Fotoğraf Görüntüleyici", tw: "WinRust 相片檢視器", ko: "WinRust 사진 뷰어", uk: "Перегляд фотографій WinRust").into(),
+        winrust_common::assoc::PV_APP => t!("Просмотр фотографий Bareshell", "Bareshell Photo Viewer", ja: "Bareshell フォト ビューアー", pt: "Bareshell Visualizador de Fotos", zh: "Bareshell 照片查看器", es: "Bareshell Visor de fotos", de: "Bareshell Fotoanzeige", fr: "Bareshell Visionneuse de photos", tr: "Bareshell Fotoğraf Görüntüleyici", tw: "Bareshell 相片檢視器", ko: "Bareshell 사진 뷰어", uk: "Перегляд фотографій Bareshell").into(),
         other => other.to_string(),
     }
 }

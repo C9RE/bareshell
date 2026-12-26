@@ -85,6 +85,7 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
         match (op, pos) {
             (2, Some(i)) => {
                 DestroyIcon(t.remove(i).icon);
+                crate::snip::tray_changed();
                 changed = true;
                 true
             }
@@ -118,6 +119,7 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
                             let overflow_key = overflow_key(t, &exe, uid, guid, h);
                             t.push(TIcon { hwnd: h, uid, guid, pid, icon: null_mut(), cb: 0, ver: 0, hidden: false, standard_tip: false, tip: String::new(), key: n.to_string(), overflow_key });
                             changed = true;
+                            crate::snip::tray_changed();
                             t.len() - 1
                         }
                     }

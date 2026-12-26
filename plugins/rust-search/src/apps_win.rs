@@ -64,7 +64,7 @@ pub unsafe fn open(_main: HWND) {
     GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY), &mut mi);
     let wa = mi.rcWork;
     let (w, h) = (((AW as f32 * sc) as i32).min(wa.right - wa.left), ((AH as f32 * sc) as i32).min(wa.bottom - wa.top));
-    let title = wide(t!("Магазин приложений WinRust", "WinRust app store", ja: "WinRust アプリストア", pt: "Loja de apps da WinRust", zh: "WinRust 应用商店", cs: "Obchod s aplikacemi WinRust", es: "Tienda de apps de WinRust", de: "WinRust App-Store", fr: "Boutique d’applications WinRust", tr: "WinRust uygulama mağazası", tw: "WinRust 應用程式商店", ko: "WinRust 앱 스토어", uk: "Магазин застосунків WinRust"));
+    let title = wide(t!("Магазин приложений Bareshell", "Bareshell app store", ja: "Bareshell アプリストア", pt: "Loja de apps da Bareshell", zh: "Bareshell 应用商店", cs: "Obchod s aplikacemi Bareshell", es: "Tienda de apps de Bareshell", de: "Bareshell App-Store", fr: "Boutique d’applications Bareshell", tr: "Bareshell uygulama mağazası", tw: "Bareshell 應用程式商店", ko: "Bareshell 앱 스토어", uk: "Магазин застосунків Bareshell"));
     let hw = CreateWindowExW(WS_EX_APPWINDOW, cls.as_ptr(), title.as_ptr(), WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU,
         wa.left + (wa.right - wa.left - w) / 2, wa.top + (wa.bottom - wa.top - h) / 2, w, h,
         null_mut(), null_mut(), GetModuleHandleW(null()), null());
@@ -257,7 +257,7 @@ unsafe fn click(h: HWND, hit: Option<Hit>) {
         Some(Hit::Report) => {
             let version = winrust_common::install::installed_version().unwrap_or_else(|| "unknown".to_string());
             let body = store::issue_tool_body("Bug", "", &version, winrust_common::windows_build(), None);
-            let title = t!("Проблема из магазина приложений WinRust", "Issue from WinRust app store", ja: "WinRust アプリストアからの報告", pt: "Problema da loja de apps da WinRust", zh: "来自 WinRust 应用商店的问题", cs: "Problém z obchodu s aplikacemi WinRust", es: "Problema de la tienda de apps de WinRust", de: "Problem aus dem WinRust App-Store", fr: "Problème depuis la boutique d’applications WinRust", tr: "WinRust uygulama mağazasından sorun", tw: "來自 WinRust 應用程式商店的問題", ko: "WinRust 앱 스토어에서 보낸 문제", uk: "Проблема з магазину застосунків WinRust");
+            let title = t!("Проблема из магазина приложений Bareshell", "Issue from Bareshell app store", ja: "Bareshell アプリストアからの報告", pt: "Problema da loja de apps da Bareshell", zh: "来自 Bareshell 应用商店的问题", cs: "Problém z obchodu s aplikacemi Bareshell", es: "Problema de la tienda de apps de Bareshell", de: "Problem aus dem Bareshell App-Store", fr: "Problème depuis la boutique d’applications Bareshell", tr: "Bareshell uygulama mağazasından sorun", tw: "來自 Bareshell 應用程式商店的問題", ko: "Bareshell 앱 스토어에서 보낸 문제", uk: "Проблема з магазину застосунків Bareshell");
             let url = store::issue_url(winrust_common::project::REPO, title, &body);
             let _ = store::open_in_browser(&url);
         }

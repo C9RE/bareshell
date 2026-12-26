@@ -1,5 +1,5 @@
 pub(crate) fn launcher_title() -> &'static str {
-    winrust_common::t!("Поиск WinRust", "WinRust Search", zh: "WinRust 搜索", tw: "WinRust 搜尋", ja: "WinRust 検索", pt: "Pesquisa WinRust", cs: "Vyhledávání WinRust", es: "Búsqueda de WinRust", de: "WinRust-Suche", fr: "Recherche WinRust", tr: "WinRust Arama", ko: "WinRust 검색", uk: "Пошук WinRust")
+    winrust_common::t!("Поиск Bareshell", "Bareshell Search", zh: "Bareshell 搜索", tw: "Bareshell 搜尋", ja: "Bareshell 検索", pt: "Pesquisa Bareshell", cs: "Vyhledávání Bareshell", es: "Búsqueda de Bareshell", de: "Bareshell-Suche", fr: "Recherche Bareshell", tr: "Bareshell Arama", ko: "Bareshell 검색", uk: "Пошук Bareshell")
 }
 
 pub(crate) fn size_text(b: u64) -> String {

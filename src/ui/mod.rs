@@ -2,7 +2,7 @@
 //! actions.rs, and state.rs collects what a page needs to know.
 mod actions;
 mod draw;
-mod flower;
+mod shell;
 mod state;
 mod view;
 mod window;

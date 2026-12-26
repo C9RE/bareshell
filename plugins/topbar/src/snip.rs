@@ -24,14 +24,29 @@ fn matching_process_in_session(session: u32, matches: impl Fn(&str) -> bool) -> 
 }
 
 /// The low-level keyboard hook must not enumerate processes on a key press.
+/// Walking the process list is the dearest thing the bar did while idle, and it did it every two seconds. These tools all
+/// put an icon in the tray: a change there is the moment to look (`tray_changed`), with a slow look for anything missed.
 pub(crate) fn watch_external_capture() {
-    std::thread::spawn(|| {
+    let started = std::thread::Builder::new().name("capture-tools".into()).spawn(|| {
         let Some(session) = session_of(std::process::id()) else { return };
         loop {
             EXTERNAL_CAPTURE.store(matching_process_in_session(session, is_external_capture_exe), Relaxed);
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            std::thread::park_timeout(std::time::Duration::from_secs(30));
+            std::thread::sleep(std::time::Duration::from_secs(1)); // a tool that ends takes its icon off first
         }
     });
+    if let Ok(t) = started {
+        let _ = WATCHER.set(t.thread().clone());
+    }
+}
+
+static WATCHER: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+/// An icon came to the tray or left it.
+pub(crate) fn tray_changed() {
+    if let Some(t) = WATCHER.get() {
+        t.unpark();
+    }
 }
 
 /// PrtSc with `Opt::PrtScWindows`: Windows' own capture (Snipping Tool, with its text recognition) instead of ours (#1054).

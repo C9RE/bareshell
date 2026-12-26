@@ -39,7 +39,7 @@ fn answers_for_language(q: &str, mods: &[Mod], procs: impl FnOnce() -> Vec<(u32,
         return v;
     }
     if ["app", "apps", "приложение", "приложения", "магазин приложений"].contains(&first) {
-        v.push(row(t!("Магазин приложений", "App store", ja: "アプリストア", pt: "Loja de apps", zh: "应用商店", cs: "Obchod s aplikacemi", es: "Tienda de apps", de: "App-Store", fr: "Boutique d’applications", tr: "Uygulama mağazası", tw: "應用程式商店", ko: "앱 스토어", uk: "Магазин застосунків"), t!("Одобренные проекты WinRust", "Approved WinRust projects", ja: "承認済み WinRust プロジェクト", pt: "Projetos WinRust aprovados", zh: "已批准的 WinRust 项目", cs: "Schválené projekty WinRust", es: "Proyectos aprobados de WinRust", de: "Freigegebene WinRust-Projekte", fr: "Projets WinRust approuvés", tr: "Onaylanmış WinRust projeleri", tw: "已核准的 WinRust 專案", ko: "승인된 WinRust 프로젝트", uk: "Схвалені проєкти WinRust"), "\u{E719}", "apps"));
+        v.push(row(t!("Магазин приложений", "App store", ja: "アプリストア", pt: "Loja de apps", zh: "应用商店", cs: "Obchod s aplikacemi", es: "Tienda de apps", de: "App-Store", fr: "Boutique d’applications", tr: "Uygulama mağazası", tw: "應用程式商店", ko: "앱 스토어", uk: "Магазин застосунків"), t!("Одобренные проекты Bareshell", "Approved Bareshell projects", ja: "承認済み Bareshell プロジェクト", pt: "Projetos Bareshell aprovados", zh: "已批准的 Bareshell 项目", cs: "Schválené projekty Bareshell", es: "Proyectos aprobados de Bareshell", de: "Freigegebene Bareshell-Projekte", fr: "Projets Bareshell approuvés", tr: "Onaylanmış Bareshell projeleri", tw: "已核准的 Bareshell 專案", ko: "승인된 Bareshell 프로젝트", uk: "Схвалені проєкти Bareshell"), "\u{E719}", "apps"));
         return v;
     }
     if let Some(x) = calc(q) {

@@ -151,7 +151,7 @@ pub(super) unsafe fn island_rows() -> Vec<Row> {
 
 pub(super) unsafe fn language_rows() -> Vec<Row> {
     use i18n::Lang::*;
-    let mut v = vec![head(t!("Язык всех программ WinRust", "The language of every WinRust program", ja: "すべての WinRust プログラムの言語", pt: "O idioma de todos os programas da WinRust", zh: "所有 WinRust 程序的语言", es: "El idioma de todos los programas de WinRust", de: "Die Sprache aller WinRust-Programme", fr: "Langue de tous les programmes WinRust", tr: "Tüm WinRust programlarının dili", tw: "所有 WinRust 程式的語言", ko: "모든 WinRust 프로그램의 언어", uk: "Мова всіх програм WinRust"))];
+    let mut v = vec![head(t!("Язык всех программ Bareshell", "The language of every Bareshell program", ja: "すべての Bareshell プログラムの言語", pt: "O idioma de todos os programas da Bareshell", zh: "所有 Bareshell 程序的语言", es: "El idioma de todos los programas de Bareshell", de: "Die Sprache aller Bareshell-Programme", fr: "Langue de tous les programmes Bareshell", tr: "Tüm Bareshell programlarının dili", tw: "所有 Bareshell 程式的語言", ko: "모든 Bareshell 프로그램의 언어", uk: "Мова всіх програм Bareshell"))];
     v.extend([En, Ru, Ja, Pt, Zh, Cs, Es, De, Fr, Tr, ZhTw, Ko, Uk].into_iter().map(|l| {
         radio(l.name(), l == lang!(), move || {
             i18n::set_lang(l);
@@ -164,8 +164,8 @@ pub(super) unsafe fn language_rows() -> Vec<Row> {
 pub(super) unsafe fn about_rows() -> Vec<Row> {
     use i18n::project::{Link, based_on};
     let version = i18n::install::installed_version().unwrap_or_else(|| "-".into());
-    let mut v = vec![head("WinRust without the shit")];
-    v.push(Row::new(format!("{} {} · {} {} · C9RE", t!("Версия", "Version", ja: "バージョン", pt: "Versão", zh: "版本", es: "Versión", tr: "Versiyon", tw: "版本", uk: "Версія"), version.trim_start_matches('v'), t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 WinRust 為基礎", ko: "기반 WinRust", uk: "На основі WinRust"), based_on()), Kind::Note, |_| {}));
+    let mut v = vec![head(i18n::project::NAME)];
+    v.push(Row::new(format!("{} {} · {} {} · C9RE\n{}", t!("Версия", "Version", ja: "バージョン", pt: "Versão", zh: "版本", es: "Versión", tr: "Versiyon", tw: "版本", uk: "Версія"), version.trim_start_matches('v'), t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 Bareshell 為基礎", ko: "기반 WinRust", uk: "На основі WinRust"), based_on(), i18n::project::TAGLINE), Kind::Note, |_| {}));
     v.extend(Link::ALL.map(|l| Row::new(l.label().to_string(), Kind::Action, move |_| _ = l.open()).hint(l.hint())));
     v
 }

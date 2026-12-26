@@ -120,7 +120,7 @@ fn tone(t: Tone) -> u32 {
 /// Paints a whole page. `focus`: the item the keyboard is on.
 pub(crate) unsafe fn page(ui: &Ui, v: &View, hover: Option<Id>, focus: Option<Id>) {
     if v.dark {
-        flower::paint(ui);
+        shell::paint(ui);
     } else {
         ui.shape([-1.0, -1.0, WIN_W + 1.0, WIN_H + 1.0], 0.0, argb(WHITE, 255));
     }

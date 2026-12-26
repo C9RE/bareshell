@@ -61,7 +61,8 @@ publish)
     commit=$(cat "$out/commit")
     git fetch -q origin
     git merge-base --is-ancestor "$commit" origin/clean || { echo "push $commit first"; exit 1; }
-    gh release create "$version" "$out/WinRust.exe" "$out/manifest.txt" "$out/manifest.sig" --repo "$repo" --target "$commit" --title "${version#v}" --notes-file "$notes"
+    cp "$out/WinRust.exe" "$out/Bareshell.exe" # the same file under its name, for people; WinRust.exe is what the updater asks for
+    gh release create "$version" "$out/Bareshell.exe" "$out/WinRust.exe" "$out/manifest.txt" "$out/manifest.sig" --repo "$repo" --target "$commit" --title "Bareshell ${version#v}" --notes-file "$notes"
     ;;
 *) sed -n 2,6p "$0"; exit 1 ;;
 esac

@@ -14,7 +14,7 @@ pub(super) unsafe fn paint(h: HWND) {
     fill(dc, 0, 0, rc.right, rc.bottom, bg);
     fill(dc, 0, 0, rc.right, p(TITLE_H), HEAD);
     // title
-    draw_text(dc, t!("Магазин приложений WinRust", "WinRust app store", ja: "WinRust アプリストア", pt: "Loja de apps da WinRust", zh: "WinRust 应用商店", cs: "Obchod s aplikacemi WinRust", es: "Tienda de apps de WinRust", de: "WinRust App-Store", fr: "Boutique d’applications WinRust", tr: "WinRust uygulama mağazası", tw: "WinRust 應用程式商店", ko: "WinRust 앱 스토어", uk: "Магазин застосунків WinRust"), p(24), p(12), txt, 14, 700, sc);
+    draw_text(dc, t!("Магазин приложений Bareshell", "Bareshell app store", ja: "Bareshell アプリストア", pt: "Loja de apps da Bareshell", zh: "Bareshell 应用商店", cs: "Obchod s aplikacemi Bareshell", es: "Tienda de apps de Bareshell", de: "Bareshell App-Store", fr: "Boutique d’applications Bareshell", tr: "Bareshell uygulama mağazası", tw: "Bareshell 應用程式商店", ko: "Bareshell 앱 스토어", uk: "Магазин застосунків Bareshell"), p(24), p(12), txt, 14, 700, sc);
     // search box
     let sb = (p(SIDE), p(62), p(AW - SIDE), p(102));
     let br = CreateSolidBrush(rgb(c_menu_bg())); let rr = RECT { left: sb.0, top: sb.1, right: sb.2, bottom: sb.3 }; FillRect(dc, &rr, br); DeleteObject(br);

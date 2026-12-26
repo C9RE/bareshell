@@ -105,8 +105,8 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
     // an older release left WinRust Disk in the real WizTree's folder (#410): move it to its own before anything else
     if wz_old_install() {
         match wz_install() {
-            Ok(()) => log(&format!("autoupdate: WinRust Disk -> {}", wz_dir().display())),
-            Err(e) => log(&format!("autoupdate: WinRust Disk: {e}")),
+            Ok(()) => log(&format!("autoupdate: Bareshell Disk -> {}", wz_dir().display())),
+            Err(e) => log(&format!("autoupdate: Bareshell Disk: {e}")),
         }
     }
     let work = home().join(format!("update-{}", std::process::id())); // under Program Files: a normal user cannot swap a file between check and copy
@@ -174,6 +174,7 @@ pub(super) fn from_self(work: &Path) -> Result<String, String> {
         return Ok(String::new());
     }
     previous::mark_ours();
+    rename_old_links();
     let (mut done, mut errs) = (vec![], vec![]);
     if wt_there() {
         match wt_retire() {

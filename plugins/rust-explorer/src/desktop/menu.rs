@@ -100,12 +100,12 @@ pub(crate) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         menu::item(view, 7, "\u{E7B3}", lbl, false);
         menu::item(view, 45, "\u{E74D}", t!("Показать корзину", "Show Recycle Bin", ja: "ごみ箱を表示", pt: "Mostrar Lixeira", zh: "显示回收站", es: "Mostrar Papelera de reciclaje", de: "Papierkorb anzeigen", fr: "Afficher la Corbeille", tr: "Geri Dönüşüm Kutusu'nu göster", tw: "顯示資源回收筒", ko: "휴지통 표시", uk: "Показати Кошик"), !bin_hidden());
         menu::item(view, 63, "\u{E74D}", ask_delete::label(), ask_delete::on());
-        menu::item(view, 44, "\u{E790}", t!("Стиль WinRust для меню значков", "Use WinRust theme for icon menus",
-            ja: "アイコンのメニューに WinRust テーマを使う", pt: "Usar o tema WinRust nos menus dos ícones",
-            zh: "图标右键菜单使用 WinRust 主题", es: "Usar el tema de WinRust para los menús de iconos",
-            de: "WinRust-Design für Symbolmenüs verwenden", fr: "Utiliser le thème WinRust pour les menus d’icônes",
-            tr: "Simge menüleri için WinRust temasını kullan", tw: "圖示選單使用 WinRust 佈景主題",
-            ko: "아이콘 메뉴에 WinRust 테마 사용", uk: "Стиль WinRust для меню значків"), desktop_menu_theme().exists());
+        menu::item(view, 44, "\u{E790}", t!("Стиль Bareshell для меню значков", "Use Bareshell theme for icon menus",
+            ja: "アイコンのメニューに Bareshell テーマを使う", pt: "Usar o tema Bareshell nos menus dos ícones",
+            zh: "图标右键菜单使用 Bareshell 主题", es: "Usar el tema de Bareshell para los menús de iconos",
+            de: "Bareshell-Design für Symbolmenüs verwenden", fr: "Utiliser le thème Bareshell pour les menus d’icônes",
+            tr: "Simge menüleri için Bareshell temasını kullan", tw: "圖示選單使用 Bareshell 佈景主題",
+            ko: "아이콘 메뉴에 Bareshell 테마 사용", uk: "Стиль Bareshell для меню значків"), desktop_menu_theme().exists());
         let program = folder_program();
         menu::item(view, 64, "\u{E8B7}", &folder_program_label(program.as_deref()), program.is_some());
         menu::item(view, 57, "\u{E712}", full_menu_label(), full_menu_marker().exists());

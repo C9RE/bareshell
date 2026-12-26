@@ -232,7 +232,7 @@ pub(super) unsafe fn press(hwnd: HWND, id: Id) {
         Id::Changes => { winrust_common::project::Link::News.open(); },
         Id::Security => open_as_user("windowsdefender://threat"),
         Id::Remove => go(hwnd, Page::AskRemove),
-        Id::RemoveYes => start(hwnd, "Removing WinRust", |_| {
+        Id::RemoveYes => start(hwnd, "Removing Bareshell", |_| {
             JOB.lock().unwrap().done = 0.8;
             match rollback() {
                 Ok(_) => Page::Removed,

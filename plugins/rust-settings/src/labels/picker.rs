@@ -96,11 +96,11 @@ pub(crate) unsafe fn choose(hwnd: HWND, op: Op, i: usize) {
                     unsafe { refresh_page(hwnd) };
                     note(if written {
                         t!(
-                            "Язык изменён во всех программах WinRust.",
-                            "Language changed in every WinRust program.",
-                            ja: "すべての WinRust プログラムの言語を変更しました。",
-                            pt: "Idioma alterado em todos os programas da WinRust.",
-                            zh: "所有 WinRust 程序的语言都已切换。", es: "Idioma cambiado en todos los programas de WinRust.", de: "Die Sprache wurde in allen WinRust-Programmen geändert.", fr: "La langue a été changée dans tous les programmes WinRust.", tr: "Dil bütün WinRust programlarında değiştirildi.", tw: "所有 WinRust 程式的語言均已切換。", ko: "모든 WinRust 프로그램의 언어가 변경되었습니다.", uk: "Мову змінено в усіх програмах WinRust."
+                            "Язык изменён во всех программах Bareshell.",
+                            "Language changed in every Bareshell program.",
+                            ja: "すべての Bareshell プログラムの言語を変更しました。",
+                            pt: "Idioma alterado em todos os programas da Bareshell.",
+                            zh: "所有 Bareshell 程序的语言都已切换。", es: "Idioma cambiado en todos los programas de Bareshell.", de: "Die Sprache wurde in allen Bareshell-Programmen geändert.", fr: "La langue a été changée dans tous les programmes Bareshell.", tr: "Dil bütün Bareshell programlarında değiştirildi.", tw: "所有 Bareshell 程式的語言均已切換。", ko: "모든 Bareshell 프로그램의 언어가 변경되었습니다.", uk: "Мову змінено в усіх програмах Bareshell."
                         )
                     } else {
                         t!(

@@ -1,6 +1,10 @@
-//! Whose WinRust this is and where it lives on the web: what the About pages show and open.
+//! Whose version of WinRust this is and where it lives on the web: what the About pages show and open.
 use crate::{install, launch, store, t};
 
+/// What our version is called, and the line that goes with it.
+pub const NAME: &str = "Bareshell";
+pub const TAGLINE: &str = "WinRust without the shit.";
+pub const SITE: &str = "bareshell.app";
 /// Our fork on GitHub.
 pub const REPO: &str = "C9RE/winrust-without-the-shit";
 /// The project it is built from.
@@ -13,23 +17,25 @@ pub fn based_on() -> &'static str {
 
 /// A page about the project that a click opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Link { Home, News, Report, Original }
+pub enum Link { Site, Home, News, Report, Original }
 
 impl Link {
-    pub const ALL: [Link; 4] = [Link::Home, Link::News, Link::Report, Link::Original];
+    pub const ALL: [Link; 5] = [Link::Site, Link::Home, Link::News, Link::Report, Link::Original];
 
     pub fn label(self) -> &'static str {
         match self {
+            Link::Site => t!("Сайт", "Website", ja: "ウェブサイト", pt: "Site", zh: "网站", es: "Sitio web", de: "Website", fr: "Site web", tr: "Web sitesi", tw: "網站", ko: "웹사이트", uk: "Сайт"),
             Link::Home => "GitHub",
             Link::News => t!("Что нового", "What's new", ja: "新機能", pt: "Novidades", zh: "新功能", es: "Novedades", de: "Neuigkeiten", fr: "Nouveautés", tr: "Yenilikler", tw: "新功能", ko: "새로운 기능", uk: "Що нового"),
             Link::Report => t!("Сообщить о проблеме", "Report a problem", ja: "問題を報告", pt: "Relatar um problema", zh: "报告问题", es: "Informar de un problema", de: "Problem melden", fr: "Signaler un problème", tr: "Sorun bildir", tw: "回報問題", ko: "문제 신고", uk: "Повідомити про проблему"),
-            Link::Original => t!("Исходный проект", "Original project", ja: "元のプロジェクト", pt: "Projeto original", zh: "原始项目", es: "Proyecto original", de: "Ursprüngliches Projekt", fr: "Projet d’origine", tr: "Özgün proje", tw: "原始專案", ko: "원본 프로젝트", uk: "Початковий проєкт"),
+            Link::Original => t!("Спасибо WinRust", "Thank you, WinRust", ja: "WinRust に感謝", pt: "Obrigado, WinRust", zh: "感谢 WinRust", es: "Gracias, WinRust", de: "Danke, WinRust", fr: "Merci, WinRust", tr: "Teşekkürler WinRust", tw: "感謝 WinRust", ko: "고마워요, WinRust", uk: "Дякуємо, WinRust"),
         }
     }
 
     /// What stands dim beside the label.
     pub fn hint(self) -> String {
         match self {
+            Link::Site => SITE.into(),
             Link::Home => REPO.into(),
             Link::Original => ORIGINAL_REPO.into(),
             Link::News | Link::Report => String::new(),
@@ -38,6 +44,7 @@ impl Link {
 
     pub fn url(self) -> String {
         match self {
+            Link::Site => format!("https://{SITE}"),
             Link::Home => format!("https://github.com/{REPO}"),
             Link::News => format!("{}/latest", install::RELEASE_BASE),
             Link::Report => {
@@ -71,6 +78,7 @@ mod tests {
         for l in [Link::Home, Link::News, Link::Report] {
             assert!(l.url().starts_with("https://github.com/C9RE/winrust-without-the-shit"), "{l:?}");
         }
+        assert_eq!(Link::Site.url(), "https://bareshell.app");
         assert_eq!(Link::Original.url(), "https://github.com/HuhDept/WinRust");
         assert!(based_on().split('.').all(|p| p.parse::<u32>().is_ok()));
     }

@@ -76,6 +76,7 @@ pub(crate) fn updater_sync() {
     } else {
         let _ = crate::task::stop(TASK); // fails when the watcher is not running; what matters is that home() goes below
         let _ = crate::task::delete(TASK);
+        drop_old_link(UPDATER_LNK);
         let _ = fs::remove_file(start_lnk(UPDATER_LNK));
         let _ = fs::remove_file(i18n::install::updater_exe());
         notify_ui::unregister_toast();
@@ -127,6 +128,7 @@ pub(crate) fn set_autoupdate(on: bool) -> Result<String, String> {
 ///   `WinRust Updater.exe` from `source_exe` and registers the `WinRust Updater` Start Menu shortcut.
 pub(crate) fn sync_updater_presence(source_exe: &Path) {
     let upd_exe = i18n::install::updater_exe();
+    drop_old_link(UPDATER_LNK);
     if i18n::install::settings_installed() {
         let _ = fs::remove_file(start_lnk(UPDATER_LNK));
         if upd_exe.is_file() && fs::remove_file(&upd_exe).is_err() {
@@ -196,7 +198,7 @@ pub(super) fn enable() -> Result<(), String> {
     previous::mark_ours();
     let exe = self_exe().display().to_string();
     let uninstall = format!("\"{exe}\" rollback --yes");
-    let vals = [("DisplayName", "REG_SZ", "WinRust"), ("DisplayVersion", "REG_SZ", env!("WINRUST_VERSION")), ("Publisher", "REG_SZ", "C9RE, based on WinRust by HuhDept"), ("DisplayIcon", "REG_SZ", &exe), ("UninstallString", "REG_SZ", &uninstall), ("NoModify", "REG_DWORD", "1"), ("NoRepair", "REG_DWORD", "1")];
+    let vals = [("DisplayName", "REG_SZ", "Bareshell"), ("DisplayVersion", "REG_SZ", env!("WINRUST_VERSION")), ("Publisher", "REG_SZ", "C9RE, based on WinRust by HuhDept"), ("DisplayIcon", "REG_SZ", &exe), ("UninstallString", "REG_SZ", &uninstall), ("NoModify", "REG_DWORD", "1"), ("NoRepair", "REG_DWORD", "1")];
     for (name, kind, data) in vals {
         soft(t!("нет записи в «Установленных приложениях»", "no entry in Installed apps", ja: "インストール済みアプリに登録されませんでした", pt: "sem entrada em Aplicativos instalados", zh: "未添加到“已安装的应用”", es: "no hay entrada en Aplicaciones instaladas", de: "kein Eintrag unter „Installierte Apps“", fr: "aucune entrée dans les applications installées", tr: "Yüklü uygulamalar listesinde kayıt yok", tw: "「已安裝的應用程式」中沒有項目", uk: "немає запису в «Установлених програмах»"), run("reg", &["add", ARP, "/v", name, "/t", kind, "/d", data, "/f"]));
     }

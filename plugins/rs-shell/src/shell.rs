@@ -76,8 +76,12 @@ pub(crate) fn watch_stray_windows() {
     unsafe extern "system" fn on_show(_hook: *mut std::ffi::c_void, _event: u32, h: HWND, id_object: i32, id_child: i32, _thread: u32, _time: u32) {
         if id_object == OBJID_WINDOW && id_child == CHILDID_SELF as i32 { unsafe { keep_inside(h) }; }
     }
+    unsafe extern "system" fn on_minimized(_hook: *mut std::ffi::c_void, _event: u32, h: HWND, _object: i32, _child: i32, _thread: u32, _time: u32) {
+        unsafe { park(h, 0) };
+    }
     thread::spawn(|| unsafe {
         SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, ptr::null_mut(), Some(on_show), 0, 0, WINEVENT_OUTOFCONTEXT);
+        SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, ptr::null_mut(), Some(on_minimized), 0, 0, WINEVENT_OUTOFCONTEXT);
         let mut m: MSG = std::mem::zeroed();
         while winrust_common::msg::next(&mut m) { TranslateMessage(&m); DispatchMessageW(&m); }
     });
@@ -221,9 +225,11 @@ pub(crate) fn hotkey_loop() {
 
 /// Keeps topbar alive; if it will not stay up, hands the session to explorer.exe and ends the shell.
 pub(crate) fn supervise() {
-    let (mut bar, mut misses) = (Restarts::new(Instant::now()), 0);
+    let (mut bar, mut misses, mut round) = (Restarts::new(Instant::now()), 0, 0u32);
     loop {
-        unsafe { EnumWindows(Some(park), 0) };
+        // the hook parks a window as it is minimized; this finds the ones from before the shell, or an event that got lost
+        if round.is_multiple_of(15) { unsafe { EnumWindows(Some(park), 0) }; }
+        round = round.wrapping_add(1);
         if bar_up() { misses = 0; } else { misses += 1; }
         if misses >= 6 { // ~6 s: the loop ticks every second now
             if !bar.allow(Instant::now()) {

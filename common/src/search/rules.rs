@@ -111,7 +111,7 @@ pub fn pins_file() -> Option<PathBuf> {
 }
 
 pub fn pins() -> Vec<String> {
-    pins_file().and_then(|f| fs::read_to_string(f).ok()).map_or_else(Vec::new, |s| parse_pins(&s))
+    pins_file().and_then(|f| fs::read_to_string(f).ok()).map_or_else(Vec::new, |s| parse_pins(&crate::names::follow(s)))
 }
 
 fn parse_pins(text: &str) -> Vec<String> {

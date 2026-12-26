@@ -5,7 +5,7 @@
 
 pub(crate) const WIN_W: f32 = 900.0;
 pub(crate) const WIN_H: f32 = 600.0;
-/// The dark strip with the buttons under the flower.
+/// The dark strip with the buttons under the shell.
 pub(crate) const STRIP_T: f32 = WIN_H - 84.0;
 /// Left and right margin of the light pages.
 pub(crate) const PAD: f32 = 40.0;
@@ -26,14 +26,14 @@ pub(crate) enum Look { Primary, Quiet, Danger, Link, RedLink, WhiteLink, Toggle(
 pub(crate) struct Item { pub id: Id, pub b: Box4, pub label: String, pub look: Look }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Font { Hero, Title, Mid, Lead, Body, Card, Row, Small }
+pub(crate) enum Font { Hero, Tagline, Title, Mid, Lead, Body, Card, Row, Small }
 impl Font {
     /// (size, weight, letter spacing in px at 1x)
     pub(crate) const fn spec(self) -> (f32, i32, f32) {
         match self {
             Font::Hero => (60.0, 600, -2.4),
             Font::Mid => (40.0, 600, -1.4),
-            Font::Title => (34.0, 600, -1.1),
+            Font::Title => (34.0, 600, -1.1), Font::Tagline => (25.0, 600, -0.6),
             Font::Lead => (17.0, 400, 0.0),
             Font::Body => (15.5, 400, 0.0),
             Font::Card => (18.0, 600, 0.0),
@@ -191,9 +191,9 @@ pub(crate) fn view(m: &Model, width: &dyn Fn(&str, Font) -> f32) -> View {
             b.foot(Some((Id::Back, "Back", Look::Link)), (Id::Install, "Install anyway", Look::Primary));
         }
         Page::AskRemove => {
-            b.head("Remove WinRust?", "");
+            b.head("Remove Bareshell?", "");
             b.para("The Windows taskbar, File Explorer, Task Manager and Windows Search come back, with the settings they had before.\n\nThe screen goes blank for a few seconds while they do.", 96.0, 260.0);
-            b.foot(Some((Id::Back, "Keep WinRust", Look::Link)), (Id::RemoveYes, "Remove", Look::Danger));
+            b.foot(Some((Id::Back, "Keep Bareshell", Look::Link)), (Id::RemoveYes, "Remove", Look::Danger));
         }
         Page::WentBack => {
             b.head(&format!("You're back on version {}", m.version.trim_start_matches('v')), "");
@@ -201,7 +201,7 @@ pub(crate) fn view(m: &Model, width: &dyn Fn(&str, Font) -> f32) -> View {
             b.foot(None, (Id::Quit, "Close", Look::Quiet));
         }
         Page::Removed => {
-            b.head("WinRust is removed", "");
+            b.head("Bareshell is removed", "");
             b.para("Windows is back to its own taskbar, File Explorer and Task Manager.", 96.0, 200.0);
             b.foot(None, (Id::Quit, "Close", Look::Quiet));
         }
@@ -259,17 +259,17 @@ impl Build<'_> {
 
 fn welcome(b: &mut Build, m: &Model) {
     b.v.strip = true;
-    b.text("WinRust", [0.0, 34.0, WIN_W, 98.0], Font::Hero, Tone::White, true, false);
-    b.text("without the shit.", [0.0, 95.0, WIN_W, 159.0], Font::Hero, Tone::White, true, false);
+    b.text("Bareshell", [0.0, 34.0, WIN_W, 98.0], Font::Hero, Tone::White, true, false);
+    b.text(winrust_common::project::TAGLINE, [0.0, 100.0, WIN_W, 136.0], Font::Tagline, Tone::Peach, true, false);
     let (line, last) = if !m.admin {
         ("This needs an administrator.", "Right-click the installer and choose Run as administrator.".to_string())
     } else if !m.message.is_empty() {
         ("That did not work.", m.message.clone())
     } else {
-        ("A faster, lighter Windows desktop.", "Replaces the taskbar, File Explorer and Task Manager. You can go back at any time.".to_string())
+        ("A faster, lighter Windows desktop. Built on WinRust, with thanks to its authors.", "Replaces the taskbar, File Explorer and Task Manager. You can go back at any time.".to_string())
     };
-    b.text(line, [40.0, 166.0, WIN_W - 40.0, 192.0], Font::Lead, Tone::White, true, false);
-    b.text(&last, [40.0, 191.0, WIN_W - 40.0, 215.0], Font::Body, Tone::Peach, true, false);
+    b.text(line, [40.0, 154.0, WIN_W - 40.0, 180.0], Font::Lead, Tone::White, true, false);
+    b.text(&last, [40.0, 180.0, WIN_W - 40.0, 204.0], Font::Body, Tone::Peach, true, false);
     let mid = (STRIP_T + WIN_H) / 2.0;
     if m.admin {
         let r = b.link(Id::Choose, "Choose what to install", Look::WhiteLink, 32.0, mid);
@@ -318,17 +318,17 @@ fn working(b: &mut Build, m: &Model) {
 fn version_line(m: &Model) -> String {
     let v = m.version.trim_start_matches('v');
     // what this installer is built from says nothing about another version
-    if m.version == m.own { format!("Version {v}, based on WinRust {}", m.based_on.trim_start_matches('v')) } else { format!("Version {v}") }
+    if m.version == m.own { format!("Version {v}, built on WinRust {} with thanks to its authors", m.based_on.trim_start_matches('v')) } else { format!("Version {v}") }
 }
 
 fn installed(b: &mut Build, m: &Model) {
-    b.head("WinRust is installed", &version_line(m));
+    b.head("Bareshell is installed", &version_line(m));
     let bare = |v: &str| v.trim_start_matches('v').to_string();
     let (title, sub, buttons) = match &m.update {
         Update::Looking => ("Looking for updates".to_string(), String::new(), 0),
-        Update::None => ("WinRust is up to date".into(), "There is no newer version".into(), 0),
+        Update::None => ("Bareshell is up to date".into(), "There is no newer version".into(), 0),
         Update::Failed(e) => ("Couldn't look for updates".into(), e.clone(), 0),
-        Update::Online(v) => (format!("WinRust {} is ready", bare(v)), if m.keeps && !m.silent { "Your current version is kept, so you can go back" } else { "Your settings stay as they are" }.into(), 2),
+        Update::Online(v) => (format!("Bareshell {} is ready", bare(v)), if m.keeps && !m.silent { "Your current version is kept, so you can go back" } else { "Your settings stay as they are" }.into(), 2),
         Update::Here => (format!("This installer has version {}", bare(&m.own)), "Your settings stay as they are".into(), 1),
     };
     let (tell, told) = if m.silent { ("Update automatically", "New versions install by themselves") } else { ("Tell me about updates", "Nothing installs until you say so") };
@@ -362,7 +362,7 @@ fn installed(b: &mut Build, m: &Model) {
     if !m.message.is_empty() {
         b.para(&m.message, top + ROW_H * rows.len() as f32 + 16.0, WIN_H - 90.0);
     }
-    b.foot(Some((Id::Remove, "Remove WinRust and restore Windows", Look::RedLink)), (Id::Quit, "Close", Look::Quiet));
+    b.foot(Some((Id::Remove, "Remove Bareshell and restore Windows", Look::RedLink)), (Id::Quit, "Close", Look::Quiet));
 }
 
 /// How many failures the page has room for.
@@ -429,7 +429,7 @@ pub(crate) const POPUP_H: f32 = 164.0;
 /// The card in the corner of the screen when a new version is out.
 pub(crate) fn popup(version: &str, width: &dyn Fn(&str, Font) -> f32) -> View {
     let mut b = Build { v: View::default(), w: width };
-    b.text(&format!("WinRust {} is ready", version.trim_start_matches('v')), [24.0, 20.0, POPUP_W - 24.0, 48.0], Font::Card, Tone::Ink, false, false);
+    b.text(&format!("Bareshell {} is ready", version.trim_start_matches('v')), [24.0, 20.0, POPUP_W - 24.0, 48.0], Font::Card, Tone::Ink, false, false);
     b.text("Your current version is kept, so you can go back.", [24.0, 52.0, POPUP_W - 24.0, 76.0], Font::Small, Tone::Grey, false, false);
     let mid = POPUP_H - 42.0;
     let mut x = 24.0;
@@ -482,7 +482,7 @@ mod tests {
     #[test]
     fn the_popup_fits_its_card() {
         let v = popup("v1.10.12", &wide);
-        assert_eq!(v.texts[0].s, "WinRust 1.10.12 is ready");
+        assert_eq!(v.texts[0].s, "Bareshell 1.10.12 is ready");
         for w in v.items.windows(2) {
             assert!(w[0].b[2] < w[1].b[0], "{:?} {:?}", w[0].id, w[1].id);
         }

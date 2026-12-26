@@ -130,7 +130,7 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
     };
 
     let mut rows = vec![
-        head("WinRust"),
+        head("Bareshell"),
         Row::Info(t!("Установленная версия", "Installed version", ja: "インストール済みバージョン", pt: "Versão instalada", zh: "已安装版本", es: "Versión instalada", de: "Installierte Version", fr: "Version installée", tr: "Kurulu sürüm", tw: "已安裝版本", ko: "설치된 버전", uk: "Встановлена версія").into(), winrust_version()),
         Row::Info(t!("Состояние", "Status", ja: "状態", pt: "Status", zh: "状态", es: "Estado", de: "Status", fr: "État", tr: "Durum", tw: "狀態", ko: "상태", uk: "Стан").into(), status),
     ];
@@ -149,7 +149,7 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
     ));
     if !st.busy {
         rows.push(Row::Item(
-            t!("Проверить обновления WinRust", "Check for WinRust updates", ja: "WinRust の更新を確認", pt: "Procurar atualizações do WinRust", zh: "检查 WinRust 更新", es: "Buscar actualizaciones de WinRust", de: "Nach WinRust-Updates suchen", fr: "Rechercher des mises à jour de WinRust", tr: "WinRust güncellemelerini denetle", tw: "檢查 WinRust 更新", ko: "WinRust 업데이트 확인", uk: "Перевірити оновлення WinRust").into(),
+            t!("Проверить обновления Bareshell", "Check for Bareshell updates", ja: "Bareshell の更新を確認", pt: "Procurar atualizações do Bareshell", zh: "检查 Bareshell 更新", es: "Buscar actualizaciones de Bareshell", de: "Nach Bareshell-Updates suchen", fr: "Rechercher des mises à jour de Bareshell", tr: "Bareshell güncellemelerini denetle", tw: "檢查 Bareshell 更新", ko: "Bareshell 업데이트 확인", uk: "Перевірити оновлення Bareshell").into(),
             String::new(),
             Cmd::WinRustUpdate,
         ));

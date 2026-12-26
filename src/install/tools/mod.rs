@@ -86,6 +86,25 @@ pub(crate) fn db_dir() -> PathBuf {
     program_files().join("debloat")
 }
 
+/// The same shortcut under its name from before 1.1.0.
+pub(crate) fn drop_old_link(new: &str) {
+    if let Some(old) = i18n::names::old_name(new) {
+        let _ = fs::remove_file(start_lnk(old));
+    }
+}
+
+/// An update only swaps programs: our Start entries still have the names from before 1.1.0. They keep their targets.
+pub(crate) fn rename_old_links() {
+    for (old, new) in i18n::names::RENAMED {
+        let (old, new) = (start_lnk(old), start_lnk(new));
+        if new.is_file() {
+            let _ = fs::remove_file(&old);
+        } else if old.is_file() {
+            soft(&new.display().to_string(), fs::rename(&old, &new).map_err(|e| e.to_string()));
+        }
+    }
+}
+
 /// Copies `exe` out of the payload into `dir` (an update: the running copy is killed first) and adds the Start Menu shortcut `lnk`.
 pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(), String> {
     with_payload(&[exe], |d| {
@@ -94,6 +113,7 @@ pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         put(&d.join(exe), &dst)?;
         if let Some(n) = lnk {
+            drop_old_link(n);
             soft(&tf!("ярлык «{n}» в меню Пуск не создан, поиск его не увидит", "Start menu shortcut '{n}' was not created, search will not find it", ja: "スタート メニューのショートカット '{n}' を作成できませんでした。検索で見つかりません", pt: "O atalho '{n}' do menu Iniciar não foi criado; a pesquisa não o encontrará", zh: "开始菜单快捷方式「{n}」未创建，搜索将找不到它", es: "no se creó el acceso directo «{n}» del menú Inicio; la búsqueda no lo encontrará", de: "Die Startmenü-Verknüpfung „{n}“ wurde nicht erstellt, die Suche findet sie nicht", fr: "le raccourci « {n} » du menu Démarrer n’a pas été créé ; il ne sera pas trouvé par la recherche", tr: "Başlat menüsünde '{n}' kısayolu oluşturulamadı; aramada görünmeyecek", tw: "未建立「開始」功能表捷徑「{n}」，搜尋將找不到它", uk: "ярлик «{n}» у меню «Пуск» не створено, пошук його не побачить"), shortcut(&start_lnk(n), &dst, ""));
         }
         Ok(())
@@ -104,6 +124,7 @@ pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(
 /// is reported instead of left behind silently (#422).
 pub(crate) fn tool_remove(exe: &str, dir: &Path, lnk: Option<&str>) {
     if let Some(n) = lnk {
+        drop_old_link(n);
         let _ = fs::remove_file(start_lnk(n));
     }
     i18n::proc::kill_exe(&dir.join(exe));

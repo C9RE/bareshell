@@ -100,7 +100,7 @@ pub(crate) fn pages() -> Vec<Page> {
         Page {
             title: t!("Персонализация", "Personalization", ja: "個人用設定", pt: "Personalização", zh: "个性化", es: "Personalización", de: "Personalisierung", fr: "Personnalisation", tr: "Kişiselleştirme", tw: "個人化", ko: "개인 설정", uk: "Персоналізація").into(),
             rows: {
-                let mut rows = vec![head(t!("Стиль WinRust", "WinRust style", ja: "WinRust のスタイル", pt: "Estilo WinRust", zh: "WinRust 风格", es: "Estilo WinRust", de: "WinRust-Stil", fr: "Style WinRust", tr: "WinRust stili", tw: "WinRust 風格", ko: "WinRust 스타일", uk: "Стиль WinRust"))];
+                let mut rows = vec![head(t!("Стиль Bareshell", "Bareshell style", ja: "Bareshell のスタイル", pt: "Estilo Bareshell", zh: "Bareshell 风格", es: "Estilo Bareshell", de: "Bareshell-Stil", fr: "Style Bareshell", tr: "Bareshell stili", tw: "Bareshell 風格", ko: "Bareshell 스타일", uk: "Стиль Bareshell"))];
                 rows.extend((0..look::GALLERY_SLOTS).map(Row::Styles));
                 rows.push(head(t!("Свои цвета", "Your colors", ja: "カスタム カラー", pt: "Suas cores", zh: "自定义颜色", es: "Tus colores", de: "Eigene Farben", fr: "Vos couleurs", tr: "Renkleriniz", tw: "自訂色彩", ko: "사용자 색상", uk: "Власні кольори")));
                 rows.extend((0..2).map(Row::Swatches));
@@ -130,7 +130,7 @@ pub(crate) fn pages() -> Vec<Page> {
         Page { title: t!("Меню правой кнопки", "Right-click menu", ja: "右クリック メニュー", pt: "Menu do botão direito", zh: "右键菜单", es: "Menú contextual", de: "Kontextmenü", fr: "Menu contextuel", tr: "Sağ tık menüsü", tw: "右鍵選單", ko: "마우스 오른쪽 버튼 메뉴", uk: "Меню правої кнопки").into(), rows: menu_rows() },
         Page { title: t!("Безопасность", "Security", ja: "セキュリティ", pt: "Segurança", zh: "安全", es: "Seguridad", de: "Sicherheit", fr: "Sécurité", tr: "Güvenlik", tw: "安全性", ko: "보안", uk: "Безпека").into(), rows: security::rows() },
         Page { title: t!("Горячие клавиши", "Shortcuts", ja: "ショートカット", pt: "Atalhos", zh: "快捷键", es: "Atajos", tw: "快速鍵", uk: "Гарячі клавіші").into(), rows: shortcuts_rows() },
-        Page { title: t!("Обновления WinRust", "WinRust Updates", ja: "WinRust 更新", pt: "Atualizações do WinRust", zh: "WinRust 更新", es: "Actualizaciones de WinRust", de: "WinRust-Updates", fr: "Mises à jour WinRust", tr: "WinRust Güncellemeleri", tw: "WinRust 更新", ko: "WinRust 업데이트", uk: "Оновлення WinRust").into(), rows: winrust_update_rows() },
+        Page { title: t!("Обновления Bareshell", "Bareshell Updates", ja: "Bareshell 更新", pt: "Atualizações do Bareshell", zh: "Bareshell 更新", es: "Actualizaciones de Bareshell", de: "Bareshell-Updates", fr: "Mises à jour Bareshell", tr: "Bareshell Güncellemeleri", tw: "Bareshell 更新", ko: "Bareshell 업데이트", uk: "Оновлення Bareshell").into(), rows: winrust_update_rows() },
         Page {
             title: t!("О системе", "About", ja: "バージョン情報", pt: "Sobre", zh: "关于", es: "Acerca de", de: "Info", fr: "À propos", tr: "Hakkında", tw: "關於", ko: "정보", uk: "Про систему").into(),
             rows: {
@@ -146,10 +146,10 @@ pub(crate) fn pages() -> Vec<Page> {
                     Row::Info(t!("Выпуск", "Edition", ja: "エディション", pt: "Edição", zh: "发行版", es: "Edición", fr: "Édition", tr: "Sürüm", tw: "發行版本", uk: "Випуск").into(), os_name(&reg("ProductName"), build)),
                     Row::Info(t!("Версия", "Version", ja: "バージョン", pt: "Versão", zh: "版本", es: "Versión", tr: "Versiyon", tw: "版本", uk: "Версія").into(), reg("DisplayVersion")),
                     Row::Info(t!("Сборка", "Build", ja: "ビルド", pt: "Compilação", zh: "内部版本", es: "Compilación", fr: "Numéro de build", tr: "Derleme", tw: "組建", uk: "Збірка").into(), reg("CurrentBuild")),
-                    head("WinRust"),
+                    head("Bareshell"),
                     Row::Info(t!("Версия", "Version", ja: "バージョン", pt: "Versão", zh: "版本", es: "Versión", tr: "Versiyon", tw: "版本", uk: "Версія").into(), winrust_version()),
                     // About keeps installed version visible; update controls live on the WinRust Updates page.
-                    Row::Info(t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 WinRust 為基礎", ko: "기반 WinRust", uk: "На основі WinRust").into(), winrust_common::project::based_on().into()),
+                    Row::Info(t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 Bareshell 為基礎", ko: "기반 WinRust", uk: "На основі WinRust").into(), winrust_common::project::based_on().into()),
                     Row::Info(t!("Сборка", "Made by", ja: "作成", pt: "Feito por", zh: "制作", es: "Hecho por", de: "Erstellt von", fr: "Réalisé par", tr: "Yapan", tw: "製作", ko: "제작", uk: "Збірка від").into(), "C9RE".into()),
                 ]);
                 rows.extend(winrust_common::project::Link::ALL.map(|l| Row::Item(l.label().into(), l.hint(), Cmd::Web(l))));
