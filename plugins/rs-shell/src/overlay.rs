@@ -62,10 +62,17 @@ pub(crate) fn start_app_runtime() {
 }
 
 /// Gives the user Explorer back (with a normal, not elevated, token: the shell must never run elevated).
-pub(crate) fn start_shell_explorer() {
-    winrust_common::settings::end_desktop(); // or the user is left with a folder window and no taskbar at all
-    let r = winrust_common::proc::start_shell_explorer();
-    log(&format!("explorer shell started -> {:?}", r.map(|_| ())));
+/// Our desktop goes first: with it up Explorer opens as a folder window, and the user has no taskbar at all. Then the check,
+/// because `--restore` starts Explorer too, unless topbar.exe itself is what is missing.
+pub(crate) fn give_back_shell() {
+    winrust_common::settings::end_desktop();
+    restore_taskbar();
+    winrust_common::settings::ensure_explorer_shell();
+    log(&format!("explorer is the shell again: {}", winrust_common::settings::explorer_ready()));
+}
+
+fn restore_taskbar() {
+    let _ = quiet(find_exe("topbar.exe")).arg("--restore").creation_flags(NO_WINDOW).status();
 }
 
 /// Use the same desktop-session launcher as other WinRust programs: inheriting
@@ -227,8 +234,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
         if misses < 2 { continue; }
         if !bar.allow(Instant::now()) {
             // the bar will not stay up: give the system's taskbar (and, if we ended it, Explorer) back and stop
-            let _ = quiet(find_exe("topbar.exe")).arg("--restore").creation_flags(NO_WINDOW).status();
-            if replace { start_shell_explorer(); }
+            if replace { give_back_shell(); } else { restore_taskbar(); }
             log("overlay: topbar keeps dying, system shell restored");
             return;
         }

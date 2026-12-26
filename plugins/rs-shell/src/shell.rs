@@ -1,8 +1,8 @@
 use crate::autostart::{autostart, launch};
-use crate::overlay::{start_app_runtime, start_shell_explorer};
+use crate::overlay::{give_back_shell, start_app_runtime};
 use crate::restarts::Restarts;
-use crate::{NO_WINDOW, quiet};
-use std::{os::windows::process::CommandExt, path::{Path, PathBuf}, ptr, thread, time::{Duration, Instant}};
+use crate::quiet;
+use std::{path::{Path, PathBuf}, ptr, thread, time::{Duration, Instant}};
 use windows_sys::{
     core::BOOL,
     Win32::{
@@ -235,8 +235,7 @@ pub(crate) fn supervise() {
             if !bar.allow(Instant::now()) {
                 log("shell: topbar keeps dying, system shell restored");
                 // topbar will not stay up: hand the session to explorer so the user is never left with nothing
-                let _ = quiet(find_exe("topbar.exe")).arg("--restore").creation_flags(NO_WINDOW).status();
-                start_shell_explorer(); // ends ShellAppRuntime first, or Explorer never takes the desktop
+                give_back_shell();
                 std::process::exit(0);
             }
             log(&format!("topbar respawn -> {:?}", quiet(find_exe("topbar.exe")).spawn().map(|_| ())));
