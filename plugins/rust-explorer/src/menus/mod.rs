@@ -67,8 +67,11 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
             add(MENU_OPEN, "\u{E8E5}", open_label());
         }
         // the short menu lacked what Windows' own offers on programs and scripts (#1376)
+        let link_tgt = if single { link_target(&paths[0]) } else { None };
         if let [p] = paths {
             let (run, edit) = script_verbs(p);
+            // a shortcut to a program gets it too, as in Explorer: desktop icons are mostly shortcuts
+            let run = run || link_tgt.as_deref().is_some_and(|t| t.is_file() && script_verbs(t).0);
             if run && p.is_file() {
                 add(MENU_RUNAS, "\u{E7EF}", t!("Запуск от имени администратора", "Run as administrator", ja: "管理者として実行", pt: "Executar como administrador", zh: "以管理员身份运行", es: "Ejecutar como administrador", de: "Als Administrator ausführen", fr: "Exécuter en tant qu’administrateur", tr: "Yönetici olarak çalıştır", tw: "以系統管理員身分執行", ko: "관리자 권한으로 실행", uk: "Запуск від імені адміністратора"));
             }
@@ -81,7 +84,7 @@ pub(super) fn quick_menu(h: HWND, paths: &[PathBuf], extra: &[(u32, &str)], shor
             add(MENU_OPEN_WITH, "\u{E7AC}", t!("Открыть с помощью…", "Open with…", pt: "Abrir com…", zh: "打开方式…", es: "Abrir con…", de: "Öffnen mit…", fr: "Ouvrir avec…", tw: "開啟檔案…", uk: "Відкрити за допомогою…"));
         }
         reuse(MENU_WALLPAPER, "\u{E7F4}");
-        if single && link_target(&paths[0]).is_some() {
+        if link_tgt.is_some() {
             add(MENU_LOCATION, "\u{E838}", t!("Открыть расположение файла", "Open file location", ja: "ファイルの場所を開く", pt: "Abrir local do arquivo", zh: "打开文件所在的位置", es: "Abrir ubicación del archivo", de: "Dateispeicherort öffnen", fr: "Ouvrir l’emplacement du fichier", tw: "開啟檔案位置", uk: "Відкрити розташування файлу"));
         }
         menu::sep(m);
@@ -124,6 +127,8 @@ fn run_verb(h: HWND, path: &Path, verb: &str) {
     let dir = path.parent().map(|d| w(&d.to_string_lossy()));
     let mut sei: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+    // a shortcut's runas verb comes from its context menu handler, not from the registry alone
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) { sei.fMask = SEE_MASK_INVOKEIDLIST; }
     sei.hwnd = h;
     sei.lpVerb = v.as_ptr(); sei.lpFile = f.as_ptr(); sei.nShow = SW_SHOWNORMAL;
     sei.lpDirectory = dir.as_ref().map_or(ptr::null(), |d| d.as_ptr());
