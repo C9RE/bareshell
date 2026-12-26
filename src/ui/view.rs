@@ -9,7 +9,7 @@ pub(crate) const WIN_H: f32 = 600.0;
 pub(crate) const STRIP_T: f32 = WIN_H - 84.0;
 /// Left and right margin of the light pages.
 pub(crate) const PAD: f32 = 40.0;
-const ROW_H: f32 = 56.0;
+const ROW_H: f32 = 53.0;
 
 pub(crate) type Box4 = [f32; 4]; // left, top, right, bottom
 
@@ -61,12 +61,13 @@ pub(crate) struct View {
 
 /// What can be chosen. `names` are entries of the PLUGINS table.
 pub(crate) struct Part { pub title: &'static str, pub sentence: &'static str, pub sub: &'static str, pub names: &'static [&'static str], pub replaces: bool, pub first: bool }
-pub(crate) const PARTS: [Part; 5] = [
+pub(crate) const PARTS: [Part; 6] = [
     Part { title: "Taskbar", sentence: "the taskbar", sub: "Instead of the Windows taskbar", names: &["topbar"], replaces: true, first: true },
     Part { title: "File manager and desktop", sentence: "the file manager", sub: "Instead of File Explorer. Needs the taskbar, and turns off a few background services", names: &["rust-explorer"], replaces: true, first: true },
     Part { title: "File search", sentence: "file search", sub: "Opens with Alt+Space. Turns off Windows Search, also in Outlook", names: &["rust-search"], replaces: true, first: false },
     Part { title: "Task Manager", sentence: "Task Manager", sub: "Opens with Ctrl+Shift+Esc", names: &["rtaskmgr-win32"], replaces: true, first: true },
-    Part { title: "Settings, photo viewer, disk map and shortcuts", sentence: "the four apps", sub: "Four apps in the Start menu", names: &["rust-settings", "photoview", "wiztree", "rust-shortcuts"], replaces: false, first: true },
+    Part { title: "Settings", sentence: "Settings", sub: "Display, sound, network and more. Windows Settings stays too", names: &["rust-settings"], replaces: false, first: true },
+    Part { title: "Photo viewer, disk map and shortcuts", sentence: "the three apps", sub: "Three apps in the Start menu", names: &["photoview", "wiztree", "rust-shortcuts"], replaces: false, first: true },
 ];
 pub(crate) const TASKBAR: usize = 0;
 pub(crate) const FILES: usize = 1;
@@ -98,7 +99,6 @@ pub(crate) fn plan(picks: &Picks, installed: impl Fn(&str) -> bool) -> (Vec<&'st
 /// The part a PLUGINS entry belongs to, as it reads in a sentence.
 pub(crate) fn sentence(name: &str) -> &'static str {
     match name {
-        "rust-settings" => "Settings",
         "photoview" => "the photo viewer",
         "wiztree" => "the disk map",
         "rust-shortcuts" => "the shortcuts app",
@@ -344,7 +344,7 @@ fn installed(b: &mut Build, m: &Model) {
     let missing: Vec<&str> = PARTS.iter().zip(&m.have).filter(|(_, on)| !**on).map(|(p, _)| p.sentence).collect();
     let sub = match missing.as_slice() {
         [] => "Everything is installed".to_string(),
-        [one] => format!("{} {} not installed", capital(one), if *one == "the four apps" { "are" } else { "is" }),
+        [one] => format!("{} {} not installed", capital(one), if *one == "the three apps" { "are" } else { "is" }),
         more => format!("{} parts are not installed", more.len()),
     };
     let list = listed(&m.have);
@@ -447,7 +447,7 @@ mod tests {
     use super::*;
 
     fn model(page: Page) -> Model {
-        Model { page, admin: true, any: false, version: "v1.0.0".into(), own: "v1.0.0".into(), based_on: "v0.8.9", picks: PARTS.map(|p| p.first), have: [false; 5], keep_search: false, update: Update::None, tell: true, silent: false, keeps: true, previous: None, warn: "One\nTwo".into(), doing: "Installing the file manager".into(), progress: 0.4, failed: vec![], defender: true, message: String::new() }
+        Model { page, admin: true, any: false, version: "v1.0.0".into(), own: "v1.0.0".into(), based_on: "v0.8.9", picks: PARTS.map(|p| p.first), have: [false; PARTS.len()], keep_search: false, update: Update::None, tell: true, silent: false, keeps: true, previous: None, warn: "One\nTwo".into(), doing: "Installing the file manager".into(), progress: 0.4, failed: vec![], defender: true, message: String::new() }
     }
     fn wide(s: &str, f: Font) -> f32 { s.chars().count() as f32 * f.spec().0 * 0.6 } // wider than the real letters
     fn failed(n: usize, taken: bool) -> Vec<Failed> {
@@ -492,7 +492,7 @@ mod tests {
         let mut v = vec![];
         for p in [Page::Welcome, Page::Choose, Page::Warn, Page::Working, Page::Installed, Page::AskRemove, Page::Removed, Page::WentBack] {
             v.push(model(p));
-            v.push(Model { any: true, admin: false, have: [true; 5], picks: [true; 5], keep_search: true, previous: Some("v0.8.9".into()), update: Update::Online("v0.8.10.12".into()), message: "Something".into(), ..model(p) });
+            v.push(Model { any: true, admin: false, have: [true; PARTS.len()], picks: [true; PARTS.len()], keep_search: true, previous: Some("v0.8.9".into()), update: Update::Online("v0.8.10.12".into()), message: "Something".into(), ..model(p) });
         }
         v.push(Model { update: Update::Here, ..model(Page::Installed) });
         for (n, t, d) in [(1, true, true), (1, false, true), (4, true, false), (9, true, true), (9, false, false)] {
@@ -546,29 +546,38 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_settings_app_is_said_and_can_be_added() {
+        let have = PARTS.map(|p| !p.names.contains(&"rust-settings"));
+        let v = view(&Model { any: true, have, ..model(Page::Installed) }, &wide);
+        assert!(v.texts.iter().any(|t| t.s == "Settings is not installed"));
+        let on = |n: &str| n != "rust-settings";
+        assert_eq!(plan(&[true; PARTS.len()], on), (vec![], vec!["rust-settings"]));
+    }
+
+    #[test]
     fn plan_touches_only_what_was_changed() {
         let have = |n: &str| ["topbar", "photoview"].contains(&n);
-        assert_eq!(plan(&[true, false, false, false, true], have), (vec![], vec![])); // half of the apps are there: left as they are
-        assert_eq!(plan(&[true, true, false, false, false], have), (vec!["photoview"], vec!["rust-explorer"]));
+        assert_eq!(plan(&[true, false, false, false, false, true], have), (vec![], vec![])); // half of the apps are there: left as they are
+        assert_eq!(plan(&[true, true, false, false, false, false], have), (vec!["photoview"], vec!["rust-explorer"]));
     }
 
     #[test]
     fn the_file_manager_and_the_taskbar_go_together() {
-        assert_eq!(toggled([false; 5], FILES), [true, true, false, false, false]);
-        assert_eq!(toggled([true, true, false, true, false], TASKBAR), [false, false, false, true, false]);
+        assert_eq!(toggled([false; PARTS.len()], FILES), [true, true, false, false, false, false]);
+        assert_eq!(toggled([true, true, false, true, false, false], TASKBAR), [false, false, false, true, false, false]);
     }
 
     #[test]
     fn nothing_to_do_is_not_a_live_button() {
         let look = |m: &Model| view(m, &wide).items.iter().find(|i| i.id == Id::Install).unwrap().look;
-        assert_eq!(look(&Model { any: true, have: [true; 5], picks: [true; 5], ..model(Page::Choose) }), Look::Off);
-        assert_eq!(look(&Model { picks: [false; 5], ..model(Page::Choose) }), Look::Off);
+        assert_eq!(look(&Model { any: true, have: [true; PARTS.len()], picks: [true; PARTS.len()], ..model(Page::Choose) }), Look::Off);
+        assert_eq!(look(&Model { picks: [false; PARTS.len()], ..model(Page::Choose) }), Look::Off);
         assert_eq!(look(&model(Page::Choose)), Look::Primary);
     }
 
     #[test]
     fn lists_read_like_a_sentence() {
-        assert_eq!(listed(&[true, true, false, true, false]), "Taskbar, file manager and Task Manager");
-        assert_eq!(listed(&[false, false, true, false, false]), "File search");
+        assert_eq!(listed(&[true, true, false, true, false, false]), "Taskbar, file manager and Task Manager");
+        assert_eq!(listed(&[false, false, true, false, false, false]), "File search");
     }
 }
