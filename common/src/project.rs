@@ -6,7 +6,7 @@ pub const NAME: &str = "Bareshell";
 pub const TAGLINE: &str = "WinRust without the shit.";
 pub const SITE: &str = "bareshell.app";
 /// Our fork on GitHub.
-pub const REPO: &str = "C9RE/winrust-without-the-shit";
+pub const REPO: &str = "C9RE/bareshell";
 /// The project it is built from.
 pub const ORIGINAL_REPO: &str = "HuhDept/WinRust";
 
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn our_own_pages_are_ours_and_the_original_is_credited() {
         for l in [Link::Home, Link::News, Link::Report] {
-            assert!(l.url().starts_with("https://github.com/C9RE/winrust-without-the-shit"), "{l:?}");
+            assert!(l.url().starts_with("https://github.com/C9RE/bareshell"), "{l:?}");
         }
         assert_eq!(Link::Site.url(), "https://bareshell.app");
         assert_eq!(Link::Original.url(), "https://github.com/HuhDept/WinRust");

@@ -9,7 +9,7 @@ pub fn extra(en: &str, or: &'static str) -> &'static str {
 
 /// Localize a WinRust Start menu shortcut without changing its path or pin identity.
 pub fn start_name(stem: &str) -> &str {
-    if ["Bareshell ", "Bareshell "].iter().any(|n| stem.starts_with(n)) && crate::lang!() == Lang::ZhTw {
+    if ["Bareshell ", "WinRust "].iter().any(|n| stem.starts_with(n)) && crate::lang!() == Lang::ZhTw {
         return text(Lang::ZhTw, stem).unwrap_or(stem);
     }
     stem

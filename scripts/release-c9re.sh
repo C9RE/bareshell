@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="v$(tr -d '[:space:]' < VERSION)"
 out=data/release/$version
-repo=C9RE/winrust-without-the-shit
+repo=C9RE/bareshell
 [[ $version =~ ^v[0-9]+(\.[0-9]+){2}$ ]] || { echo "VERSION must have three numbers"; exit 1; }
 if cmp -s release-key.pub update-key.pub; then echo "release-key.pub is still the WinRust authors' key: make our own first"; exit 1; fi
 
@@ -42,6 +42,7 @@ prepare)
     host=${2:-c9re-dev}
     [[ -z $(git status --porcelain) ]] || { echo "commit first: a release is one commit"; exit 1; }
     mkdir -p "$out"
+    git rev-parse HEAD > "$out/commit" # now: HEAD may move while it builds
     git archive --format=zip -o "$out/src.zip" HEAD
     scp -q "$out/src.zip" "$host:C:/wr-build/release-src.zip"
     # its own folder, with the build output kept next to it so that the next release only rebuilds what changed
@@ -51,7 +52,6 @@ prepare)
     printf 'winrust-manifest 1\nversion %s\n%s WinRust.exe\n' "$version" "$(sha256sum "$out/WinRust.exe" | cut -d' ' -f1)" > "$out/manifest.txt"
     RUSTFLAGS='-C target-feature=-crt-static' cargo build -q --release -p winrust-sign # .cargo/config.toml is for Windows
     codeout secret run winrust-release-key=WINRUST_SIGNING_SEED -- target/release/winrust-sign sign "$out/manifest.txt" "$out/manifest.sig"
-    git rev-parse HEAD > "$out/commit"
     verify "$out"
     echo "ready in $out"
     ;;
