@@ -60,7 +60,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
         }
         WM_GETMINMAXINFO => {
             let mm = &mut *(lp as *mut MINMAXINFO);
-            mm.ptMinTrackSize = POINT { x: sc(620), y: sc(480) }; // the section list and the search field under it
+            mm.ptMinTrackSize = POINT { x: sc(620), y: sc(590) }; // the section list and the search field under it
         }
         WM_MOUSEMOVE => {
             track_pointer(h, x, y);

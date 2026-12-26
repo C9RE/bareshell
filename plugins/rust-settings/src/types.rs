@@ -173,6 +173,8 @@ pub(crate) enum Cmd {
     /// Removes a video file owned by WinRust after a second click.
     RemoveVideo(String),
     ResetColors,
+    /// One of the project's pages on the web.
+    Web(winrust_common::project::Link),
     UiFont,
     ResetUiFont,
     /// Opens Windows Settings > Default apps on the page of this registered app; `true`: it is already the default.

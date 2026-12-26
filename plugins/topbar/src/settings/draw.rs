@@ -98,15 +98,16 @@ pub(super) unsafe fn paint(h: HWND) {
     };
     // the reset pill hugs its icon and word, with the same air on both sides and the same gap to the title
     let reset_label = t!("Сброс", "Reset", ja: "リセット", pt: "Restaurar", zh: "重置", es: "Restablecer", de: "Zurücksetzen", fr: "Réinitialiser", tr: "Sıfırla", tw: "重設", ko: "초기화", uk: "Скидання");
-    let reset_pill = if q.is_empty() { sc(32) + text_size(dc, f_small, reset_label).0 + sc(12) } else { 0 };
-    let reset_w = if q.is_empty() { reset_pill + sc(8) } else { 0 };
+    let resets = q.is_empty() && SEC.get() != ABOUT;
+    let reset_pill = if resets { sc(32) + text_size(dc, f_small, reset_label).0 + sc(12) } else { 0 };
+    let reset_w = if resets { reset_pill + sc(8) } else { 0 };
     SelectObject(dc, f_title);
     text(dc, name, RECT { left: cl, top: sc(14), right: crt - reset_w, bottom: sc(48) }, p.text, DT_LEFT);
     SelectObject(dc, f_small);
     text(dc, sub, RECT { left: cl, top: sc(46), right: crt, bottom: sc(66) }, p.dim, DT_LEFT);
     // the section's reset, at the top right corner: the first click asks (the pill turns red), the second puts
     // every setting of the section back to how a fresh install shows them. The search's list has no section.
-    if q.is_empty() {
+    if resets {
         let armed = RESET_ARMED.get();
         let reset_rc = RECT { left: crt - reset_pill, top: sc(15), right: crt, bottom: sc(45) };
         let pill_c = if armed { mix(card, i18n::style::BAD, 0.18) } else if over(&reset_rc, hov) { mix(card, p.text, 0.09) } else { mix(side, p.text, 0.03) };

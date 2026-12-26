@@ -76,6 +76,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
             look::reset_colors();
             InvalidateRect(hwnd, null(), 0);
         }
+        Cmd::Web(link) => _ = link.open(),
         Cmd::UiFont => {
             let cur = winrust_common::style::ui_face();
             if let Some(name) = pick_ui_font(hwnd, cur) {
