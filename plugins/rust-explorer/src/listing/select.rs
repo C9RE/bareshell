@@ -139,7 +139,7 @@ fn a_refresh_keeps_the_selection() {
         select_paths(&keep);
         assert_eq!((keep, chosen()), (two.clone(), two));
 
-        let drive = |n: &str| Row { display_date: None, name: n.into(), dir: true, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 };
+        let drive = |n: &str| Row { name: n.into(), dir: true, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 };
         ST.with_borrow_mut(|st| { st.dir = THIS_PC.into(); st.rows = vec![drive(r"C:\"), drive(r"D:\")]; });
         put(list, LVM_SETITEMCOUNT, 2, 0);
         select_paths(&[r"D:\".into()]);
