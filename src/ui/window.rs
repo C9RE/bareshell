@@ -184,6 +184,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             SHOWN_PROGRESS.set(now + (to - now).max(0.0) * 0.02);
             repaint();
         }
+        WM_TIMER if wp == FRAMES && IsIconic(hwnd) != 0 => { KillTimer(hwnd, FRAMES); } // nothing is painted, so nothing would stop it
         WM_TIMER if wp == FRAMES => repaint(),
         WM_DPICHANGED => {
             let r = &*(lp as *const RECT);
@@ -204,6 +205,7 @@ pub(crate) fn shots(dir: &Path) -> std::io::Result<()> {
     let base = |page, any| Model { page, admin: true, any, version: current().into(), own: current().into(), based_on: based_on(), picks: PARTS.map(|p| p.first), have: if any { PARTS.map(|p| p.first) } else { [false; PARTS.len()] }, keep_search: false, update: Update::Online("v1.0.1".into()), tell: true, silent: false, keeps: true, previous: any.then(|| "v0.9.9".into()), warn: "StartAllBack builds on File Explorer and will not work while Bareshell's file manager is in its place.".into(), doing: "Installing the file manager".into(), progress: 0.62, failed: vec![], defender: true, message: String::new() };
     let all = [
         ("1-welcome", base(Page::Welcome, false), Some(Id::Install)),
+        ("1b-error", Model { message: "The taskbar could not be started: the system cannot find the file specified. Something on this PC removed it after it was unpacked. (os error 2)".into(), ..base(Page::Welcome, false) }, Some(Id::Choose)),
         ("2-choose", base(Page::Choose, false), None),
         ("3-choose-search", Model { picks: [true; PARTS.len()], keep_search: true, ..base(Page::Choose, true) }, Some(Id::KeepSearch)),
         ("4-warn", base(Page::Warn, false), None),

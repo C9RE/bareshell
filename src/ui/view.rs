@@ -226,7 +226,7 @@ fn welcome(b: &mut Build, m: &Model) {
         ("A faster, lighter Windows desktop. Built on WinRust, with thanks to its authors.", "Replaces the taskbar, File Explorer and Task Manager. You can go back at any time.".to_string())
     };
     b.text(line, [40.0, 148.0, WIN_W - 40.0, 174.0], Font::Lead, Tone::White, true, false);
-    b.text(&last, [40.0, 174.0, WIN_W - 40.0, 198.0], Font::Body, Tone::Grey, true, false);
+    b.text(&last, [40.0, 174.0, WIN_W - 40.0, 213.0], Font::Body, Tone::Grey, true, true); // an error may need two lines
     if m.admin {
         b.middle((Id::Install, "Install", Look::Primary), 238.0);
         b.links(&[(Id::Choose, "Choose what to install"), (Id::Try, "Try the taskbar for 15 minutes")], 284.0);
@@ -260,7 +260,7 @@ fn choose(b: &mut Build, m: &Model) {
     let label = if m.any { "Apply" } else { "Install" };
     b.foot(Some((Id::Back, "Back", Look::Link)), (Id::Install, label, if same || (nothing && !m.any) { Look::Off } else { Look::Primary }));
     if !m.message.is_empty() {
-        b.text(&m.message, [160.0, WIN_H - 64.0, WIN_W - 190.0, WIN_H - 36.0], Font::Small, Tone::Grey, true, false);
+        b.text(&m.message, [160.0, WIN_H - 68.0, WIN_W - 190.0, WIN_H - 30.0], Font::Small, Tone::Grey, true, true);
     }
 }
 
@@ -356,7 +356,11 @@ fn trouble(b: &mut Build, m: &Model) {
         if m.defender {
             let s = "See it in Windows Security";
             let w = (b.w)(s, Font::Row).ceil() + 2.0;
-            b.link(Id::Security, s, Look::Link, WIN_W - PAD - 16.0 - w, top + ROW_H * (k as f32 + 0.5));
+            let left = WIN_W - PAD - 16.0 - w;
+            b.link(Id::Security, s, Look::Link, left, top + ROW_H * (k as f32 + 0.5));
+            // a long reason ends before the link
+            let n = b.v.texts.len();
+            b.v.texts[n - 2 * (rows.len() - k) + 1].b[2] = left - 16.0;
         }
         b.para("If you want to keep it, restore it there and try again. We never turn your antivirus off or add exceptions for you.", top + ROW_H * rows.len() as f32 + 18.0, top + ROW_H * rows.len() as f32 + 66.0);
     }
@@ -489,6 +493,17 @@ mod tests {
         }
         let at = |progress| view(&Model { progress, ..model(Page::Working) }, &wide).sun.unwrap();
         assert!(at(0.0) > at(0.5) && at(0.5) > at(1.0), "it rises");
+    }
+
+    #[test]
+    fn a_long_reason_ends_before_the_link_next_to_it() {
+        let mut m = Model { failed: failed(3, false), ..model(Page::Trouble) };
+        m.failed[1] = Failed { taken: true, why: "Removed, and Windows' own part did not come back: access is denied".repeat(2), ..m.failed[1].clone() };
+        let v = view(&m, &wide);
+        let link = v.items.iter().find(|i| i.id == Id::Security).unwrap().b;
+        let why = v.texts.iter().find(|t| t.s == m.failed[1].why).unwrap().b;
+        assert!(why[2] < link[0] && why[1] < link[3] && why[3] > link[1], "{why:?} {link:?}");
+        assert!(v.texts.iter().filter(|t| t.s == "gone").all(|t| t.b[2] > link[0]), "the other rows keep their width");
     }
 
     #[test]

@@ -182,12 +182,10 @@ unsafe fn item(ui: &Ui, i: &Item, hot: bool, focus: bool, m: &Moving) {
     let round = match i.look { Look::Link | Look::RedLink => 6.0, _ => (b[3] - b[1]) / 2.0 };
     if focus && i.look != Look::Cross {
         let grow = |x: f32, y: f32| [b[0] - x, b[1] - y, b[2] + x, b[3] + y];
-        if matches!(i.look, Look::Link | Look::RedLink) {
-            ui.shape(grow(8.0, 1.0), round, argb(WHITE, 40));
-        } else {
-            ui.shape(grow(5.0, 5.0), round + 5.0, argb(EMBER, 255));
-            ui.shape(grow(3.0, 3.0), round + 3.0, argb(NIGHT, 255));
-        }
+        // a link has no shape of its own: its ring stands further off at the sides
+        let (x, y) = if matches!(i.look, Look::Link | Look::RedLink) { (9.0, 0.0) } else { (3.0, 3.0) };
+        ui.shape(grow(x + 2.0, y + 2.0), round + 5.0, argb(EMBER, 255));
+        ui.shape(grow(x, y), round + 3.0, argb(NIGHT, 255));
     }
     let pill = |fill: u32, alpha: u8, fg: u32| {
         ui.shape(b, round, argb(fill, alpha));
