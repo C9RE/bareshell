@@ -179,10 +179,10 @@ impl App {
                 let Some(lay) = &ui.lay else { unreachable!() };
                 g.fill(R::new(ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom), ui.th.bg);
                 match ui.page {
-                    Page::Performance => self.draw_performance(&g, &ui, &d, &lay),
-                    Page::Insights => self.draw_insights(&g, &ui, &d, &lay),
-                    Page::Settings => self.draw_settings(&g, &ui, &d, &lay),
-                    _ => self.draw_table(&g, &ui, &d, &lay),
+                    Page::Performance => self.draw_performance(&g, ui, &d, lay),
+                    Page::Insights => self.draw_insights(&g, ui, &d, lay),
+                    Page::Settings => self.draw_settings(&g, ui, &d, lay),
+                    _ => self.draw_table(&g, ui, &d, lay),
                 }
                 self.draw_band(&g, ui, &d, lay);
                 self.draw_nav(&g, ui, lay);
