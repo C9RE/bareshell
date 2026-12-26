@@ -44,20 +44,30 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
         text(dc, "›", RECT { left: sr.right - sc(36), right: sr.right - sc(12), ..sr }, pal().dim, DT_CENTER);
     }
 
+    let vp_top = list_y();
+    let vp_bot = start_vp_bottom();
+    let hov = subtle_hover();
+
+    let saved = SaveDC(dc);
+    IntersectClipRect(dc, 0, sc(vp_top), sc(w), sc(vp_bot));
+
+    if start_letters_active() {
+        paint_start_letters(dc, w, over, hov, f_title, f_semi, f_txt);
+        RestoreDC(dc, saved);
+        if RectVisible(dc, &r(0, vp_bot, w, h)) != 0 {
+            draw_start_footer(dc, w, h, f_glyph, f_small, over);
+        }
+        return;
+    }
+
     let active_drag = PIN_DRAG.get().filter(|d| d.active);
     let drag_on = active_drag.is_some();
     let sy = SCROLL_Y.get();
     let layout = start_layout(w);
-    let vp_top = list_y();
-    let vp_bot = start_vp_bottom();
-    let hov = subtle_hover();
     let f = &layout.filtered;
     let pin_items = lock_pins().items.clone();
     let drop_preview = active_drag.and_then(|d| pin_drop_preview(w, d));
     let apps = lock_apps();
-
-    let saved = SaveDC(dc);
-    IntersectClipRect(dc, 0, sc(vp_top), sc(w), sc(vp_bot));
 
     if layout.pin_count == 0 && layout.app_count == 0 {
         if q.is_empty() {
@@ -70,7 +80,7 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
     }
 
     let now = std::time::Instant::now();
-    for node in &layout.nodes {
+    for (node_idx, node) in layout.nodes.iter().enumerate() {
         match node {
             StartNode::SectionHeader { text: heading, top, bottom } => {
                 let rc = start_node_rect(24, *top + 2, w - 24, *bottom - 6, sy);
@@ -81,10 +91,12 @@ pub(in crate::fly::draw) unsafe fn paint_start(dc: HDC, _k: Kind, w: i32, h: i32
                 }
             }
             StartNode::LetterHeader { label, top, bottom } => {
-                let rc = start_node_rect(24, *top, w - 24, *bottom, sy);
-                if RectVisible(dc, &rc) != 0 {
+                let row_rc = start_node_rect(12, *top, w - 12, *bottom, sy);
+                if RectVisible(dc, &row_rc) != 0 {
+                    let is_hot = !drag_on && over == Some(Act::LetterHeader(node_idx));
+                    row_glow(dc, 5_000_000 + node_idx as i32, is_hot, row_rc, pal().bg, hov, sc(6));
                     SelectObject(dc, f_label);
-                    text(dc, label, rc, pal().text, DT_LEFT);
+                    text(dc, label, start_node_rect(24, *top, w - 24, *bottom, sy), pal().text, DT_LEFT);
                     SelectObject(dc, f_txt);
                 }
             }
