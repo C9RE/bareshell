@@ -203,8 +203,16 @@ pub(super) unsafe fn activate(h: HWND, p: PathBuf, is_dir: bool) {
     else if is_dir { go(h, p) }
     else if sh::is_portable(&p) { let _ = sh::open_portable(h, &p); } // a file on a phone: the shell copies it out and opens it
     else if zip == Some(ZipOpen::Viewer) { load(h, p) } // a zip opens like a folder (on the desktop: in its own window, above, #738); "Extract here" is in its menu
-    else if let Some(exe) = tool("photoview").filter(|_| is_pic(&p)) { let _ = std::process::Command::new(exe).arg(&p).spawn(); }
-    else { shell_open(h, p); }
+    else if let Some(exe) = tool("photoview").filter(|_| is_pic(&p)) {
+        winrust_common::files::add_to_recent(&p);
+        let _ = std::process::Command::new(exe).arg(&p).spawn();
+    }
+    else {
+        if !is_dir && p.is_file() {
+            winrust_common::files::add_to_recent(&p);
+        }
+        shell_open(h, p);
+    }
 }
 
 /// Whether to run the default verb after "open" returned `r`, with the thread's last `error`.
