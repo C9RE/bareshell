@@ -4,52 +4,18 @@
 use super::*;
 
 mod app_menu;
+mod bin;
 mod menu;
+#[cfg(test)]
+use bin::bin_query_needed;
+use bin::wake_bin_worker;
+pub(crate) use bin::bin_stamp;
 pub(super) use menu::bg_menu;
 
 thread_local! {
     pub(super) static DESK_IL: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
     pub(super) static DESK_FONT: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
     pub(super) static DESK_ICON_MAP: std::cell::RefCell<std::collections::HashMap<i32, i32>> = std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-pub(super) type BinStamp = Vec<(String, Option<std::time::SystemTime>)>;
-
-fn bin_query_needed(last: Option<&BinStamp>, now: &BinStamp, known: bool) -> bool {
-    !known || last.map(Vec::as_slice) != Some(now.as_slice())
-}
-
-/// Write times of each local drive's user `$Recycle.Bin\<sid>` folder; no handle is kept open (safe for eject).
-pub(super) fn bin_stamp(sid: &str) -> BinStamp {
-    recycle::drives().into_iter().map(|root| {
-        let mtime = fs::metadata(format!(r"{root}$Recycle.Bin\{sid}")).and_then(|m| m.modified()).ok();
-        (root, mtime)
-    }).collect()
-}
-
-fn wake_bin_worker() {
-    use std::sync::{OnceLock, mpsc::{SyncSender, sync_channel}};
-    static BIN_TX: OnceLock<SyncSender<()>> = OnceLock::new();
-    let tx = BIN_TX.get_or_init(|| {
-        let (tx, rx) = sync_channel::<()>(1);
-        std::thread::spawn(move || {
-            use windows_sys::Win32::UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW};
-            let sid = recycle::user_sid();
-            let mut last: Option<BinStamp> = None;
-            while rx.recv().is_ok() {
-                let stamp = sid.as_deref().map(bin_stamp);
-                let known = BIN_FULL.load(Relaxed) != 0;
-                if stamp.as_ref().is_some_and(|now| !bin_query_needed(last.as_ref(), now, known)) { continue; }
-                let mut q = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, i64Size: 0, i64NumItems: 0 };
-                if unsafe { SHQueryRecycleBinW(ptr::null(), &mut q) } >= 0 {
-                    BIN_FULL.store(if q.i64NumItems > 0 { 2 } else { 1 }, Relaxed);
-                    last = stamp;
-                }
-            }
-        });
-        tx
-    });
-    let _ = tx.try_send(());
 }
 
 pub(super) fn is_bin(p: &std::path::Path) -> bool { p.file_name().is_some_and(|n| n == BIN) }

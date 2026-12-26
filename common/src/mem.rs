@@ -42,7 +42,7 @@ pub struct Lists {
     pub standby: u64,
 }
 
-fn enable_privilege(name: &str) -> bool {
+pub fn enable_privilege(name: &str) -> bool {
     unsafe {
         let mut tok: HANDLE = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut tok) == 0 {

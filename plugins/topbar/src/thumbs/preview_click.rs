@@ -112,3 +112,9 @@ pub(super) unsafe fn release(hwnd: HWND, msg: u32, x: i32, y: i32) {
         }
     }
 }
+
+const DRAG_KEY: &str = r"HKCU\Software\WinRust\Enhancements";
+
+/// Whether the previews of a group can be dragged into another order (off by default).
+pub(crate) fn drag_previews() -> bool { i18n::reg::get_dword(DRAG_KEY, "DragPreviews") == Some(1) }
+pub(crate) fn set_drag_previews(on: bool) { i18n::reg::set_dword(DRAG_KEY, "DragPreviews", u32::from(on)); }

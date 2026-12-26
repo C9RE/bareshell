@@ -298,4 +298,3 @@ pub(crate) unsafe fn apply_recent(h: HWND) {
     start_anim(h);
     check_recent(h);
 }
-

@@ -29,7 +29,6 @@ GRANDFATHERED = {
     'plugins/rust-explorer/src/shellwin.rs': 306,
     'plugins/rust-explorer/src/ui/marquee.rs': 336,
     'plugins/rust-explorer/src/wndproc.rs': 414,
-    'plugins/topbar/src/popups/overflow.rs': 308,
     'plugins/topbar/src/widgets.rs': 351,
     'src/ui/view.rs': 445,
 }

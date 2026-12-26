@@ -140,7 +140,8 @@ pub(crate) use dirty::{card_paint_pad, clamp_paint_rect, inflate_rect, invalidat
 #[cfg(test)]
 pub(crate) use dirty::dirty_cards_rect;
 pub(crate) use icons::{Thumbnail, next_card, take_exe_icons, unregister};
-pub(crate) use preview_state::{PVWND, drag_previews, mouse_down, set_drag_previews};
+pub(crate) use preview_click::{drag_previews, set_drag_previews};
+pub(crate) use preview_state::{PVWND, mouse_down};
 pub(crate) use preview_wnd::{hide_preview, preview_of, preview_open_on_bar, preview_open_on_primary, pv_proc, show_preview, show_preview_on, show_preview_pinned};
 
 #[cfg(test)]
