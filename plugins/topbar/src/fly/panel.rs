@@ -13,9 +13,7 @@ pub fn init(hi: HINSTANCE) {
 }
 
 /// Starts the fade-out of the open flyout (it stays as a ghost window until the fade ends).
-pub fn close() {
-    close_with(crate::mac(), winrust_common::motion::enabled());
-}
+pub fn close() { close_with(crate::mac(), winrust_common::motion::enabled()); }
 
 /// Takes the open flyout out of the state: its window, still there, and what it was.
 pub(super) fn detach_active() -> (HWND, Option<Kind>) {
@@ -58,8 +56,7 @@ pub(super) fn close_with(glass: bool, motion_enabled: bool) {
         if fade {
             GHOST.set((h, now_ms(), FIN.get()));
             SINK.set((kind, RISE.get().turn(0.0, now_ms()))); // from where it is, however far it had come up
-            KillTimer(h, 1);
-            KillTimer(h, 2);
+            KillTimer(h, 1); KillTimer(h, 2);
             winrust_common::frames::next(h, 3);
         } else {
             crate::liquid::forget(h);
@@ -70,9 +67,7 @@ pub(super) fn close_with(glass: bool, motion_enabled: bool) {
 
 /// Glass (Oxid) flyouts never fade in or out, so closing destroys them immediately instead of
 /// keeping a ghost window alive until a `DwmFlush`-paced timer arrives.
-pub(super) fn should_fade_out(glass: bool, motion_enabled: bool) -> bool {
-    !glass && motion_enabled
-}
+pub(super) fn should_fade_out(glass: bool, motion_enabled: bool) -> bool { !glass && motion_enabled }
 
 /// Closes without the fade (another flyout replaces it, or a fullscreen app needs the screen).
 pub fn close_now() {
@@ -80,12 +75,20 @@ pub fn close_now() {
     unsafe { kill_ghost() };
 }
 
+/// Longer than any way down takes, however it was turned around.
+const GHOST_MAX_AGE_MS: u64 = 1000;
+
+pub(super) fn ghost_overdue(started_ms: u64, now: u64) -> bool { started_ms != 0 && now.saturating_sub(started_ms) >= GHOST_MAX_AGE_MS }
+
+/// Destroys a closing flyout that is still there long after it should be gone (its frames stopped coming).
+pub(crate) unsafe fn sweep_ghost() {
+    let (g, t0, _) = GHOST.get();
+    if !g.is_null() && ghost_overdue(t0, now_ms()) { kill_ghost(); }
+}
+
 pub(super) unsafe fn kill_ghost() {
     let (g, _, _) = GHOST.replace((null_mut(), 0, (0, 0)));
-    if !g.is_null() {
-        crate::liquid::forget(g);
-        DestroyWindow(g);
-    }
+    if !g.is_null() { crate::liquid::forget(g); DestroyWindow(g); }
 }
 
 /// Starts the open flyout's way up, `k` being which it is. Closed a moment ago and still on its way down, it turns

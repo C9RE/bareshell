@@ -100,6 +100,26 @@ pub(crate) fn hide_for_fullscreen(fullscreen: bool, start_open: bool) -> bool {
     fullscreen && !start_open
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FullscreenBarFix { None, Slide, Hide }
+
+/// What a bar still on screen over a full-screen app needs.
+pub(crate) fn fullscreen_bar_fix(fs: bool, bar_p: f32, sliding: bool, visible: bool) -> FullscreenBarFix {
+    if !fs { return FullscreenBarFix::None; }
+    if bar_p > 0.0 { FullscreenBarFix::Slide } else if !sliding && visible { FullscreenBarFix::Hide } else { FullscreenBarFix::None }
+}
+
+#[cfg(test)]
+#[test]
+fn a_bar_left_over_a_fullscreen_app_goes() {
+    assert_eq!(fullscreen_bar_fix(false, 1.0, false, true), FullscreenBarFix::None);
+    assert_eq!(fullscreen_bar_fix(true, 0.95, true, true), FullscreenBarFix::Slide);
+    assert_eq!(fullscreen_bar_fix(true, 1.0, false, true), FullscreenBarFix::Slide);
+    assert_eq!(fullscreen_bar_fix(true, 0.0, false, true), FullscreenBarFix::Hide);
+    assert_eq!(fullscreen_bar_fix(true, 0.0, true, true), FullscreenBarFix::None);
+    assert_eq!(fullscreen_bar_fix(true, 0.0, false, false), FullscreenBarFix::None);
+}
+
 #[cfg(test)]
 #[test]
 fn a_pointer_rounded_to_the_far_edge_is_still_on_the_screen() {
@@ -176,6 +196,12 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
             place(hwnd);
         }
         bar_anim(hwnd);
+    } else {
+        match fullscreen_bar_fix(fs, BAR_P.get(), bar_sliding(), IsWindowVisible(hwnd) != 0) {
+            FullscreenBarFix::Slide => bar_anim(hwnd),
+            FullscreenBarFix::Hide => { ShowWindow(hwnd, SW_HIDE); mac::corner_hide(); }
+            FullscreenBarFix::None => {}
+        }
     }
     // Keep the 250 ms watch on while auto-hide/dock/desktop-hide or a fullscreen window is active,
     // so web fullscreen exit is caught promptly even without ABN_FULLSCREENAPP (#3148).
