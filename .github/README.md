@@ -132,6 +132,6 @@ Found a problem in something listed under [What we changed](#what-we-changed)? T
 
 ## Thank you, WinRust
 
-None of this exists without WinRust. It is the work of [Lemxy](https://github.com/Lemxy), HuhDept and [its contributors](../CONTRIBUTORS.md). They rebuilt the Windows shell in Rust and gave it away, and the speed is theirs. They didn't make this version and don't endorse it. If you like what you see, [give the original a star](https://github.com/HuhDept/WinRust).
+None of this exists without WinRust. It is the work of [Lemxy](https://github.com/Lemxy), HuhDept and [its contributors](../CONTRIBUTORS.md). They rebuilt the Windows shell in Rust and gave it away, and the speed is theirs. They didn't make this version and don't endorse it.
 
 The code is under [MIT](../LICENSE-MIT) or [Apache 2.0](../LICENSE-APACHE), whichever you prefer. The WinRust authors also [refuse the use of their work for AI training by Anthropic](../ANTHROPIC-AI-TRAINING-REFUSAL.md), and that notice stays with the code here.
