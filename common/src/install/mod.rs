@@ -87,9 +87,9 @@ pub fn autoupdate_enabled() -> bool {
 }
 
 /// Whether the background watcher should only notify (ask before installing) instead of silently installing updates.
-/// Defaults to `false` so existing `Auto-update` behavior stays unchanged unless the user explicitly enables notify-only.
+/// On unless it was turned off: nothing gets installed that nobody asked for.
 pub fn notify_only_enabled() -> bool {
-    crate::reg::get_dword(ARP_KEY, "AutoUpdateNotifyOnly") == Some(1)
+    crate::reg::get_dword(ARP_KEY, "AutoUpdateNotifyOnly") != Some(0)
 }
 
 /// `%ProgramData%\WinRust\update-state.txt` (world-readable status written by `WinRust.exe autoupdate`).

@@ -1,18 +1,13 @@
 use super::*;
 
-/// A newer signed release than this one, found by the installer window (None until found, or when up to date).
-pub(crate) static NEWER: Mutex<Option<String>> = Mutex::new(None);
-
 /// This build's version. Not the installed one: an old WinRust.exe then called itself new and hid the update (#311).
 pub(crate) fn current() -> &'static str {
-    concat!("v", env!("CARGO_PKG_VERSION"))
+    concat!("v", env!("WINRUST_VERSION"))
 }
 
-/// Asks GitHub for the latest signed manifest (only to compare versions, nothing is installed); remembers a newer one in `NEWER`.
-pub(crate) fn look_for_update() -> Option<String> {
-    let r = probe().ok().flatten();
-    *NEWER.lock().unwrap() = r.clone();
-    r
+/// Asks GitHub for the latest signed manifest (only to compare versions, nothing is installed).
+pub(crate) fn look_for_update() -> Result<Option<String>, String> {
+    probe()
 }
 
 pub(super) fn now_secs() -> u64 {
@@ -46,12 +41,18 @@ pub(crate) fn autoupdate_watch() -> Result<String, String> {
     if !autoupdate_enabled() {
         return Ok(t!("автообновление отключено", "autoupdate: disabled", ja: "自動更新: 無効", pt: "autoupdate: desativado", zh: "自动更新：已禁用", es: "autoupdate: desactivado", de: "autoupdate: deaktiviert", fr: "autoupdate : désactivé", tr: "autoupdate: devre dışı", tw: "自動更新：已停用", ko: "자동 업데이트: 사용 안 함", uk: "автооновлення: вимкнено").into());
     }
+    // a swap cut by a power failure leaves no exe: put back within the hour, also when updates are only announced
+    if let Some(_lock) = UpdateLock::acquire() {
+        super::apply::sweep();
+    }
     if !internet_online() {
         return Ok("autoupdate watch: offline".into()); // the task only knows that some network is up
     }
     if i18n::install::notify_only_enabled() {
         if let Some(v) = probe_latest().inspect_err(|e| log(&format!("autoupdate watch: {e}")))? {
-            remind(&v, Some(schedule::AGAIN));
+            if !previous::was_left(&v) {
+                remind(&v, Some(schedule::AGAIN));
+            }
         }
         return Ok(String::new());
     }

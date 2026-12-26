@@ -18,8 +18,8 @@ name = "install-selection"
 path = "src/selection.rs"
 
 [[test]]
-name = "installer-desktop"
-path = "src/ui/layout.rs"
+name = "installer-view"
+path = "src/ui/view.rs"
 
 [[test]]
 name = "install-task"
@@ -51,6 +51,10 @@ path = "src/install/sid.rs"
 [[test]]
 name = "explorer-folder-backups"
 path = "src/install/explorer/folder_backup.rs"
+
+[[test]]
+name = "update-previous"
+path = "src/update/previous_files.rs"
 
 [dependencies]
 winrust-common = { path = "common" }

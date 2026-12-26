@@ -77,6 +77,9 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
         return Ok(t!("автообновление отключено", "autoupdate: disabled", ja: "自動更新: 無効", pt: "autoupdate: desativado", zh: "自动更新：已禁用", es: "autoupdate: desactivado", tw: "自動更新：已停用", uk: "автооновлення: вимкнено").into());
     }
     let Some(lock) = UpdateLock::acquire() else {
+        if approved.is_some() {
+            return Err("An update is already running. Try again in a minute.".into()); // "done" would be a lie
+        }
         return Ok(t!("обновление уже выполняется", "autoupdate: already running", ja: "自動更新: 実行中です", pt: "autoupdate: já em execução", zh: "自动更新：正在运行", es: "actualización automática: ya está en ejecución", tw: "自動更新：正在執行中", uk: "автооновлення: уже виконується").into());
     };
     sweep();
@@ -87,10 +90,14 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
             Err(e) => log(&format!("autoupdate: WinRust Disk: {e}")),
         }
     }
+    // they went back from it: only programs that failed then are tried again (from_self below)
+    let skip = approved.is_none() && previous::left_any() && probe().is_ok_and(|v| v.is_some_and(|v| previous::was_left(&v)));
     let work = home().join(format!("update-{}", std::process::id())); // under Program Files: a normal user cannot swap a file between check and copy
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let r = check(&work, approved);
+    let kept = previous::set_aside(approved.is_some());
+    let r = if skip { Ok(String::new()) } else { check(&work, approved) };
+    kept.keep_if_replaced();
     let swapped_self = r.as_ref().is_ok_and(|m| m.contains("WinRust.exe"));
     if swapped_self {
         if let Ok(v) = fs::read_to_string(version_file()) {
@@ -143,7 +150,7 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
 /// (version.txt is this copy's own version), this copy replaces installed plugins that differ from the ones it carries,
 /// once per version (plugins.txt). A plugin updated by hand afterwards (`update`, a dev build) is left alone.
 pub(super) fn from_self(work: &Path) -> Result<String, String> {
-    let own = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let own = current().to_string();
     let read = |f: &str| fs::read_to_string(home().join(f)).map(|s| s.trim().to_string()).unwrap_or_default();
     let me = env::current_exe().ok().and_then(|p| p.canonicalize().ok());
     if read("version.txt") != own || read("plugins.txt") == own || me != self_exe().canonicalize().ok() {

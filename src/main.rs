@@ -28,7 +28,7 @@ use std::{
     ptr::{null, null_mut},
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+        atomic::{AtomicBool, Ordering::Relaxed},
     },
     thread,
 };
@@ -38,8 +38,8 @@ use windows_sys::Win32::{
         Dwm::DwmSetWindowAttribute,
         Gdi::*,
         GdiPlus::{
-            FillModeAlternate, GdipAddPathArc, GdipClosePathFigure, GdipCreateFromHDC, GdipCreateLineBrushFromRect, GdipCreatePath, GdipCreatePen1, GdipCreateSolidFill, GdipDeleteBrush, GdipDeleteGraphics, GdipDeletePath, GdipDeletePen, GdipDrawLines, GdipFillPath, GdipFillPolygon, GdipFillRectangle,
-            GdipSetSmoothingMode, GdiplusStartup, GdiplusStartupInput, GpBrush, GpGraphics, GpLineGradient, GpPath, GpPen, GpSolidFill, LinearGradientModeForwardDiagonal, PointF, RectF, SmoothingModeAntiAlias, UnitPixel, WrapModeTileFlipXY,
+            FillModeAlternate, GdipAddPathArc, GdipAddPathBezier, GdipClosePathFigure, GdipCreateFromHDC, GdipCreateLineBrush, GdipCreatePath, GdipCreatePen1, GdipCreateSolidFill, GdipDeleteBrush, GdipDeleteGraphics, GdipDeletePath, GdipDeletePen, GdipDrawLines, GdipDrawPath, GdipFillPath,
+            GdipSetLinePresetBlend, GdipSetSmoothingMode, GdiplusStartup, GdiplusStartupInput, GpBrush, GpGraphics, GpLineGradient, GpPath, GpPen, GpSolidFill, PointF, SmoothingModeAntiAlias, UnitPixel, WrapModeTileFlipXY,
         },
     },
     System::{Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE}, LibraryLoader::GetModuleHandleW},
@@ -70,6 +70,7 @@ impl Tr {
     }
 }
 
+#[allow(dead_code)] // settings, glyph and group belong to the original window; kept so upstream's table merges as is
 struct Plugin {
     name: &'static str,
     desc: Tr,
@@ -234,8 +235,6 @@ const PLUGINS: &[Plugin] = &[
     },
 ];
 
-static BUSY: AtomicBool = AtomicBool::new(false);
-static JOB: AtomicUsize = AtomicUsize::new(usize::MAX); // what BUSY is working on: plugin index, or PLUGINS.len() = rollback
 static INSTALLED: [AtomicBool; PLUGINS.len()] = [const { AtomicBool::new(false) }; PLUGINS.len()];
 /// Installed components whose files differ from the copies this installer carries: the Update page offers only these (#1411).
 static STALE: [AtomicBool; PLUGINS.len()] = [const { AtomicBool::new(false) }; PLUGINS.len()];
@@ -247,11 +246,6 @@ fn refresh() {
         stale.store(on && p.actions.is_some() && p.bulk && check.is_stale(p.name), Relaxed);
     }
 }
-// Initialized when the window opens. Refreshing installed state preserves the user's checkbox choices.
-static SELECTED: [AtomicBool; PLUGINS.len()] = [const { AtomicBool::new(false) }; PLUGINS.len()];
-static MSG: Mutex<(String, bool)> = Mutex::new((String::new(), true));
-thread_local! { static SETTINGS: Cell<Option<usize>> = const { Cell::new(None) }; } // plugin whose settings panel is open
-thread_local! { static HOVER: Cell<Option<usize>> = const { Cell::new(None) }; }
 
 fn main() {
     let args: Vec<String> = winrust_common::launch::args().skip(1).collect();
@@ -277,35 +271,20 @@ fn main() {
     if !args.is_empty() {
         std::process::exit(cli(&args));
     }
-    refresh();
-    reset_selection();
+    #[cfg(debug_assertions)]
+    if let Some(dir) = env::var_os("WINRUST_SHOTS") {
+        gdiplus();
+        ui::shots(Path::new(&dir)).unwrap();
+        return;
+    }
+    gdiplus();
+    ui::open();
+}
+
+fn gdiplus() {
     unsafe {
         let (mut token, mut input): (usize, GdiplusStartupInput) = (0, zeroed());
         input.GdiplusVersion = 1;
         GdiplusStartup(&mut token, &input, null_mut());
-        let hi = GetModuleHandleW(null());
-        let cls = wide("WinRust");
-        let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: hi, hCursor: LoadCursorW(null_mut(), IDC_ARROW), lpszClassName: cls.as_ptr(), ..zeroed() };
-        RegisterClassW(&wc);
-        let s = ui::scale();
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let mut r = RECT { left: 0, top: 0, right: (WIN_W * s) as i32, bottom: (WIN_H * s) as i32 };
-        AdjustWindowRect(&mut r, style, 0);
-        let title = wide("WinRust");
-        let hwnd = CreateWindowExW(0, cls.as_ptr(), title.as_ptr(), style | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, null_mut(), null_mut(), hi, null());
-        winrust_common::icons::apply(hwnd, 1);
-        let h = hwnd as isize;
-        thread::spawn(move || {
-            if update::look_for_update().is_some() {
-                InvalidateRect(h as HWND, null(), 0);
-            }
-        });
-        DwmSetWindowAttribute(hwnd, 20, &1i32 as *const i32 as *const _, 4); // dark title bar
-        DwmSetWindowAttribute(hwnd, 35, &ui::HEAD as *const u32 as *const _, 4); // caption colour = the header's (Win11; ignored on Win10)
-        let mut m: MSG = zeroed();
-        while winrust_common::msg::next(&mut m) {
-            TranslateMessage(&m);
-            DispatchMessageW(&m);
-        }
     }
 }

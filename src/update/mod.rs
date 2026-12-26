@@ -14,14 +14,16 @@ use engine::{ReleaseConfig, ReleaseTransport, apply_targets, check_release, comb
 use i18n::install::{ARP_KEY as ARP, autoupdate_enabled, home, self_exe, version_file};
 use manifest::{marker_outdated, sha256_hex, ver};
 
-/// The owner's ed25519 public key (`winrust-sign keygen`). The private half never enters the repository.
-const KEY: &str = include_str!("../../update-key.pub");
+/// Our own ed25519 public key. The private half never enters the repository. `update-key.pub` stays the WinRust authors':
+/// it is also what the file search checks their list of reviewed mods with.
+const KEY: &str = include_str!("../../release-key.pub");
 pub(crate) const BASE: &str = i18n::install::RELEASE_BASE;
 const TASK: &str = "WinRust-update";
 const UPDATER_LNK: &str = "WinRust Updater";
 
 mod apply;
 mod locks;
+mod previous;
 mod settings;
 mod release_targets;
 mod watch;
@@ -37,7 +39,8 @@ pub(crate) use settings::{
     manual_check, probe_latest, set_autoupdate, set_notify_only, sync_updater_presence,
     tracked_version, updater_sync,
 };
-pub(crate) use release_targets::StaleCheck;
+pub(crate) use previous::{go_back, newer_official, previous_version};
+pub(crate) use release_targets::{StaleCheck, missing_file};
 pub(crate) use watch::{
-    NEWER, autoupdate_watch, current, internet_online, look_for_update, NOTIFY_SUPPRESSED,
+    autoupdate_watch, current, internet_online, look_for_update, NOTIFY_SUPPRESSED,
 };

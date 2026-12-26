@@ -185,13 +185,17 @@ pub fn mark_autostart_done() {
 pub fn ensure_explorer_shell() {
     let up = || explorer_shell() && explorer_tray();
     wait(30, up);
-    if up() {
-        return;
+    if !up() {
+        restart_explorer_shell();
     }
+}
+
+/// A new Explorer as the shell, with its taskbar on screen.
+pub fn restart_explorer_shell() {
     proc::kill_shell_explorers();
     mark_autostart_done();
     let _ = proc::start_shell_explorer();
-    wait(200, up);
+    wait(200, || explorer_shell() && explorer_tray());
 }
 
 /// Whether Windows starts Explorer as this user's shell (HKCU Winlogon\Shell overrides HKLM; rs-shell's user mode sets it).

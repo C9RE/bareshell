@@ -7,19 +7,6 @@ pub(crate) fn bar_dir() -> PathBuf {
 
 pub(crate) const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
-// topbar.cfg next to topbar.exe (the bar re-reads it every few seconds). Missing file = OneDrive hidden.
-pub(crate) fn cfg_path() -> PathBuf {
-    bar_dir().join("topbar.cfg")
-}
-
-pub(crate) fn od_hidden() -> bool {
-    fs::read_to_string(cfg_path()).map_or(true, |c| !c.contains("hide_onedrive=0"))
-}
-
-pub(crate) fn set_od_hidden(v: bool) -> Result<(), String> {
-    fs::create_dir_all(bar_dir()).and_then(|_| fs::write(cfg_path(), format!("hide_onedrive={}\n", v as u8))).map_err(|e| e.to_string())
-}
-
 // PowerShell profile block (profile.ps1 next to this file: zoxide, grep->rg, ll->eza, cat->bat) that lives exactly as long as topbar is installed.
 // Written to Windows PowerShell 5.1 and, if installed, pwsh 7 (each has its own $PROFILE).
 // The profile is the signed-in user's (session.rs), also when UAC was answered with another administrator.
@@ -86,6 +73,14 @@ pub(crate) fn bar_install() -> Result<(), String> {
     })
 }
 
+/// The bar hid the Windows taskbar and has not given it back: the mode the user had is still written down, or the window is
+/// there but not shown.
+fn taskbar_hidden() -> bool {
+    let saved = env::var_os("APPDATA").is_some_and(|d| Path::new(&d).join("topbar-taskbar-state.txt").is_file());
+    let tray = unsafe { FindWindowW(wide("Shell_TrayWnd").as_ptr(), null()) };
+    saved || (!tray.is_null() && unsafe { IsWindowVisible(tray) } == 0)
+}
+
 pub(crate) fn bar_uninstall() -> Result<(), String> {
     let _ = run("reg", &["delete", RUN_KEY, "/v", "topbar", "/f"]);
     let _ = crate::task::delete("topbar");
@@ -96,7 +91,21 @@ pub(crate) fn bar_uninstall() -> Result<(), String> {
     let _ = run("taskkill", &["/f", "/im", "oxid-settings.exe"]);
     let _ = profile_uninstall();
     let exe = bar_dir().join("topbar.exe"); // a killed bar cannot restore the taskbar itself
-    let r = if exe.is_file() { run(exe.to_str().unwrap(), &["--restore"]) } else { Ok(()) };
+    let r = if exe.is_file() {
+        run(exe.to_str().unwrap(), &["--restore"])
+    } else if !taskbar_hidden() {
+        Ok(()) // the bar never ran (a failed first install): the user's taskbar stays as they set it
+    } else {
+        // An antivirus took it, and the Windows taskbar is still hidden: ours from the installer gives it back; if that one is
+        // taken too, a restarted Explorer shows its own again.
+        with_payload(&["topbar.exe"], |d| staged(&d.join("topbar.exe")).and_then(|_| run(&d.join("topbar.exe").display().to_string(), &["--restore"]))).or_else(|e| {
+            log(&format!("topbar --restore: {e}"));
+            if !rx_dir().join("rust-explorer.exe").is_file() {
+                winrust_common::settings::restart_explorer_shell();
+            }
+            Ok(())
+        })
+    };
     if !rx_dir().join("rust-explorer.exe").is_file() {
         winrust_common::settings::ensure_explorer_shell(); // with rust-explorer still there, rs-shell keeps the session
     }

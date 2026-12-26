@@ -7,6 +7,10 @@ fn main() {
     println!("cargo:rerun-if-changed=payload.txt");
     embed_resource::compile("app.rc", embed_resource::NONE).manifest_required().unwrap();
 
+    // our releases have a fourth number on top of the WinRust version they are based on; Cargo takes only three
+    println!("cargo:rerun-if-changed=VERSION");
+    println!("cargo:rustc-env=WINRUST_VERSION={}", fs::read_to_string("VERSION").expect("VERSION").trim());
+
     // payload.txt -> `const PAYLOAD: [(&str, &[u8]); N]` with every listed exe from payload\ embedded.
     let root = env::var("CARGO_MANIFEST_DIR").unwrap();
     let list = fs::read_to_string(Path::new(&root).join("payload.txt")).expect("payload.txt");

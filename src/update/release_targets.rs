@@ -25,7 +25,7 @@ pub(super) fn targets(name: &str) -> Vec<PathBuf> {
 pub(super) fn plugin_files(plugin: &str) -> Vec<(&'static str, PathBuf)> {
     match plugin {
         "rust-search" => vec![("rs.exe", prog_dir().join("rs.exe")), ("rs-launcher.exe", prog_dir().join("rs-launcher.exe"))],
-        "rtaskmgr-win32" => vec![("Task manager.exe", tm_dir().join("rtaskmgr-win32.exe")), ("rs-du.exe", tm_dir().join("rs-du.exe")), ("debloat.exe", tm_dir().join("debloat.exe"))],
+        "rtaskmgr-win32" => vec![("Task manager.exe", tm_dir().join("rtaskmgr-win32.exe")), ("rs-du.exe", tm_dir().join("rs-du.exe"))],
         "topbar" => vec![("topbar.exe", bar_dir().join("topbar.exe")), ("reshell.exe", bar_dir().join("reshell.exe")), ("oxid-settings.exe", bar_dir().join("oxid-settings.exe")), ("rs-du.exe", tm_dir().join("rs-du.exe"))],
         "rust-explorer" => vec![("rust-explorer.exe", rx_dir().join("rust-explorer.exe")), ("rs-shell.exe", rx_dir().join("rs-shell.exe"))],
         "wiztree" => vec![("wiztree.exe", wz_dir().join("wiztree.exe"))],
@@ -34,6 +34,11 @@ pub(super) fn plugin_files(plugin: &str) -> Vec<(&'static str, PathBuf)> {
         "rust-shortcuts" => vec![("rust-shortcuts.exe", ks_dir().join("rust-shortcuts.exe"))],
         _ => vec![],
     }
+}
+
+/// A file the component should have and does not, by its name in Program Files.
+pub(crate) fn missing_file(plugin: &str) -> Option<String> {
+    plugin_files(plugin).into_iter().filter(|(n, _)| PAYLOAD.iter().any(|(m, _)| m == n)).find(|(_, p)| !p.is_file()).and_then(|(_, p)| Some(p.file_name()?.to_string_lossy().into_owned()))
 }
 
 pub(super) fn embedded_hashes() -> &'static std::collections::HashMap<&'static str, String> {

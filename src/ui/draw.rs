@@ -1,8 +1,5 @@
-//! Colours, the painter and the small controls.
+//! The painter: shapes, text and the small controls.
 use super::*;
-
-/// The installer window's accent, Rust's own colour. It shadows the crate's lime one, which the update windows keep.
-pub(crate) const ACCENT: u32 = rgb(206, 66, 43);
 
 // ---------- drawing ----------
 //
@@ -21,8 +18,6 @@ pub(crate) fn lerp(a: u32, b: u32, t: f32) -> u32 {
     let m = |sh: u32| (((a >> sh & 255) as f32) * (1.0 - t) + ((b >> sh & 255) as f32) * t) as u32;
     m(0) | m(8) << 8 | m(16) << 16
 }
-
-pub(crate) type Box4 = [f32; 4]; // left, top, right, bottom in logical px
 
 pub(crate) struct Ui {
     pub(crate) dc: HDC,
@@ -49,112 +44,149 @@ impl Ui {
         GdipDeleteBrush(br as *mut GpBrush);
         GdipDeletePath(path);
     }
-    /// Rounded box with a 1 px outline (`line` == `fill` for none).
-    pub(crate) unsafe fn round(&self, b: Box4, rad: f32, fill: u32, line: u32) {
-        if line != fill {
-            self.shape(b, rad, argb(line, 255));
-            let i = 1.0 / self.s;
-            self.shape([b[0] + i, b[1] + i, b[2] - i, b[3] - i], rad - i, argb(fill, 255));
-        } else {
-            self.shape(b, rad, argb(fill, 255));
-        }
-    }
-    /// A box filled from its top left to its bottom right corner.
-    pub(crate) unsafe fn gradient(&self, b: Box4, from: u32, to: u32) {
-        let r = RectF { X: b[0] * self.s, Y: b[1] * self.s, Width: (b[2] - b[0]) * self.s, Height: (b[3] - b[1]) * self.s };
-        let mut br = null_mut::<GpLineGradient>();
-        GdipCreateLineBrushFromRect(&r, argb(from, 255), argb(to, 255), LinearGradientModeForwardDiagonal, WrapModeTileFlipXY, &mut br);
-        GdipFillRectangle(self.g, br as *mut GpBrush, r.X, r.Y, r.Width, r.Height);
-        GdipDeleteBrush(br as *mut GpBrush);
-    }
-    pub(crate) unsafe fn polygon(&self, pts: &[(f32, f32)], color: u32) {
-        let p = self.points(pts);
-        let mut br = null_mut::<GpSolidFill>();
-        GdipCreateSolidFill(color, &mut br);
-        GdipFillPolygon(self.g, br as *mut GpBrush, p.as_ptr(), p.len() as i32, FillModeAlternate);
-        GdipDeleteBrush(br as *mut GpBrush);
-    }
-    pub(crate) unsafe fn polyline(&self, pts: &[(f32, f32)], width: f32, color: u32) {
-        let p = self.points(pts);
+    pub(crate) unsafe fn line(&self, a: (f32, f32), b: (f32, f32), width: f32, color: u32) {
+        let p = [a, b].map(|(x, y)| PointF { X: x * self.s, Y: y * self.s });
         let mut pen = null_mut::<GpPen>();
         GdipCreatePen1(color, width * self.s, UnitPixel, &mut pen);
-        GdipDrawLines(self.g, pen, p.as_ptr(), p.len() as i32);
+        GdipDrawLines(self.g, pen, p.as_ptr(), 2);
         GdipDeletePen(pen);
     }
-    pub(crate) fn points(&self, pts: &[(f32, f32)]) -> Vec<PointF> {
-        pts.iter().map(|&(x, y)| PointF { X: x * self.s, Y: y * self.s }).collect()
-    }
-    pub(crate) unsafe fn font(&self, size: f32, weight: i32, face: &str) -> HFONT {
-        CreateFontW(-self.px(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, wide(face).as_ptr())
-    }
-    pub(crate) unsafe fn text_in(&self, s: &str, b: Box4, size: f32, weight: i32, color: u32, flags: u32, face: &str) {
-        let f = self.font(size, weight, face);
-        let of = SelectObject(self.dc, f);
-        SetTextColor(self.dc, color);
-        SetBkMode(self.dc, TRANSPARENT as i32);
-        let mut r = RECT { left: self.px(b[0]), top: self.px(b[1]), right: self.px(b[2]), bottom: self.px(b[3]) };
-        DrawTextW(self.dc, wide(s).as_ptr(), -1, &mut r, flags | DT_NOPREFIX);
+    /// Windows 11's Segoe UI Variable, on Windows 10 plain Segoe UI. `smooth`: grey edges instead of ClearType's coloured
+    /// ones, for text on the picture.
+    unsafe fn font(&self, f: Font, smooth: bool) -> HFONT {
+        let (size, weight, _) = f.spec();
+        let make = |face: &str| CreateFontW(-self.px(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, if smooth { 4 } else { 5 }, 0, wide(face).as_ptr());
+        let want = if size > 20.0 { "Segoe UI Variable Display" } else { "Segoe UI Variable Text" };
+        let h = make(want);
+        let of = SelectObject(self.dc, h);
+        let mut got = [0u16; 64];
+        let n = GetTextFaceW(self.dc, 64, got.as_mut_ptr()).max(1) as usize - 1;
         SelectObject(self.dc, of);
-        DeleteObject(f);
+        if String::from_utf16_lossy(&got[..n]).starts_with("Segoe UI Variable") {
+            return h;
+        }
+        DeleteObject(h);
+        make("Segoe UI")
     }
-    pub(crate) unsafe fn text(&self, s: &str, b: Box4, size: f32, weight: i32, color: u32, flags: u32) {
-        self.text_in(s, b, size, weight, color, flags, winrust_common::style::sans_face());
+    unsafe fn with_font<T>(&self, f: Font, smooth: bool, run: impl FnOnce() -> T) -> T {
+        let h = self.font(f, smooth);
+        let of = SelectObject(self.dc, h);
+        let extra = SetTextCharacterExtra(self.dc, (f.spec().2 * self.s).round() as i32);
+        let r = run();
+        SetTextCharacterExtra(self.dc, extra);
+        SelectObject(self.dc, of);
+        DeleteObject(h);
+        r
+    }
+    pub(crate) unsafe fn text(&self, s: &str, b: Box4, f: Font, color: u32, flags: u32, smooth: bool) {
+        self.with_font(f, smooth, || {
+            SetTextColor(self.dc, color);
+            SetBkMode(self.dc, TRANSPARENT as i32);
+            let mut r = RECT { left: self.px(b[0]), top: self.px(b[1]), right: self.px(b[2]), bottom: self.px(b[3]) };
+            let mut flags = flags;
+            if flags & DT_CENTER != 0 && f.spec().2 != 0.0 {
+                // DrawText centres as if the letters were not pulled together: measure without that and centre by hand
+                let extra = SetTextCharacterExtra(self.dc, 0);
+                let mut m: RECT = zeroed();
+                DrawTextW(self.dc, wide(s).as_ptr(), -1, &mut m, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+                SetTextCharacterExtra(self.dc, extra);
+                let w = m.right + extra * (s.chars().count() as i32 - 1).max(0);
+                r.left += ((r.right - r.left - w) / 2).max(0);
+                flags = flags & !DT_CENTER | DT_LEFT;
+            }
+            DrawTextW(self.dc, wide(s).as_ptr(), -1, &mut r, flags | DT_NOPREFIX);
+        })
     }
     /// Width of a single line of text, logical px.
-    pub(crate) unsafe fn width(&self, s: &str, size: f32, weight: i32) -> f32 {
-        let f = self.font(size, weight, winrust_common::style::sans_face());
-        let of = SelectObject(self.dc, f);
-        let mut r: RECT = zeroed();
-        DrawTextW(self.dc, wide(s).as_ptr(), -1, &mut r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-        SelectObject(self.dc, of);
-        DeleteObject(f);
-        r.right as f32 / self.s
+    pub(crate) unsafe fn width(&self, s: &str, f: Font) -> f32 {
+        self.with_font(f, false, || {
+            let mut r: RECT = zeroed();
+            DrawTextW(self.dc, wide(s).as_ptr(), -1, &mut r, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            r.right as f32 / self.s
+        })
     }
 }
 
-// layout, logical px: the desktop (layout.rs), under it a footer with the links on the left and the buttons on the right.
+const BLUE: u32 = rgb(0, 113, 227);
+const INK: u32 = rgb(29, 29, 31);
+const GREY: u32 = rgb(104, 104, 110);
+const ROWS: u32 = rgb(245, 245, 247);
+const WHITE: u32 = rgb(255, 255, 255);
 
-/// A button: `kind` 0 = primary (accent), 1 = secondary (outlined), 2 = danger (red), 3 = disabled.
-pub(crate) unsafe fn button(ui: &Ui, b: Box4, label: &str, kind: u8, hot: bool) {
-    let (fill, line, fg, wt) = match kind {
-        0 => (ACCENT, ACCENT, ON_ACCENT, 700),
-        1 => (rgb(38, 46, 56), rgb(110, 124, 140), TEXT, 600),
-        2 => (BAD, BAD, rgb(255, 255, 255), 700),
-        _ => (rgb(52, 52, 52), rgb(52, 52, 52), lerp(DIM, BG, 0.3), 600),
+fn tone(t: Tone) -> u32 {
+    match t { Tone::White => WHITE, Tone::Peach => rgb(255, 227, 209), Tone::Ink => INK, Tone::Grey => GREY }
+}
+
+/// Paints a whole page. `focus`: the item the keyboard is on.
+pub(crate) unsafe fn page(ui: &Ui, v: &View, hover: Option<Id>, focus: Option<Id>) {
+    if v.dark {
+        flower::paint(ui);
+    } else {
+        ui.shape([-1.0, -1.0, WIN_W + 1.0, WIN_H + 1.0], 0.0, argb(WHITE, 255));
+    }
+    if v.strip {
+        ui.shape([-1.0, STRIP_T, WIN_W + 1.0, WIN_H + 1.0], 0.0, argb(rgb(26, 8, 3), 232));
+    }
+    for (b, rows) in &v.groups {
+        ui.shape(*b, 12.0, argb(ROWS, 255));
+        let h = (b[3] - b[1]) / *rows as f32;
+        for k in 1..*rows {
+            let y = b[1] + h * k as f32;
+            ui.line((b[0] + 16.0, y), (b[2] - 16.0, y), 1.0, argb(rgb(227, 227, 232), 255));
+        }
+    }
+    if let Some((b, f)) = v.bar {
+        ui.shape(b, 3.0, argb(WHITE, 48));
+        ui.shape([b[0], b[1], b[0] + (b[2] - b[0]) * f.max(0.02), b[3]], 3.0, argb(WHITE, 255));
+    }
+    for t in &v.texts {
+        let flags = if t.center { DT_CENTER } else { DT_LEFT } | if t.wrap { DT_WORDBREAK | DT_EDITCONTROL } else { DT_SINGLELINE | DT_VCENTER } | DT_END_ELLIPSIS;
+        ui.text(&t.s, t.b, t.font, tone(t.tone), flags, v.dark);
+    }
+    for i in &v.items {
+        item(ui, i, hover == Some(i.id), focus == Some(i.id), v.dark);
+    }
+}
+
+unsafe fn item(ui: &Ui, i: &Item, hot: bool, focus: bool, dark: bool) {
+    let (b, mid) = (i.b, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    let round = match i.look { Look::Link | Look::RedLink | Look::WhiteLink => 5.0, _ => (b[3] - b[1]) / 2.0 };
+    if focus && i.look != Look::Cross {
+        let (out, gap) = (if dark { WHITE } else { BLUE }, if dark { rgb(26, 8, 3) } else { WHITE });
+        let grow = |d: f32| [b[0] - d, b[1] - d, b[2] + d, b[3] + d];
+        ui.shape(grow(4.0), round + 4.0, argb(out, 255));
+        ui.shape(grow(2.0), round + 2.0, argb(gap, 255));
+    }
+    let pill = |fill: u32, fg: u32| {
+        ui.shape(b, round, argb(fill, 255));
+        ui.text(&i.label, b, Font::Row, fg, mid, true);
     };
-    let (fill, line) = if hot && kind != 3 { (lerp(fill, rgb(255, 255, 255), 0.12), lerp(line, rgb(255, 255, 255), 0.2)) } else { (fill, line) };
-    ui.round(b, 4.0, fill, line);
-    ui.text(label, b, 13.5, wt, fg, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-}
-
-/// The on/off switch of the settings panel.
-pub(crate) unsafe fn switch(ui: &Ui, b: Box4, on: bool, dim: bool) {
-    let track = if on { ACCENT } else { rgb(72, 72, 74) };
-    let track = if dim { lerp(track, PANEL, 0.5) } else { track };
-    let h = b[3] - b[1];
-    ui.round(b, h / 2.0, track, track);
-    let k = h - 4.0;
-    let x = if on { b[2] - 2.0 - k } else { b[0] + 2.0 };
-    ui.round([x, b[1] + 2.0, x + k, b[3] - 2.0], k / 2.0, rgb(255, 255, 255), rgb(255, 255, 255));
-}
-
-/// The colour of a component's picture.
-pub(crate) fn tile_color(name: &str) -> u32 {
-    match name {
-        "rust-search" => rgb(10, 132, 255),
-        "rtaskmgr-win32" => rgb(48, 209, 88),
-        "topbar" => rgb(94, 92, 230),
-        "rust-explorer" | "rust-explorer-app" => rgb(255, 159, 10),
-        "wiztree" => rgb(191, 90, 242),
-        "photoview" => rgb(255, 55, 95),
-        "rust-shortcuts" => rgb(50, 173, 230),
-        "wintools" => rgb(48, 176, 199),
-        "debloat" => rgb(100, 210, 255),
-        "purge" => rgb(255, 69, 58),
-        _ => rgb(142, 142, 147),
+    match i.look {
+        Look::Primary => pill(if hot { rgb(0, 124, 245) } else { BLUE }, WHITE),
+        Look::Danger => pill(if hot { rgb(232, 20, 40) } else { rgb(215, 0, 21) }, WHITE),
+        Look::Quiet => pill(if hot { rgb(220, 220, 226) } else { rgb(232, 232, 237) }, INK),
+        Look::Off => pill(rgb(240, 240, 243), rgb(150, 150, 156)),
+        Look::Link | Look::RedLink | Look::WhiteLink => {
+            let c = match i.look { Look::Link => rgb(0, 102, 204), Look::RedLink => rgb(200, 0, 20), _ => WHITE };
+            ui.text(&i.label, b, Font::Row, c, DT_LEFT | DT_VCENTER | DT_SINGLELINE, dark);
+            if hot {
+                ui.line((b[0], b[3] - 5.0), (b[2] - 2.0, b[3] - 5.0), 1.0, argb(c, 255));
+            }
+        }
+        Look::Toggle(on) => {
+            let track = if on { rgb(40, 160, 78) } else { rgb(196, 196, 202) };
+            ui.shape(b, round, argb(if hot { lerp(track, 0, 0.08) } else { track }, 255));
+            let x = if on { b[2] - 23.0 } else { b[0] + 2.0 };
+            ui.shape([x, b[1] + 2.0, x + 21.0, b[3] - 2.0], 10.5, argb(WHITE, 255));
+        }
+        Look::Cross => {
+            if hot || focus {
+                ui.shape(b, 0.0, argb(rgb(196, 43, 28), 255));
+            }
+            let c = argb(if dark || hot || focus { WHITE } else { INK }, 255);
+            let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+            ui.line((x - 5.0, y - 5.0), (x + 5.0, y + 5.0), 1.1, c);
+            ui.line((x - 5.0, y + 5.0), (x + 5.0, y - 5.0), 1.1, c);
+        }
     }
-}
-
-pub(crate) fn names(v: &[usize]) -> String {
-    v.iter().map(|&i| PLUGINS[i].title.get()).collect::<Vec<_>>().join(", ")
 }

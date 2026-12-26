@@ -1,8 +1,8 @@
 //! Fullscreen-safe update notifications:
 //! - When `topbar` is NOT installed: uses the native Windows 10/11 Toast notification system (Action Center)
 //!   with "Not now" and "Update now" buttons (no PowerShell, pure WinRT COM).
-//! - When `topbar` IS installed (or if native Windows toasts fail/are disabled): shows a custom dark bottom-right
-//!   popup anchored above `topbar` / the taskbar.
+//! - When `topbar` IS installed (or if native Windows toasts fail/are disabled): shows our own card, bottom right,
+//!   anchored above `topbar` / the taskbar.
 //! Both paths respect `SHQueryUserNotificationState` so nothing pops up over fullscreen games or apps.
 use crate::*;
 

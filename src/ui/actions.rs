@@ -1,141 +1,243 @@
-//! Starting jobs, installing and the confirmation dialog.
+//! What the buttons do. Everything slow runs on its own thread and reports through state.rs.
 use super::*;
 
-/// What a confirmed dialog runs.
-#[derive(Clone, Copy)]
-pub(crate) enum Act {
-    InstallAll,
-    Rollback,
-    UpdatePicked,
-}
-pub(crate) struct Dialog {
-    pub(crate) title: String,
-    pub(crate) text: String,
-    pub(crate) ok: String,
-    pub(crate) danger: bool,
-    pub(crate) act: Act,
-}
-thread_local! { pub(crate) static DIALOG: std::cell::RefCell<Option<Dialog>> = const { std::cell::RefCell::new(None) }; }
-
-pub(crate) fn start(hwnd: HWND, which: usize, job: impl FnOnce() -> Result<String, String> + Send + 'static) {
-    JOB.store(which, Relaxed);
-    BUSY.store(true, Relaxed);
-    REMOVING_ALL.set(which == PLUGINS.len());
-    RESULTS.lock().unwrap().clear();
-    SHOW_DEFAULT.set(None);
-    MSG.lock().unwrap().0.clear();
-    HOVER.set(None);
-    PAGE.set(2);
-    unsafe {
-        SetTimer(hwnd, 1, 40, None); // the progress page animates while it waits
-        InvalidateRect(hwnd, null(), 0);
+/// Runs `job` with the progress page on screen; it returns the page to show next.
+fn start(hwnd: HWND, doing: &str, job: impl FnOnce(isize) -> Page + Send + 'static) {
+    if BUSY.swap(true, Relaxed) {
+        return;
     }
+    *JOB.lock().unwrap() = Job { doing: doing.into(), done: 0.05 };
+    MESSAGE.lock().unwrap().clear();
+    SHOWN_PROGRESS.set(0.0);
+    go(hwnd, Page::Working);
+    unsafe { SetTimer(hwnd, 1, 16, None) };
     let h = hwnd as isize;
     thread::spawn(move || {
-        *MSG.lock().unwrap() = match job() {
-            Ok(m) => (m, true),
-            Err(e) => (tf!("Ошибка: {e}", "Error: {e}", ja: "エラー: {e}", pt: "Erro: {e}", zh: "错误：{e}", es: "Error: {e}", de: "Fehler: {e}", fr: "Erreur : {e}", tr: "Hata: {e}", tw: "錯誤：{e}", uk: "Помилка: {e}"), false),
-        };
+        let next = job(h);
+        *NEXT.lock().unwrap() = next;
         refresh();
+        look_around();
         BUSY.store(false, Relaxed);
         unsafe { PostMessageW(h as HWND, WM_DONE, 0, 0) };
     });
 }
 
-/// The switch in the search's settings. Off the UI thread: with the search installed, services and the launcher change at once.
-pub(crate) fn switch_windows_search(hwnd: HWND) {
+pub(super) fn go(hwnd: HWND, page: Page) {
+    PAGE.set(page);
+    HOVER.set(None);
+    FOCUS.set(None);
+    unsafe { InvalidateRect(hwnd, null(), 0) };
+}
+
+/// The job ended (WM_DONE).
+pub(super) unsafe fn finished(hwnd: HWND) {
+    KillTimer(hwnd, 1);
+    reset_picks();
+    go(hwnd, *NEXT.lock().unwrap());
+}
+
+/// A small change that needs no page of its own: an error shows up where the click was.
+fn quick(hwnd: HWND, job: impl FnOnce() -> Result<(), String> + Send + 'static) {
     if BUSY.swap(true, Relaxed) {
         return;
     }
     let h = hwnd as isize;
     thread::spawn(move || {
-        *MSG.lock().unwrap() = match set_keep_windows_search(!keep_windows_search()) {
-            Ok(()) => (String::new(), true),
-            Err(e) => (tf!("Ошибка: {e}", "Error: {e}", ja: "エラー: {e}", pt: "Erro: {e}", zh: "错误：{e}", es: "Error: {e}", de: "Fehler: {e}", fr: "Erreur : {e}", tr: "Hata: {e}", tw: "錯誤：{e}", uk: "Помилка: {e}"), false),
-        };
+        let problem = job().err().unwrap_or_default();
+        *MESSAGE.lock().unwrap() = problem;
+        look_around();
         BUSY.store(false, Relaxed);
         unsafe { InvalidateRect(h as HWND, null(), 0) };
     });
 }
 
-/// The job ended (WM_DONE): the done page.
-pub(crate) unsafe fn finished(hwnd: HWND) {
-    KillTimer(hwnd, 1);
-    PAGE.set(3);
-    InvalidateRect(hwnd, null(), 0);
+fn steps(names: (Vec<&'static str>, Vec<&'static str>)) -> Vec<(usize, bool)> {
+    let at = |v: Vec<&str>, install| v.into_iter().filter_map(index).map(move |i| (i, install)).collect::<Vec<_>>();
+    in_order([at(names.0, false), at(names.1, true)].concat())
 }
 
-/// The desktop's job: removes what was unticked, installs what was ticked, nothing else. A failed step does not
-/// stop the others; the failures are listed at the end. `h` = window to repaint between steps.
-pub(crate) fn apply(h: isize) -> Result<String, String> {
-    let (rm, add) = diff();
-    // diff() lists removals in reverse install order already: rust-explorer before topbar, else rs-shell restarts the bar or starts an Explorer that never becomes the shell (#324)
-    apply_steps(h, rm.iter().map(|&i| (i, false)).chain(add.iter().map(|&i| (i, true))).collect(), false)
-}
-
-pub(crate) fn apply_steps(h: isize, steps: Vec<(usize, bool)>, update: bool) -> Result<String, String> {
-    *STEPS.lock().unwrap() = steps.clone();
-    let (mut added, mut removed, mut failed, mut warned) = (Vec::new(), Vec::new(), Vec::new(), false);
-    for (i, install) in steps {
-        JOB.store(i, Relaxed);
-        unsafe { InvalidateRect(h as HWND, null(), 0) };
-        let r = if install { install_plugin(i) } else { uninstall_plugin(i) };
-        match r {
-            Ok(_) => {
-                warned |= !WARN.lock().unwrap().is_empty(); // each step clears the list first
-                if install { added.push(PLUGINS[i].title.get()) } else { removed.push(PLUGINS[i].title.get()) }
-                RESULTS.lock().unwrap().push((i, install, None));
+fn run_steps(hwnd: HWND, steps: Vec<(usize, bool)>) {
+    start(hwnd, "Getting ready", move |_| {
+        FAILED.lock().unwrap().clear();
+        let total = steps.len() as f32 + 0.5;
+        let mut added = vec![];
+        for (k, &(i, install)) in steps.iter().enumerate() {
+            let name = PLUGINS[i].name;
+            *JOB.lock().unwrap() = Job { doing: format!("{} {}", if install { "Installing" } else { "Removing" }, sentence(name)), done: (k as f32 + 0.5) / total };
+            TAKEN.lock().unwrap().clear();
+            let pinned = install && name == RUST_EXPLORER && winrust_common::policy::shell_is_gpo_managed(&winrust_common::policy::read_shell_policy());
+            let done = if pinned {
+                Err("The person who manages this PC has fixed which desktop it uses".to_string())
+            } else if install {
+                install_plugin(i)
+            } else {
+                uninstall_plugin(i)
+            };
+            match done {
+                Ok(_) if install => added.push(i),
+                Ok(_) => {}
+                Err(why) => {
+                    let gone = TAKEN.lock().unwrap().first().cloned();
+                    let did = match install { false => Did::Remove, true if (PLUGINS[i].installed)() => Did::Update, true => Did::Install };
+                    fail(i, install, did, gone, why);
+                }
             }
-            Err(e) => {
-                failed.push(format!("{}: {e}", PLUGINS[i].title.get()));
-                RESULTS.lock().unwrap().push((i, install, Some(e)));
-            }
+            refresh();
         }
-        refresh();
-    }
-    STEPS.lock().unwrap().clear();
-    let mut done = vec![];
-    if !added.is_empty() {
-        done.push(format!("{} {}", if update { t!("Обновлено:", "Updated:", ja: "更新:", pt: "Atualizados:", zh: "已更新：", es: "Actualizado:", de: "Aktualisiert:", fr: "Mis à jour :", tr: "Güncellendi:", tw: "已更新：", uk: "Оновлено:") } else { t!("Установлено:", "Installed:", ja: "インストール:", pt: "Instalados:", zh: "已安装：", es: "Instalado:", de: "Installiert:", fr: "Installé :", tr: "Yüklendi:", tw: "已安裝：", uk: "Установлено:") }, added.join(", ")));
-    }
-    if !removed.is_empty() {
-        done.push(format!("{} {}", t!("Удалено:", "Removed:", ja: "削除:", pt: "Removidos:", zh: "已移除：", es: "Quitado:", de: "Entfernt:", fr: "Supprimé :", tr: "Kaldırıldı:", tw: "已移除：", uk: "Видалено:"), removed.join(", ")));
-    }
-    let done = done.join(". ");
-    if !failed.is_empty() {
-        return Err(format!("{}.{}", failed.join("; "), if done.is_empty() { String::new() } else { format!(" {done}.") }));
-    }
-    let note = if warned { t!(" Есть предупреждения (см. %ProgramData%\\plugin-launcher\\install.log).", " There are warnings (see %ProgramData%\\plugin-launcher\\install.log).", ja: " 警告があります (%ProgramData%\\plugin-launcher\\install.log を参照)。", pt: " Há avisos (veja %ProgramData%\\plugin-launcher\\install.log).", zh: " 有警告（见 %ProgramData%\\plugin-launcher\\install.log）。", es: " Hay advertencias (consulta %ProgramData%\\plugin-launcher\\install.log).", de: " Es gibt Warnungen (siehe %ProgramData%\\plugin-launcher\\install.log).", fr: " Il y a des avertissements (voir %ProgramData%\\plugin-launcher\\install.log).", tr: " Uyarılar var (bkz. %ProgramData%\\plugin-launcher\\install.log).", tw: " 發生警告（請參閱 %ProgramData%\\plugin-launcher\\install.log）。", uk: " Є попередження (див. %ProgramData%\\plugin-launcher\\install.log).") } else { "" };
-    Ok(format!("{done}.{note}"))
+        *JOB.lock().unwrap() = Job { doing: "Checking everything is in place".into(), done: steps.len() as f32 / total };
+        check_again(added);
+        if FAILED.lock().unwrap().is_empty() { refresh(); home_page() } else { Page::Trouble }
+    });
 }
 
-/// A purge that has run stays on: unticking it would only delete purge.exe, the apps do not come back.
-pub(crate) fn locked(i: usize) -> bool {
-    PLUGINS[i].name == "purge" && INSTALLED[i].load(Relaxed)
+fn fail(i: usize, install: bool, did: Did, gone: Option<String>, why: String) {
+    let what = sentence(PLUGINS[i].name);
+    let shown = match gone {
+        Some(file) => Failed { name: file, what, why: "Removed while it was being installed".into(), taken: true, did },
+        None => Failed { name: PLUGINS[i].title.1.into(), what, why, taken: false, did },
+    };
+    FAILED.lock().unwrap().push(Again { i, install, shown });
 }
 
-pub(crate) unsafe fn ask(hwnd: HWND, d: Dialog) {
-    DIALOG.set(Some(d));
-    HOVER.set(None);
-    InvalidateRect(hwnd, null(), 0);
-}
-
-pub(crate) unsafe fn close_dialog(hwnd: HWND, run: bool) {
-    let Some(d) = DIALOG.take() else { return };
-    HOVER.set(None);
-    InvalidateRect(hwnd, null(), 0);
-    if !run {
+/// An antivirus often acts a few seconds after a file appears, when the install has already said yes. A component that cannot
+/// work without the lost file is taken out again, so Windows' own part comes back instead of nothing.
+fn check_again(added: Vec<usize>) {
+    if added.is_empty() {
         return;
     }
-    match d.act {
-        Act::Rollback => start(hwnd, PLUGINS.len(), rollback),
-        Act::InstallAll => {
-            let h = hwnd as isize;
-            start(hwnd, STARTING, move || apply(h))
+    thread::sleep(std::time::Duration::from_secs(4));
+    for &i in added.iter().rev() {
+        let name = PLUGINS[i].name;
+        let Some(file) = missing_file(name) else { continue };
+        log(&format!("{name}: {file} is gone after the install"));
+        if helper(&file) {
+            fail(i, true, Did::Helper, Some(file), String::new()); // a helper: the rest goes on working
+            continue;
         }
-        Act::UpdatePicked => {
-            let (h, steps) = (hwnd as isize, picked().into_iter().map(|i| (i, true)).collect());
-            start(hwnd, STARTING, move || apply_steps(h, steps, true))
+        let undo = |i: usize| uninstall_plugin(i).map(drop).inspect_err(|e| log(&format!("{}: {e}", PLUGINS[i].name)));
+        // without the bar the file manager's session has no taskbar: it goes first
+        if let Some(x) = index(RUST_EXPLORER).filter(|&x| name == "topbar" && (PLUGINS[x].installed)()) {
+            let (did, why) = match undo(x) {
+                Ok(()) => (Did::Install, "It needs the taskbar".to_string()),
+                Err(e) => (Did::Update, e),
+            };
+            fail(x, true, did, None, why);
+        }
+        match undo(i) {
+            Ok(()) => fail(i, true, Did::Install, Some(file), String::new()),
+            Err(e) => {
+                fail(i, true, Did::Install, Some(file), String::new());
+                if let Some(f) = FAILED.lock().unwrap().last_mut() {
+                    f.shown.why = format!("Removed, and Windows' own part did not come back: {e}");
+                    f.shown.did = Did::Remove;
+                }
+            }
         }
     }
+}
+
+/// Looks for a newer release off the UI thread.
+pub(super) fn look(hwnd: HWND) {
+    let h = hwnd as isize;
+    thread::spawn(move || {
+        let found = match look_for_update() {
+            Ok(Some(v)) => Update::Online(v),
+            Ok(None) => Update::None,
+            Err(e) => Update::Failed(e),
+        };
+        *UPDATE.lock().unwrap() = found;
+        unsafe { InvalidateRect(h as HWND, null(), 0) };
+    });
+}
+
+fn install_picks(hwnd: HWND, asked: bool) {
+    let todo = view::plan(&PICKS.get(), has);
+    // programs that build on Explorer stop working without it: say which before anything changes
+    if !asked && todo.1.contains(&RUST_EXPLORER) {
+        if let Some(note) = rx_guests_note() {
+            *WARNING.lock().unwrap() = note;
+            return go(hwnd, Page::Warn);
+        }
+    }
+    let todo = steps(todo);
+    if !todo.is_empty() {
+        run_steps(hwnd, todo);
+    }
+}
+
+pub(super) unsafe fn press(hwnd: HWND, id: Id) {
+    let page = PAGE.get();
+    if BUSY.load(Relaxed) && !matches!(id, Id::Close | Id::Quit) {
+        return;
+    }
+    match id {
+        Id::Close | Id::Quit => { PostMessageW(hwnd, WM_CLOSE, 0, 0); }
+        Id::Install => install_picks(hwnd, page == Page::Warn),
+        Id::Choose => go(hwnd, Page::Choose),
+        Id::Back if page == Page::Warn => go(hwnd, Page::Choose),
+        Id::Back => {
+            reset_picks();
+            MESSAGE.lock().unwrap().clear();
+            go(hwnd, home_page());
+        }
+        Id::Try => {
+            // its own process: the trial outlives this window and always puts the taskbar back
+            match env::current_exe().and_then(|e| Command::new(e).arg("try").spawn()) {
+                Ok(_) => { ShowWindow(hwnd, SW_MINIMIZE); }
+                Err(e) => *MESSAGE.lock().unwrap() = e.to_string(),
+            }
+        }
+        Id::Part(i) => PICKS.set(toggled(PICKS.get(), i)),
+        Id::KeepSearch => quick(hwnd, || set_keep_windows_search(!keep_windows_search())),
+        Id::Tell => quick(hwnd, || set_autoupdate(!i18n::install::autoupdate_enabled()).map(drop)),
+        Id::Update => {
+            let online = UPDATE.lock().unwrap().clone();
+            match online {
+                Update::Online(v) => start(hwnd, &format!("Updating to {}", v.trim_start_matches('v')), move |_| {
+                    JOB.lock().unwrap().done = 0.8;
+                    after(autoupdate(Some(&v)).map(|_| *UPDATE.lock().unwrap() = Update::None))
+                }),
+                _ => run_steps(hwnd, stale().into_iter().map(|i| (i, true)).collect()),
+            }
+        }
+        Id::GoBack => start(hwnd, "Going back", |_| {
+            WENT_BACK.store(true, Relaxed);
+            JOB.lock().unwrap().done = 0.8;
+            match go_back() {
+                // this window still carries the version just left: nothing in it applies any more
+                Ok(()) => { let _ = updater_ui::restart_all_stale(); Page::WentBack }
+                Err(e) => after(Err(e)),
+            }
+        }),
+        Id::Changes => open_as_user(&format!("{}/latest", update::BASE)),
+        Id::Security => open_as_user("windowsdefender://threat"),
+        Id::Remove => go(hwnd, Page::AskRemove),
+        Id::RemoveYes => start(hwnd, "Removing WinRust", |_| {
+            JOB.lock().unwrap().done = 0.8;
+            match rollback() {
+                Ok(_) => Page::Removed,
+                Err(e) => { *MESSAGE.lock().unwrap() = e; refresh(); home_page() }
+            }
+        }),
+        Id::Retry => {
+            let again = FAILED.lock().unwrap().iter().map(|f| (f.i, f.install)).collect();
+            run_steps(hwnd, in_order(again));
+        }
+        Id::CarryOn => go(hwnd, home_page()),
+    }
+    InvalidateRect(hwnd, null(), 0);
+}
+
+/// The new files are in place; programs that still run their old copy are started again.
+fn after(r: Result<(), String>) -> Page {
+    if let Err(e) = r.and_then(|_| updater_ui::restart_all_stale().map(drop)) {
+        *MESSAGE.lock().unwrap() = e;
+    }
+    refresh();
+    home_page()
+}
+
+/// The installer runs elevated: explorer.exe opens the address as the person at the desktop.
+pub(crate) fn open_as_user(address: &str) {
+    let _ = Command::new(winrust_common::launch::system_program("explorer.exe")).arg(address).spawn();
 }

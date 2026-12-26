@@ -1,0 +1,54 @@
+//! Going back to the version before the last update.
+use super::*;
+
+#[path = "previous_files.rs"]
+mod files;
+
+pub(super) fn set_aside(wanted: bool) -> files::Aside {
+    files::set_aside(&home(), wanted)
+}
+
+pub(crate) fn previous_version() -> Option<String> {
+    files::kept(&home()).map(|(v, _)| v)
+}
+
+/// Whether `version` is the one somebody went back from.
+pub(super) fn was_left(version: &str) -> bool {
+    files::left(&home()).as_deref() == Some(version)
+}
+
+pub(super) fn left_any() -> bool {
+    files::left(&home()).is_some()
+}
+
+/// An official WinRust newer than this installer: putting ours over it would mix two versions.
+pub(crate) fn newer_official() -> Option<String> {
+    fs::read_to_string(version_file()).ok().map(|s| s.trim().to_string()).filter(|v| self_exe().is_file() && !files::ours(v) && marker_outdated(current(), v))
+}
+
+/// Puts the kept WinRust.exe back in place and lets it install the programs it carries, as after an update. The version just
+/// left is neither installed nor offered again.
+pub(crate) fn go_back() -> Result<(), String> {
+    let (version, exe) = files::kept(&home()).ok_or("The previous version is no longer there")?;
+    let lock = UpdateLock::acquire().ok_or("An update is running. Try again in a minute.")?;
+    // version.txt, not tracked_version(): after an update that stopped halfway the latter is still the old one
+    let left = fs::read_to_string(version_file()).map(|s| s.trim().to_string()).unwrap_or_default();
+    // before anything is swapped: the hourly check may start the moment the lock is free
+    if !left.is_empty() && left != version {
+        files::leave(&home(), &left).map_err(|e| format!("left.txt: {e}"))?;
+    }
+    if self_exe().is_file() {
+        super::swap::swap_all(&exe, &[self_exe()])?;
+    } else {
+        put(&exe, &self_exe())?; // an antivirus took it
+    }
+    fs::write(version_file(), &version).map_err(|e| format!("version.txt: {e}"))?;
+    let _ = fs::remove_file(home().join("plugins.txt")); // else the old copy believes its programs are in place
+    sync_arp_version(&version);
+    drop(lock); // the copy that takes over may ask for it
+    let done = run_self_apply();
+    log(&format!("autoupdate: back from {left} to {version}: {done:?}"));
+    done?;
+    let _ = fs::remove_dir_all(files::dir(&home()));
+    Ok(())
+}

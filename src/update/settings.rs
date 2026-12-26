@@ -80,7 +80,7 @@ pub(crate) fn updater_sync() {
     }
 }
 
-/// Switches between silent auto-install (default) and notify-only (popup with Not now / Update now).
+/// Switches between notify-only (the default: a popup with Not now / Install) and silent auto-install.
 pub(crate) fn set_notify_only(on: bool) -> Result<String, String> {
     run("reg", &["add", ARP, "/v", "AutoUpdateNotifyOnly", "/t", "REG_DWORD", "/d", if on { "1" } else { "0" }, "/f"])?;
     let msg = if on {
@@ -167,6 +167,7 @@ pub(super) fn enable() -> Result<(), String> {
     // a long-ago downloaded installer must not replace a newer updater: version.txt would go on calling it current
     let newer = fs::read_to_string(version_file()).ok().filter(|s| self_exe().is_file() && marker_outdated(current(), s));
     if !same && newer.is_none() {
+        let kept = previous::set_aside(true);
         put(&me, &self_exe())?;
         // installed by hand over an older release (or fresh install with no marker yet): keep version.txt current (#836)
         let marker = version_file();
@@ -174,10 +175,11 @@ pub(super) fn enable() -> Result<(), String> {
         if existing.as_deref().is_none_or(|s| s.trim().is_empty() || marker_outdated(s, current())) {
             soft("version.txt", fs::write(&marker, current()).map_err(|e| e.to_string()));
         }
+        kept.keep_if_replaced();
     }
     let exe = self_exe().display().to_string();
     let uninstall = format!("\"{exe}\" rollback --yes");
-    let vals = [("DisplayName", "REG_SZ", "WinRust"), ("DisplayVersion", "REG_SZ", env!("CARGO_PKG_VERSION")), ("Publisher", "REG_SZ", "Lemxy"), ("DisplayIcon", "REG_SZ", &exe), ("UninstallString", "REG_SZ", &uninstall), ("NoModify", "REG_DWORD", "1"), ("NoRepair", "REG_DWORD", "1")];
+    let vals = [("DisplayName", "REG_SZ", "WinRust"), ("DisplayVersion", "REG_SZ", env!("WINRUST_VERSION")), ("Publisher", "REG_SZ", "C9RE, based on WinRust by HuhDept"), ("DisplayIcon", "REG_SZ", &exe), ("UninstallString", "REG_SZ", &uninstall), ("NoModify", "REG_DWORD", "1"), ("NoRepair", "REG_DWORD", "1")];
     for (name, kind, data) in vals {
         soft(t!("нет записи в «Установленных приложениях»", "no entry in Installed apps", ja: "インストール済みアプリに登録されませんでした", pt: "sem entrada em Aplicativos instalados", zh: "未添加到“已安装的应用”", es: "no hay entrada en Aplicaciones instaladas", de: "kein Eintrag unter „Installierte Apps“", fr: "aucune entrée dans les applications installées", tr: "Yüklü uygulamalar listesinde kayıt yok", tw: "「已安裝的應用程式」中沒有項目", uk: "немає запису в «Установлених програмах»"), run("reg", &["add", ARP, "/v", name, "/t", kind, "/d", data, "/f"]));
     }
