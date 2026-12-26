@@ -1,0 +1,96 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="readme/hero-dark.svg">
+    <img src="readme/hero-light.svg" width="100%" alt="WinRust without the shit. A desktop right-click menu closes up as its Disk usage entry disappears.">
+  </picture>
+</p>
+
+<h3 align="center">The Windows shell rebuilt in Rust, with a few things put right.</h3>
+
+<p align="center">
+  An unofficial fork of <a href="https://github.com/HuhDept/WinRust">WinRust</a>, based on v0.8.9.
+</p>
+
+<p align="center">
+  <a href="#what-we-changed">What we changed</a> &nbsp;&nbsp;&nbsp;
+  <a href="#build-it">Build it</a> &nbsp;&nbsp;&nbsp;
+  <a href="#before-you-install">Before you install</a> &nbsp;&nbsp;&nbsp;
+  <a href="#credit-where-its-due">Credit</a>
+</p>
+
+<br>
+
+## What we changed
+
+We like WinRust. It swaps the Windows taskbar, File Explorer, search and Task Manager for small native programs. This fork keeps all of that and fixes the bits that annoyed us.
+
+<br>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="readme/admin-dark.svg">
+    <img src="readme/admin-light.svg" width="100%" alt="The right-click menu of a program shortcut, with Run as administrator selected.">
+  </picture>
+</p>
+
+### Run as administrator, on shortcuts too
+
+WinRust 0.8.9 offers it on programs and scripts, but not on shortcuts to them. Most desktop icons are shortcuts, so now they have it as well. The fix comes from [WinRust's own newer code](https://github.com/HuhDept/WinRust/commit/ecdb785673c25033e00e9677708458d60e5130d1).
+
+### No Disk usage in the desktop menu
+
+It's gone from the right-click menu of the desktop and of folder backgrounds. The disk map itself is still there: open WinRust Disk from Start.
+
+<br>
+
+## What you get from WinRust
+
+<p align="center"><img src="../docs/screenshots/explorer.webp" width="100%" alt="WinRust's file manager with tabs, Quick Access, drives and a folder of project files"></p>
+
+A tabbed file manager, a taskbar with nine styles, instant file search and a new Task Manager. The [original README](../README.md) covers every part, with their benchmarks and how to uninstall it.
+
+<sub>Screenshot by the WinRust project.</sub>
+
+<br>
+
+## Build it
+
+There is no download yet. You need Windows x64 and Rust with the MSVC toolchain.
+
+```powershell
+git clone https://github.com/C9RE/winrust-without-the-shit
+cd winrust-without-the-shit
+cargo build --release --locked -p rust-explorer
+```
+
+You'll find the file manager, the only program we've changed so far, at `target\release\rust-explorer.exe`.
+
+<br>
+
+## Before you install
+
+**It replaces parts of Windows.** Make a restore point, and try it on a spare PC or a virtual machine first.
+
+**Your antivirus may object.** Neither the original nor this fork is code-signed. Microsoft Defender has flagged the official download on our own PCs, and it may flag a build of yours.
+
+**The updater still belongs to the original.** It downloads their releases and can replace a build of ours. To be told about updates without installing them, run this as administrator:
+
+```powershell
+& "$env:ProgramFiles\WinRust\WinRust.exe" autoupdate notify on
+```
+
+<br>
+
+## How we keep up
+
+The `clean` branch is an official WinRust release with our changes on top, each in its own commit. When a new release is worth having, we move our changes onto it.
+
+Found a problem in something listed under [What we changed](#what-we-changed)? Tell us here. Anything else is best reported to [WinRust](https://github.com/HuhDept/WinRust/issues), where everyone gets the fix.
+
+<br>
+
+## Credit where it's due
+
+WinRust is the work of [Lemxy](https://github.com/Lemxy), HuhDept and [its contributors](../CONTRIBUTORS.md). They didn't make this fork and don't endorse it. If you like what you see, [give the original a star](https://github.com/HuhDept/WinRust).
+
+The code is under [MIT](../LICENSE-MIT) or [Apache 2.0](../LICENSE-APACHE), whichever you prefer. The WinRust authors also [refuse the use of their work for AI training by Anthropic](../ANTHROPIC-AI-TRAINING-REFUSAL.md), and that notice stays with the code here.
