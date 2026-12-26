@@ -22,9 +22,9 @@ impl Made {
 }
 
 /// Unpacks what `pick` names; a cancelled one takes back what it made.
-pub(super) fn extract_where(archive: &Path, out: &Path, pick: impl Fn(&str) -> Option<String>, total: impl FnOnce(u64), step: impl FnMut(u64) -> bool) -> Result<(), String> {
+pub(super) fn extract_where(archive: &Path, out: &Path, names: Option<&[String]>, total: impl FnOnce(u64), step: impl FnMut(u64) -> bool) -> Result<(), String> {
     let mut made = Made::default();
-    let r = super::read::unpack(archive, out, pick, total, step, &mut made);
+    let r = super::read::unpack(archive, out, names, total, step, &mut made);
     if r.as_ref().is_err_and(|e| e == "cancelled") { made.remove(); }
     r
 }
