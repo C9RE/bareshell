@@ -539,8 +539,8 @@ mod tests {
     }
 
     #[test]
-    fn the_cleanup_tools_are_never_offered() {
-        for n in ["debloat", "purge"] {
+    fn cleanup_tools_and_extra_apps_are_never_offered() {
+        for n in ["debloat", "purge", "wintools"] {
             assert!(PARTS.iter().all(|p| !p.names.contains(&n)));
             assert!(!include_str!("../../payload.txt").lines().any(|l| l.starts_with(n)), "{n} is in the payload");
         }

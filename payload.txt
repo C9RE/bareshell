@@ -14,5 +14,5 @@ photoview.exe = target/release/photoview.exe
 rust-settings.exe = target/release/rust-settings.exe
 rust-shortcuts.exe = target/release/rust-shortcuts.exe
 rs-wallpaper.exe = target/release/rs-wallpaper.exe
-wintools.exe = target/release/wintools.exe
-# debloat.exe and purge.exe stay out: they delete Windows apps and add Defender exceptions.
+# Not in this version: debloat and purge (they delete Windows apps and add Defender exceptions) and wintools (Notepad,
+# Calculator, Registry Editor and more: Windows has its own).

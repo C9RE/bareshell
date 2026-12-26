@@ -142,7 +142,6 @@ pub fn component_label(id: &str) -> &'static str {
         "rust-shortcuts" => t!("Горячие клавиши", "Shortcuts", ja: "ショートカット", pt: "Atalhos", zh: "快捷键", es: "Atajos", de: "Tastenkürzel", fr: "Raccourcis", tr: "Kısayollar", tw: "快速鍵", ko: "단축키", uk: "Гарячі клавіші"),
         "photoview" => t!("Просмотр фото", "Photo viewer", ja: "フォト ビューアー", pt: "Visualizador de fotos", zh: "图片查看器", es: "Visor de fotos", de: "Fotoanzeige", fr: "Visionneuse photo", tr: "Fotoğraf görüntüleyici", tw: "相片檢視器", ko: "사진 뷰어", uk: "Перегляд фото"),
         "wiztree" => t!("Анализ диска", "Disk analysis", ja: "ディスク分析", pt: "Análise de disco", zh: "磁盘分析", es: "Análisis de disco", de: "Datenträgeranalyse", fr: "Analyse de disque", tr: "Disk analizi", tw: "磁碟分析", ko: "디스크 분석", uk: "Аналіз диска"),
-        "wintools" => t!("Блокнот, Калькулятор и др.", "Notepad, Calculator & co.", ja: "メモ帳、電卓など", pt: "Bloco de Notas, Calculadora e mais", zh: "记事本、计算器等", es: "Bloc de notas, Calculadora y más", de: "Editor, Rechner & Co.", fr: "Bloc-notes, Calculatrice, etc.", tr: "Not Defteri, Hesap Makinesi vb.", tw: "記事本、小算盤等", ko: "메모장, 계산기 등", uk: "Блокнот, Калькулятор та ін."),
         "debloat" => t!("Отключить лишнее", "Debloat", ja: "不要な機能をオフ", pt: "Desativar o lixo", zh: "精简优化", es: "Desactivar extras", de: "Entfernen unnötiger Extras", fr: "Allègement", tr: "Gereksizleri kapat", tw: "停用多餘功能", ko: "불필요한 기능 끄기", uk: "Вимкнути зайве"),
         "purge" => t!("Удалить приложения", "Purge", ja: "アプリを削除", pt: "Remover apps", zh: "移除应用", es: "Eliminar apps", de: "Apps entfernen", fr: "Suppression d’apps", tr: "Uygulamaları kaldır", tw: "移除應用程式", ko: "앱 제거", uk: "Видалити програми"),
         _ => "WinRust",
@@ -151,7 +150,7 @@ pub fn component_label(id: &str) -> &'static str {
 
 /// Returns `(id, localized label)` for every WinRust component currently installed under `pf` (`%ProgramFiles%`).
 /// Paths must match `src/install/*.rs` (`bar_dir`, `rx_dir`, `files_dir`/`FILES_EXE`, `prog_dir`, `tm_dir`,
-/// `st_dir`, `ks_dir`, `pv_dir`, `wz_dir`, `wt_dir`, `db_dir`, `pu_dir`).
+/// `st_dir`, `ks_dir`, `pv_dir`, `wz_dir`, `db_dir`, `pu_dir`).
 pub fn installed_components_in(pf: &Path) -> Vec<(&'static str, &'static str)> {
     let checks: &[(&str, &str)] = &[
         ("topbar", r"topbar\topbar.exe"),
@@ -163,7 +162,6 @@ pub fn installed_components_in(pf: &Path) -> Vec<(&'static str, &'static str)> {
         ("rust-shortcuts", r"rust-shortcuts\rust-shortcuts.exe"),
         ("photoview", r"photoview\photoview.exe"),
         ("wiztree", r"winrust-disk\wiztree.exe"),
-        ("wintools", r"wintools\wintools.exe"),
         ("debloat", r"debloat\debloat.exe"),
         ("purge", r"purge\purge.exe"),
     ];
@@ -225,7 +223,6 @@ mod tests {
             r"rtaskmgr\rtaskmgr-win32.exe",
             r"winrust-disk\wiztree.exe",
             r"winrust-files\rs-files.exe",
-            r"wintools\wintools.exe",
             r"debloat\debloat.exe",
         ] {
             let p = dir.join(rel);
@@ -233,7 +230,7 @@ mod tests {
             fs::write(&p, b"").unwrap();
         }
         let ids: Vec<&str> = installed_components_in(&dir).into_iter().map(|(id, _)| id).collect();
-        assert_eq!(ids, vec!["rust-explorer-app", "rust-search", "rtaskmgr-win32", "wiztree", "wintools", "debloat"]);
+        assert_eq!(ids, vec!["rust-explorer-app", "rust-search", "rtaskmgr-win32", "wiztree", "debloat"]);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -24,7 +24,6 @@ pub fn component_exe_paths(id: &str) -> Vec<PathBuf> {
         "rust-shortcuts" => vec![pf.join(r"rust-shortcuts\rust-shortcuts.exe")],
         "photoview" => vec![pf.join(r"photoview\photoview.exe")],
         "wiztree" => vec![pf.join(r"winrust-disk\wiztree.exe")],
-        "wintools" => vec![pf.join(r"wintools\wintools.exe")],
         "debloat" => vec![pf.join(r"debloat\debloat.exe")],
         "purge" => vec![pf.join(r"purge\purge.exe")],
         _ => vec![],

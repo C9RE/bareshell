@@ -5,7 +5,7 @@ mod apps;
 mod wintools;
 
 pub(crate) use apps::*;
-pub(crate) use wintools::{wt_dir, wt_install, wt_uninstall};
+pub(crate) use wintools::{wt_retire, wt_sweep, wt_there};
 
 // ---------- wiztree, photoview, debloat: small stand-alone tools, one exe each in its own Program Files folder ----------
 

@@ -21,8 +21,7 @@ function Test-Black($png) {
 }
 
 $windows = @(
-    @{ Name = 'rust-settings' }, @{ Name = 'rust-explorer' }, @{ Name = 'photoview' },
-    @{ Name = 'wintools'; Tool = 'notepad' }, @{ Name = 'wintools'; Tool = 'calc' })
+    @{ Name = 'rust-settings' }, @{ Name = 'rust-explorer' }, @{ Name = 'photoview' })
 $old = $env:WINRUST_STYLE
 $failed = @()
 try {

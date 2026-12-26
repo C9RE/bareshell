@@ -51,13 +51,10 @@ mods:
 plugins:
   - changed-files:
       - any-glob-to-any-file:
-          - 'plugins/debloat/**'
           - 'plugins/photoview/**'
-          - 'plugins/purge/**'
           - 'plugins/rs-du/**'
           - 'plugins/rs-wallpaper/**'
           - 'plugins/rust-shortcuts/**'
-          - 'plugins/wintools/**'
           - 'plugins/wiztree/**'
 
 i18n:

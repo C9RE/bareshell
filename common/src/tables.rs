@@ -128,9 +128,6 @@ pub fn text(l: Lang, en: &str) -> Option<&'static str> {
             "Shortcut settings for every installed WinRust tool: global and in-window keys, with conflict checks." => "Configuración de atajos para cada herramienta WinRust instalada: teclas globales y de ventana, con comprobación de conflictos.",
             "Nothing in the system is changed: a file in Program Files and a 'WinRust Shortcuts' Start menu shortcut." => "No se cambia nada del sistema: un archivo en Program Files y un acceso directo «WinRust Shortcuts» en el menú Inicio.",
             "File manager" => "Administrador de archivos",
-            "Notepad, Calculator & co." => "Bloc de notas, Calculadora y más",
-            "Own Notepad, Calculator, Registry Editor, Event Viewer, Device Manager, Disk Management, media player and notifications: 'WinRust ...' Start menu shortcuts." => "Bloc de notas, Calculadora, Editor del Registro, Visor de eventos, Administrador de dispositivos, Administración de discos, reproductor multimedia y notificaciones propios: accesos directos «WinRust ...» en el menú Inicio.",
-            "Notepad, Calculator, regedit, Event Viewer, Device Manager, Disk Management and Windows Media Player will be REPLACED by the WinRust ones (through the registry, system files stay). Uninstalling wintools brings them back." => "Bloc de notas, Calculadora, regedit, Visor de eventos, Administrador de dispositivos, Administración de discos y Windows Media Player se REEMPLAZARÁN por los de WinRust (a través del registro, los archivos del sistema no se tocan). Al desinstalar wintools vuelven.",
             "Turn off the junk" => "Desactivar lo innecesario",
             "Remove apps" => "Quitar aplicaciones",
             "Text file" => "Archivo de texto",
@@ -573,9 +570,6 @@ pub fn text(l: Lang, en: &str) -> Option<&'static str> {
             "Shortcut settings for every installed WinRust tool: global and in-window keys, with conflict checks." => "所有已安裝 WinRust 工具的快速鍵設定：全域與視窗內快速鍵，支援衝突檢查。",
             "Nothing in the system is changed: a file in Program Files and a 'WinRust Shortcuts' Start menu shortcut." => "不會更動任何系統設定：僅在 Program Files 放入檔案並建立開始功能表捷徑「WinRust Shortcuts」。",
             "File manager" => "檔案管理員",
-            "Notepad, Calculator & co." => "記事本、小算盤與系統工具",
-            "Own Notepad, Calculator, Registry Editor, Event Viewer, Device Manager, Disk Management, media player and notifications: 'WinRust ...' Start menu shortcuts." => "自建的記事本、小算盤、登錄編輯程式、事件檢視器、裝置管理員、磁碟管理、媒體播放器與通知中心：建立「WinRust ...」開始功能表捷徑。",
-            "Notepad, Calculator, regedit, Event Viewer, Device Manager, Disk Management and Windows Media Player will be REPLACED by the WinRust ones (through the registry, system files stay). Uninstalling wintools brings them back." => "記事本、小算盤、登錄編輯程式、事件檢視器、裝置管理員、磁碟管理與 Windows Media Player 將被取代為 WinRust 版本（透過登錄檔重新導向，系統檔案保持不動）。解除安裝 wintools 即可還原。",
             "Turn off the junk" => "停用多餘功能",
             "Remove apps" => "移除預載程式",
             // Search built-ins (plugins/rust-search/src/run.rs)
@@ -599,7 +593,7 @@ pub fn text(l: Lang, en: &str) -> Option<&'static str> {
             "Yellow" => "黃色",
             "Green" => "綠色",
             "Graphite" => "石墨色",
-            // WinRust built-in tools (plugins/wintools/src/gui.rs & src/install/tools.rs)
+            // the extra apps of the official WinRust, by their Start menu names: an update takes them away (src/install/tools/wintools.rs)
             "WinRust Notepad" => "WinRust 記事本",
             "WinRust Calculator" => "WinRust 小算盤",
             "WinRust Registry Editor" => "WinRust 登錄編輯程式",
@@ -818,9 +812,6 @@ pub fn text(l: Lang, en: &str) -> Option<&'static str> {
             "Shortcut settings for every installed WinRust tool: global and in-window keys, with conflict checks." => "Налаштування гарячих клавіш для всіх установлених програм WinRust: глобальні та віконні комбінації з перевіркою конфліктів.",
             "Nothing in the system is changed: a file in Program Files and a 'WinRust Shortcuts' Start menu shortcut." => "У системі нічого не змінюється: файл у Program Files і ярлик «WinRust Shortcuts» у меню Пуск.",
             "File manager" => "Файловий менеджер",
-            "Notepad, Calculator & co." => "Блокнот, Калькулятор та ін.",
-            "Own Notepad, Calculator, Registry Editor, Event Viewer, Device Manager, Disk Management, media player and notifications: 'WinRust ...' Start menu shortcuts." => "Власні Блокнот, Калькулятор, Редактор реєстру, Перегляд подій, Диспетчер пристроїв, Керування дисками, медіаплеєр і сповіщення: ярлики «WinRust ...» у меню Пуск.",
-            "Notepad, Calculator, regedit, Event Viewer, Device Manager, Disk Management and Windows Media Player will be REPLACED by the WinRust ones (through the registry, system files stay). Uninstalling wintools brings them back." => "Блокнот, Калькулятор, regedit, Перегляд подій, Диспетчер пристроїв, Керування дисками та Windows Media Player буде ЗАМІНЕНО версіями WinRust (через реєстр, системні файли залишаться). Видалення wintools поверне їх назад.",
             "Turn off the junk" => "Вимкнути зайве",
             "Remove apps" => "Видалити програми",
             // Search built-ins (plugins/rust-search/src/run.rs)
@@ -844,7 +835,7 @@ pub fn text(l: Lang, en: &str) -> Option<&'static str> {
             "Yellow" => "Жовтий",
             "Green" => "Зелений",
             "Graphite" => "Графітовий",
-            // WinRust built-in tools (plugins/wintools/src/gui.rs & src/install/tools.rs)
+            // the extra apps of the official WinRust, by their Start menu names: an update takes them away (src/install/tools/wintools.rs)
             "WinRust Notepad" => "WinRust Блокнот",
             "WinRust Calculator" => "WinRust Калькулятор",
             "WinRust Registry Editor" => "WinRust Редактор реєстру",

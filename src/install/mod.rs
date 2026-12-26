@@ -189,7 +189,6 @@ pub(crate) fn leftovers(name: &str) -> bool {
         "rust-settings" => st_dir(),
         "rust-shortcuts" => ks_dir(),
         "rust-explorer-app" => files_dir(),
-        "wintools" => wt_dir(), // Notepad and the rest are still redirected to the exe that is gone
         "purge" => pu_dir(),
         _ => return false,
     };
@@ -200,7 +199,18 @@ pub(crate) fn rollback() -> Result<String, String> {
     WARN.lock().unwrap().clear();
     init_soft();
     // reverse install order: rust-explorer (which switched Explorer off) goes before topbar, else the session is left with no panel and no shell
-    let errs: Vec<String> = PLUGINS.iter().rev().filter(|p| (p.installed)() || leftovers(p.name)).filter_map(|p| p.actions.and_then(|a| a.1().err().map(|e| format!("{}: {e}", p.name)))).collect();
+    let mut errs: Vec<String> = vec![];
+    let mut stuck = false; // the file manager would not go: without its taskbar the desktop would have none at all
+    for p in PLUGINS.iter().rev().filter(|p| (p.installed)() || leftovers(p.name)) {
+        let Some((_, uninst)) = p.actions.filter(|_| !(stuck && p.name == "topbar")) else { continue };
+        if let Err(e) = uninst() {
+            stuck |= p.name == RUST_EXPLORER;
+            errs.push(format!("{}: {e}", p.name));
+        }
+    }
+    if wt_there() {
+        errs.extend(wt_retire().err());
+    }
     updater_sync(); // nothing left: the update task and the installer copy go too
     let warnings = WARN.lock().unwrap().join(" | ");
     let note = if warnings.is_empty() { "" } else {

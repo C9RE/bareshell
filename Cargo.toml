@@ -80,11 +80,8 @@ members = [
     "plugins/rs-wallpaper",
     "plugins/wiztree",
     "plugins/photoview",
-    "plugins/debloat",
-    "plugins/purge",
     "plugins/rust-settings",
     "plugins/rust-shortcuts",
-    "plugins/wintools",
     "plugins/oxid-settings",
     "tools/winrust-sign",
 ]

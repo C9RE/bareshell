@@ -1,5 +1,6 @@
-//! File types and Windows programs that WinRust registers as handlers and redirects: shared by the installer (wintools and
-//! Photo Viewer) and by the Default apps page of rust-settings, so the lists cannot drift apart.
+//! File types and Windows programs that WinRust registers as handlers and redirects: shared by the installer and the
+//! Default apps page of rust-settings, so the lists cannot drift apart. The WT_ lists are what an official WinRust registered
+//! for its extra apps: the installer undoes exactly that.
 
 /// Windows' programs that wintools stands in for. mmc.exe: only eventvwr/devmgmt/diskmgmt.msc, the rest passes through.
 pub const WT_REPLACES: [&str; 5] = ["notepad.exe", "calc.exe", "regedit.exe", "mmc.exe", "wmplayer.exe"];

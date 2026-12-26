@@ -15,7 +15,7 @@ What each plugin changes in Windows and how that is undone. Used by the window a
 | `taskmgr.rs` | rtaskmgr-win32: IFEO Debugger for `taskmgr.exe`, rs-du next to it |
 | `topbar.rs` | topbar, reshell hotkeys, PowerShell profile block (`profile.ps1`) |
 | `explorer/` | rust-explorer as folder handler and (with rs-shell) shell (`mod.rs`, `service_trim.rs`, `folder_bindings.rs`, `folder_backup.rs`, `service_control.rs`, `service_state.rs`, `dword_snapshot.rs`, `guests.rs`) |
-| `tools/` | wiztree, photoview, rust-settings, debloat, purge, wintools (`mod.rs` shared helpers, `wintools.rs`, `apps.rs`) |
+| `tools/` | wiztree, photoview, rust-settings, debloat, purge (`mod.rs` shared helpers, `apps.rs`); `wintools.rs` only takes the official extra apps away |
 | `trial.rs` | topbar trial: runs for a while, then the taskbar is put back |
 
 ## Rules

@@ -1,7 +1,7 @@
 //! Background Start menu shortcut and UWP app discovery.
 
 use super::*;
-use super::catalog::{Shown, replaced_by_wintools, shown_like_windows, windows_tools};
+use super::catalog::{Shown, shown_like_windows, windows_tools};
 use super::layout::has_exe_suffix;
 use super::catalog::catalog;
 use super::layout::BORN;
@@ -147,10 +147,6 @@ pub fn load_apps() {
         (t!("Свойства системы", "System Properties", ja: "システムのプロパティ", pt: "Propriedades do Sistema", zh: "系统属性", es: "Propiedades del sistema", de: "Systemeigenschaften", fr: "Propriétés système", tr: "Sistem Özellikleri", tw: "系統內容", uk: "Властивості системи"), "sysdm.cpl"),
     ] {
         v.push(AppEntry::new(name.to_string(), wide(&format!(r"{sys}\System32\{file}")), false));
-    }
-    // with wintools installed, list its programs instead of the ones it replaces
-    if std::env::var_os("ProgramFiles").is_some_and(|p| PathBuf::from(p).join(r"wintools\wintools.exe").is_file()) {
-        v.retain(|a| !replaced_by_wintools(&a.path_str));
     }
     // what Windows' own Start lists: no manuals, web links, installers or uninstallers; its own tools in one Windows Tools folder
     if like {

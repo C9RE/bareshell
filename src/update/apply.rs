@@ -14,6 +14,7 @@ pub(super) fn sweep() {
             }
         }
     }
+    wt_sweep();
     let _ = fs::remove_dir_all(home().join("update")); // legacy fixed staging dir
 }
 
@@ -56,7 +57,7 @@ pub(super) fn run_self_apply() -> Result<String, String> {
     }
 }
 
-/// After an update by hand: what the component list leaves out (WinTools, the file manager app) gets its new files too, and
+/// After an update by hand: what the component list leaves out (the file manager app) gets its new files too, and
 /// plugins.txt names this version, as after an online update.
 pub(crate) fn finish_by_hand() -> Result<(), String> {
     if previous::outdated_by_us() {
@@ -172,7 +173,14 @@ pub(super) fn from_self(work: &Path) -> Result<String, String> {
     if read("version.txt") != own || read("plugins.txt") == own || me != self_exe().canonicalize().ok() {
         return Ok(String::new());
     }
+    previous::mark_ours();
     let (mut done, mut errs) = (vec![], vec![]);
+    if wt_there() {
+        match wt_retire() {
+            Ok(()) => log("the extra apps (Notepad, Calculator, Registry Editor and more) are gone: Windows' own open again"),
+            Err(e) => errs.push(format!("wintools: {e}")),
+        }
+    }
     for (name, bytes) in PAYLOAD.iter() {
         let sha = sha256_hex(bytes);
         let mut stale = vec![];
