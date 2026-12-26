@@ -72,7 +72,7 @@ pub(super) fn home_page() -> Page {
 /// What a page needs from the disk, the registry and the process list: read when something may have changed, not on every
 /// paint (60 a second while the bar moves).
 #[derive(Clone)]
-struct Facts { admin: bool, version: String, keep_search: bool, tell: bool, previous: Option<String>, defender: bool, outdated: bool }
+struct Facts { admin: bool, version: String, keep_search: bool, tell: bool, silent: bool, keeps: bool, previous: Option<String>, defender: bool, outdated: bool }
 static FACTS: Mutex<Option<Facts>> = Mutex::new(None);
 
 fn facts() -> Facts {
@@ -81,6 +81,8 @@ fn facts() -> Facts {
         version: if any() { tracked_version() } else { current().into() },
         keep_search: keep_windows_search(),
         tell: i18n::install::autoupdate_enabled(),
+        silent: !i18n::install::notify_only_enabled(),
+        keeps: keeps_installed(),
         previous: previous_version(),
         defender: !winrust_common::proc::pids("MsMpEng.exe").is_empty(),
         outdated: newer_here(),
@@ -96,7 +98,7 @@ pub(super) fn look_around() {
 pub(super) fn model() -> Model {
     let mut update = UPDATE.lock().unwrap().clone();
     let f = FACTS.lock().unwrap().clone().unwrap_or_else(facts);
-    if (!stale().is_empty() || f.outdated) && !matches!(update, Update::Online(_)) {
+    if (!stale().is_empty() || f.outdated) && !matches!(&update, Update::Online(v) if v != current()) {
         update = Update::Here;
     }
     let (doing, warn) = (JOB.lock().unwrap().doing.clone(), WARNING.lock().unwrap().clone());
@@ -112,6 +114,8 @@ pub(super) fn model() -> Model {
         keep_search: f.keep_search,
         update,
         tell: f.tell,
+        silent: f.silent,
+        keeps: f.keeps,
         previous: f.previous,
         warn,
         doing,

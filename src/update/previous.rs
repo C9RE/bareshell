@@ -9,7 +9,7 @@ pub(super) fn set_aside(wanted: bool) -> files::Aside {
 }
 
 pub(crate) fn previous_version() -> Option<String> {
-    files::kept(&home()).map(|(v, _)| v)
+    files::kept(&home()).filter(|_| newer_official().is_none()).map(|(v, _)| v)
 }
 
 /// Whether `version` is the one somebody went back from.
@@ -17,8 +17,13 @@ pub(super) fn was_left(version: &str) -> bool {
     files::left(&home()).as_deref() == Some(version)
 }
 
-pub(super) fn left_any() -> bool {
-    files::left(&home()).is_some()
+pub(super) fn left() -> Option<String> {
+    files::left(&home())
+}
+
+/// Whether an update keeps the installed version to go back to: only one of ours can be kept.
+pub(crate) fn keeps_installed() -> bool {
+    fs::read_to_string(version_file()).is_ok_and(|v| files::ours(&home(), v.trim()))
 }
 
 /// The official WinRust release this one is built from.
@@ -43,6 +48,9 @@ pub(crate) fn newer_official() -> Option<String> {
 /// Puts the kept WinRust.exe back in place and lets it install the programs it carries, as after an update. The version just
 /// left is neither installed nor offered again.
 pub(crate) fn go_back() -> Result<(), String> {
+    if let Some(v) = newer_official() {
+        return Err(format!("The original WinRust {} is on this PC and is newer. Remove it first.", v.trim_start_matches('v')));
+    }
     let (version, exe) = files::kept(&home()).ok_or("The previous version is no longer there")?;
     let lock = UpdateLock::acquire().ok_or("An update is running. Try again in a minute.")?;
     // version.txt, not tracked_version(): after an update that stopped halfway the latter is still the old one

@@ -63,7 +63,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 Id::Install => launch_update(&version),
                 Id::Changes => {
                     // the card stays while they read
-                    open_as_user(&format!("{}/tag/{version}", update::BASE));
+                    winrust_common::project::open(&format!("{}/tag/{version}", update::BASE));
                     SetTimer(hwnd, TIMER_DISMISS, 300_000, None);
                     return 0;
                 }

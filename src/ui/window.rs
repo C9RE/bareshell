@@ -186,7 +186,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 pub(crate) fn shots(dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     let failed = |name: &str, why: &str, taken| Failed { name: name.into(), what: "the file manager", why: why.into(), taken, did: Did::Install };
-    let base = |page, any| Model { page, admin: true, any, version: current().into(), own: current().into(), based_on: based_on(), picks: PARTS.map(|p| p.first), have: if any { PARTS.map(|p| p.first) } else { [false; 5] }, keep_search: false, update: Update::Online("v1.0.1".into()), tell: true, previous: any.then(|| "v0.9.9".into()), warn: "StartAllBack builds on File Explorer and will not work while WinRust's file manager is in its place.".into(), doing: "Installing the file manager".into(), progress: 0.62, failed: vec![], defender: true, message: String::new() };
+    let base = |page, any| Model { page, admin: true, any, version: current().into(), own: current().into(), based_on: based_on(), picks: PARTS.map(|p| p.first), have: if any { PARTS.map(|p| p.first) } else { [false; 5] }, keep_search: false, update: Update::Online("v1.0.1".into()), tell: true, silent: false, keeps: true, previous: any.then(|| "v0.9.9".into()), warn: "StartAllBack builds on File Explorer and will not work while WinRust's file manager is in its place.".into(), doing: "Installing the file manager".into(), progress: 0.62, failed: vec![], defender: true, message: String::new() };
     let all = [
         ("1-welcome", base(Page::Welcome, false), Some(Id::Install)),
         ("2-choose", base(Page::Choose, false), None),

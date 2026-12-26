@@ -14,5 +14,4 @@ pub(crate) use window::{at, open, scale, with_ui};
 #[cfg(debug_assertions)]
 pub(crate) use window::shots;
 use crate::*;
-pub(crate) use actions::open_as_user;
 use {actions::*, draw::Ui, state::*, view::*};

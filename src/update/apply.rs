@@ -73,6 +73,8 @@ pub(crate) fn finish_by_hand() -> Result<(), String> {
 
 /// Stage 2 invoked synchronously by a freshly swapped `WinRust.exe` so embedded plugins apply right away.
 pub(crate) fn autoupdate_apply() -> Result<String, String> {
+    // whoever started this copy has let go of the lock; the hourly check may have taken it, and its sweep deletes half-done swaps
+    let _lock = UpdateLock::wait(120).ok_or("An update is already running. Try again in a minute.")?;
     let work = home().join(format!("update-{}", std::process::id()));
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
@@ -106,13 +108,11 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
             Err(e) => log(&format!("autoupdate: WinRust Disk: {e}")),
         }
     }
-    // they went back from it: only programs that failed then are tried again (from_self below)
-    let skip = approved.is_none() && previous::left_any() && probe().is_ok_and(|v| v.is_some_and(|v| previous::was_left(&v)));
     let work = home().join(format!("update-{}", std::process::id())); // under Program Files: a normal user cannot swap a file between check and copy
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     let kept = previous::set_aside(approved.is_some());
-    let r = if skip { Ok(String::new()) } else { check(&work, approved) };
+    let r = check(&work, approved);
     kept.keep_if_replaced();
     let swapped_self = r.as_ref().is_ok_and(|m| m.contains("WinRust.exe"));
     if swapped_self {

@@ -54,7 +54,7 @@ It's gone from the right-click menu of the desktop and of folder backgrounds. Th
 
 ### A shorter taskbar menu
 
-Disk Cleaner, Safely Remove Hardware and Remove Windows junk no longer show when you right-click the taskbar. You can turn each one back on in Bar settings.
+Disk Cleaner, Safely Remove Hardware and Remove Windows junk no longer show when you right-click the taskbar. You can turn the first two back on in Bar settings. The third one belongs to purge, which is not inside.
 
 ### An installer of our own
 

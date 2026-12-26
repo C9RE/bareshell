@@ -60,13 +60,16 @@ fn run_steps(hwnd: HWND, steps: Vec<(usize, bool)>) {
     start(hwnd, "Getting ready", move |_| {
         FAILED.lock().unwrap().clear();
         let total = steps.len() as f32 + 0.5;
-        let mut added = vec![];
+        let (mut added, mut notes) = (vec![], vec![]);
         for (k, &(i, install)) in steps.iter().enumerate() {
             let name = PLUGINS[i].name;
             *JOB.lock().unwrap() = Job { doing: format!("{} {}", if install { "Installing" } else { "Removing" }, sentence(name)), done: (k as f32 + 0.5) / total };
             TAKEN.lock().unwrap().clear();
             let pinned = install && name == RUST_EXPLORER && winrust_common::policy::shell_is_gpo_managed(&winrust_common::policy::read_shell_policy());
-            let done = if pinned {
+            let stuck = !install && name == "topbar" && FAILED.lock().unwrap().iter().any(|f| !f.install && PLUGINS[f.i].name == RUST_EXPLORER);
+            let done = if stuck {
+                Err("The file manager is still there and needs it".to_string()) // without the bar its session has no taskbar at all
+            } else if pinned {
                 Err("The person who manages this PC has fixed which desktop it uses".to_string())
             } else if install {
                 install_plugin(i)
@@ -74,7 +77,10 @@ fn run_steps(hwnd: HWND, steps: Vec<(usize, bool)>) {
                 uninstall_plugin(i)
             };
             match done {
-                Ok(_) if install => added.push(i),
+                Ok(_) if install => {
+                    added.push(i);
+                    notes.extend(WARN.lock().unwrap().iter().cloned());
+                }
                 Ok(_) => {}
                 Err(why) => {
                     let gone = TAKEN.lock().unwrap().first().cloned();
@@ -90,7 +96,13 @@ fn run_steps(hwnd: HWND, steps: Vec<(usize, bool)>) {
         if !FAILED.lock().unwrap().is_empty() {
             return Page::Trouble;
         }
-        after(if update { finish_by_hand() } else { Ok(()) })
+        let next = after(if update { finish_by_hand() } else { Ok(()) });
+        let mut message = MESSAGE.lock().unwrap();
+        if message.is_empty() && !notes.is_empty() {
+            notes.dedup();
+            *message = format!("It works, but: {}", notes.join(". "));
+        }
+        next
     });
 }
 
@@ -121,11 +133,15 @@ fn check_again(added: Vec<usize>) {
         let undo = |i: usize| uninstall_plugin(i).map(drop).inspect_err(|e| log(&format!("{}: {e}", PLUGINS[i].name)));
         // without the bar the file manager's session has no taskbar: it goes first
         if let Some(x) = index(RUST_EXPLORER).filter(|&x| name == "topbar" && (PLUGINS[x].installed)()) {
-            let (did, why) = match undo(x) {
-                Ok(()) => (Did::Install, "It needs the taskbar".to_string()),
-                Err(e) => (Did::Update, e),
-            };
-            fail(x, true, did, None, why);
+            match undo(x) {
+                Ok(()) => fail(x, true, Did::Install, None, "It needs the taskbar".to_string()),
+                Err(e) => {
+                    // still there: taking out the rest of the bar too would leave its session with nothing
+                    fail(x, true, Did::Update, None, e);
+                    fail(i, true, Did::Install, Some(file), String::new());
+                    continue;
+                }
+            }
         }
         match undo(i) {
             Ok(()) => fail(i, true, Did::Install, Some(file), String::new()),
@@ -213,7 +229,7 @@ pub(super) unsafe fn press(hwnd: HWND, id: Id) {
                 Err(e) => after(Err(e)),
             }
         }),
-        Id::Changes => open_as_user(&format!("{}/latest", update::BASE)),
+        Id::Changes => { winrust_common::project::Link::News.open(); },
         Id::Security => open_as_user("windowsdefender://threat"),
         Id::Remove => go(hwnd, Page::AskRemove),
         Id::RemoveYes => start(hwnd, "Removing WinRust", |_| {
@@ -241,7 +257,7 @@ fn after(r: Result<(), String>) -> Page {
     home_page()
 }
 
-/// The installer runs elevated: explorer.exe opens the address as the person at the desktop.
-pub(crate) fn open_as_user(address: &str) {
+/// A page of a Windows app (not a web page: `project::open`), opened as the person at the desktop.
+fn open_as_user(address: &str) {
     let _ = Command::new(winrust_common::launch::system_program("explorer.exe")).arg(address).spawn();
 }

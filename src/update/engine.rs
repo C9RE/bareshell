@@ -21,6 +21,7 @@ pub(crate) struct ReleaseConfig<'a> {
     pub work: &'a Path,
     pub home: &'a Path,
     pub running_own: Option<&'a [u64]>,
+    pub left: Option<&'a str>, // somebody went back from this version: a silent run leaves it out
     pub approved: Option<&'a str>, // manual updates must match the version shown to the user
     pub key: &'a str,
 }
@@ -33,6 +34,7 @@ pub(crate) fn needs_update(name: &str, t: &Path, sha: &str) -> Result<bool, Stri
         Ok(b) => Ok(sha256_hex(&b) != sha),
         // a companion that a newer release added to an installed plugin (lives in the same folder as its host exe)
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(match name {
+            "WinRust.exe" => true, // an antivirus took it: without it version.txt would name a version that is not there
             "oxid-settings.exe" => t.parent().is_some_and(|d| d.join("topbar.exe").is_file()),
             "rs-wallpaper.exe" => t.parent().is_some_and(|d| d.join("rust-settings.exe").is_file()),
             _ => false,
@@ -121,6 +123,9 @@ pub(crate) fn check_release(
     let m = fetch_manifest(cfg.base, cfg.work, cfg.key, transport)?;
     if cfg.approved.is_some_and(|v| v != m.version) {
         return Err(winrust_common::t!("Версия изменилась. Проверьте снова.", "Release changed. Check again.", tw: "可用的版本已變更，請重新檢查更新。", uk: "Версія змінилася. Перевірте ще раз.", es: "La versión publicada cambió. Compruebe de nuevo.").into());
+    }
+    if cfg.left.is_some_and(|v| v == m.version) {
+        return Ok(String::new());
     }
     // Only a newer release replaces anything: an older signed manifest is a rollback attack, an equal one would
     // overwrite a local build of the same version.

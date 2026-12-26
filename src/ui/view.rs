@@ -159,6 +159,10 @@ pub(crate) struct Model {
     pub keep_search: bool,   // Windows Search stays on next to ours
     pub update: Update,
     pub tell: bool,
+    /// Updates install without asking (chosen in Settings).
+    pub silent: bool,
+    /// The installed version is one of ours: an update keeps it to go back to.
+    pub keeps: bool,
     pub previous: Option<String>,
     pub warn: String,
     pub doing: String,
@@ -324,10 +328,11 @@ fn installed(b: &mut Build, m: &Model) {
         Update::Looking => ("Looking for updates".to_string(), String::new(), 0),
         Update::None => ("WinRust is up to date".into(), "There is no newer version".into(), 0),
         Update::Failed(e) => ("Couldn't look for updates".into(), e.clone(), 0),
-        Update::Online(v) => (format!("WinRust {} is ready", bare(v)), "Your current version is kept, so you can go back".into(), 2),
+        Update::Online(v) => (format!("WinRust {} is ready", bare(v)), if m.keeps && !m.silent { "Your current version is kept, so you can go back" } else { "Your settings stay as they are" }.into(), 2),
         Update::Here => (format!("This installer has version {}", bare(&m.own)), "Your settings stay as they are".into(), 1),
     };
-    let top = b.group(126.0, &[(&title, &sub), ("Tell me about updates", "Nothing installs until you say so")]);
+    let (tell, told) = if m.silent { ("Update automatically", "New versions install by themselves") } else { ("Tell me about updates", "Nothing installs until you say so") };
+    let top = b.group(126.0, &[(&title, &sub), (tell, told)]);
     if buttons > 0 {
         let l = b.pill(Id::Update, "Update", Look::Primary, WIN_W - PAD - 16.0, top + ROW_H / 2.0, true);
         if buttons > 1 {
@@ -335,7 +340,7 @@ fn installed(b: &mut Build, m: &Model) {
             b.link(Id::Changes, "What changed", Look::Link, l - 18.0 - w, top + ROW_H / 2.0);
         }
     }
-    b.toggle(Id::Tell, m.tell, top, 1, "Tell me about updates");
+    b.toggle(Id::Tell, m.tell, top, 1, tell);
     let missing: Vec<&str> = PARTS.iter().zip(&m.have).filter(|(_, on)| !**on).map(|(p, _)| p.sentence).collect();
     let sub = match missing.as_slice() {
         [] => "Everything is installed".to_string(),
@@ -442,7 +447,7 @@ mod tests {
     use super::*;
 
     fn model(page: Page) -> Model {
-        Model { page, admin: true, any: false, version: "v1.0.0".into(), own: "v1.0.0".into(), based_on: "v0.8.9", picks: PARTS.map(|p| p.first), have: [false; 5], keep_search: false, update: Update::None, tell: true, previous: None, warn: "One\nTwo".into(), doing: "Installing the file manager".into(), progress: 0.4, failed: vec![], defender: true, message: String::new() }
+        Model { page, admin: true, any: false, version: "v1.0.0".into(), own: "v1.0.0".into(), based_on: "v0.8.9", picks: PARTS.map(|p| p.first), have: [false; 5], keep_search: false, update: Update::None, tell: true, silent: false, keeps: true, previous: None, warn: "One\nTwo".into(), doing: "Installing the file manager".into(), progress: 0.4, failed: vec![], defender: true, message: String::new() }
     }
     fn wide(s: &str, f: Font) -> f32 { s.chars().count() as f32 * f.spec().0 * 0.6 } // wider than the real letters
     fn failed(n: usize, taken: bool) -> Vec<Failed> {
