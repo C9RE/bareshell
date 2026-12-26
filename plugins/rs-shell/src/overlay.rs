@@ -247,6 +247,9 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
             // the bar will not stay up: give the system's taskbar (and, if we ended it, Explorer) back and stop
             if replace { give_back_shell(); } else { restore_taskbar(); }
             log("overlay: topbar keeps dying, system shell restored");
+            // the hotkey loop would keep this process, and with it the logon task, running: starting the task again (an
+            // update, the installer) would then do nothing and leave the user without our desktop
+            if replace { std::process::exit(0); }
             return;
         }
         log(&format!("topbar respawn -> {:?}", quiet(find_exe("topbar.exe")).spawn().map(|_| ()))); // a failed start counts as one of the tries
