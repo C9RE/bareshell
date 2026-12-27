@@ -68,6 +68,9 @@ pub fn check_label() -> &'static str {
 /// The address of that page.
 pub const UPDATES_PAGE: &str = "ms-settings:winrust-updates";
 
+/// What rust-settings is started with for it: the page, and a check at once.
+pub const UPDATES_ARG: &str = "winrust-updates";
+
 /// Opens a web page in the person's browser. The bar and the installer run elevated: from there the browser must not start
 /// elevated too, and `explorer.exe <address>` would leave an Explorer process behind.
 pub fn open(url: &str) -> bool {

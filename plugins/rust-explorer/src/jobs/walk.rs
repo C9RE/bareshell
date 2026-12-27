@@ -1,6 +1,6 @@
 use super::*;
 use crate::exact as fs;
-use std::{path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, Ordering::Relaxed}}};
+use std::{path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}}};
 use winrust_common::{t};
 use crate::undo::UndoAction;
 
@@ -8,7 +8,8 @@ use crate::undo::UndoAction;
 /// operation, and whether a failed job already changed the disk (so older undo entries must be blocked).
 /// `cut`: a cut that fully arrived, with its clipboard sequence number (the clipboard may be emptied now).
 /// `taken`: files taken out of an archive, to open (true) or for the clipboard.
-pub(crate) struct JobDone { pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub taken: Option<(Vec<PathBuf>, bool)> }
+/// `id`: which job it was (`last_started`): the message comes a moment after the job's end, when the next one may run.
+pub(crate) struct JobDone { pub id: u64, pub err: Option<String>, pub undo: Option<UndoAction>, pub invalidate_undo: bool, pub cut: Option<u32>, pub taken: Option<(Vec<PathBuf>, bool)> }
 
 pub(crate) enum JobProduct { Undo(UndoAction), Moved(UndoAction, u32), Partial(UndoAction, String, bool), Taken(Vec<PathBuf>, bool), Invalidate, None }
 
@@ -18,12 +19,18 @@ impl From<String> for JobError {
     fn from(message: String) -> Self { Self { message, invalidate_undo: false } }
 }
 
+static STARTED: AtomicU64 = AtomicU64::new(0);
+
+/// The number of the job started last. Asked on the window's own thread right after starting one.
+pub(crate) fn last_started() -> u64 { STARTED.load(Relaxed) }
+
 pub(super) fn begin(h: isize, what: String) -> Option<Arc<Progress>> {
     if RUNNING.swap(true, Relaxed) {
         // one job at a time; a confirmed delete or pack must not just vanish
         crate::warn(h as _, t!("Дождитесь окончания текущей операции и повторите.", "Wait for the running operation to finish, then try again.", ja: "実行中の操作が終わってから、もう一度お試しください。", pt: "Aguarde o término da operação atual e tente novamente.", zh: "请等待当前操作完成后重试。", es: "Espera a que termine la operación en curso y vuelve a intentarlo.", de: "Warten Sie, bis der laufende Vorgang beendet ist, und versuchen Sie es erneut.", fr: "Attendez la fin de l’opération en cours, puis réessayez.", tr: "Süren işlemin bitmesini bekleyip tekrar deneyin.", tw: "請等目前的作業完成後再試一次。", uk: "Дочекайтеся завершення поточної операції та повторіть спробу."));
         return None;
     }
+    STARTED.fetch_add(1, Relaxed);
     let p = Progress::new(what);
     LAST_CANCELLED.store(false, Relaxed);
     LAST_FAILED.store(false, Relaxed);
@@ -46,7 +53,7 @@ pub(super) fn complete(p: &Progress, failed: bool) {
     unsafe { crate::progress::job_ended(); }
 }
 
-pub(super) fn job_done(r: Result<JobProduct, JobError>) -> JobDone {
+pub(super) fn job_done(id: u64, r: Result<JobProduct, JobError>) -> JobDone {
     let (mut cut, mut taken) = (None, None);
     let (err, undo, invalidate_undo) = match r {
         Ok(JobProduct::Undo(undo)) => (None, Some(undo), false),
@@ -57,12 +64,13 @@ pub(super) fn job_done(r: Result<JobProduct, JobError>) -> JobDone {
         Ok(JobProduct::None) => (None, None, false),
         Err(e) => (Some(e.message), None, e.invalidate_undo),
     };
-    JobDone { err, undo, invalidate_undo, cut, taken }
+    JobDone { id, err, undo, invalidate_undo, cut, taken }
 }
 
 /// Runs a worker and posts its error and undo record back as WM_JOB.
 pub(super) fn spawn(h: isize, what: String, f: impl FnOnce(&Arc<Progress>) -> Result<JobProduct, JobError> + Send + 'static) -> bool {
     let Some(p) = begin(h, what) else { return false };
+    let id = last_started();
     let ticker = std::thread::spawn({
         let p = p.clone();
         move || {
@@ -79,7 +87,7 @@ pub(super) fn spawn(h: isize, what: String, f: impl FnOnce(&Arc<Progress>) -> Re
         let r = f(&p);
         complete(&p, matches!(r, Err(_) | Ok(JobProduct::Partial(..))));
         let _ = ticker.join();
-        let _ = crate::wm::JOB.post(h, job_done(r));
+        let _ = crate::wm::JOB.post(h, job_done(id, r));
     });
     true
 }

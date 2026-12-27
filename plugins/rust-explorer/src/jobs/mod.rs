@@ -265,7 +265,7 @@ pub(crate) use volume::{clear_seek_cache, drive_slot, seek_penalty, long_path};
 #[cfg(test)]
 use volume::{BIG, SEEK_CACHE, copy_file, copy_product};
 pub use walk::{free_name, can_fast_copy, clashes, is_folder_link, writable, same_volume};
-pub(crate) use walk::{JobDone, is_itself};
+pub(crate) use walk::{JobDone, is_itself, last_started};
 #[cfg(test)]
 use walk::{JobProduct, job_done, outermost, path_inside, walk, walk_in};
 
@@ -1155,7 +1155,7 @@ mod tests {
         let res = copy_now(&[one.clone(), two.clone()], &dst, true, &Progress::new(String::new()));
         let product = copy_product(res, Some(42));
         assert!(matches!(&product, Ok(JobProduct::Partial(UndoAction::Move(pairs), msg, true)) if *pairs == vec![(one.clone(), dst.join("one.txt"))] && msg.contains("two.txt")));
-        let done = job_done(product);
+        let done = job_done(1, product);
         assert!(done.invalidate_undo, "failed cleanup must place an undo barrier before the partial move");
         assert!(done.cut.is_none(), "cut clipboard must not be cleared on partial move failure");
         assert!(done.err.as_deref().is_some_and(|m| m.contains("two.txt")));
@@ -1164,7 +1164,7 @@ mod tests {
         // Only the locked file fails: no UndoAction is recorded, barrier is set, error is reported.
         let dst2 = d.join("dst2");
         fs::create_dir_all(&dst2).unwrap();
-        let done_none = job_done(copy_product(copy_now(std::slice::from_ref(&two), &dst2, true, &Progress::new(String::new())), Some(42)));
+        let done_none = job_done(2, copy_product(copy_now(std::slice::from_ref(&two), &dst2, true, &Progress::new(String::new())), Some(42)));
         drop(lock);
         assert!(done_none.invalidate_undo && done_none.undo.is_none() && done_none.cut.is_none());
         assert!(done_none.err.as_deref().is_some_and(|m| m.contains("two.txt")));

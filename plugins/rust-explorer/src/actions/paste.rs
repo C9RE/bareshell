@@ -49,14 +49,9 @@ struct Queued {
     async_drop: Option<u64>,
 }
 
-struct JobMeta {
-    after: AfterTransfer,
-    async_drop: Option<u64>,
-}
-
 thread_local! {
     static QUEUED: RefCell<Vec<Queued>> = const { RefCell::new(Vec::new()) };
-    static ACTIVE_JOB: RefCell<Option<JobMeta>> = const { RefCell::new(None) };
+    static JOB_DROPS: RefCell<std::collections::HashMap<u64, u64>> = RefCell::new(std::collections::HashMap::new()); // job -> the drop it carries out
     static CLOSING: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) }; // hidden until the jobs are done: idle ticks seen
     static CUT_PENDING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
@@ -84,7 +79,7 @@ pub(crate) fn start_transfer(
     let seq = cut.then_some(clipboard);
     if fast && !jobs::busy() {
         if jobs::copy(h as isize, paths, dir, seq) {
-            ACTIVE_JOB.set(Some(JobMeta { after, async_drop }));
+            if let Some(drop) = async_drop { JOB_DROPS.with_borrow_mut(|m| { m.insert(jobs::last_started(), drop); }); }
             if clipboard != 0 && cut { CUT_PENDING.set(clipboard); }
             true
         } else {
@@ -112,14 +107,10 @@ pub(crate) fn start_drop(h: HWND, paths: Vec<PathBuf>, dir: PathBuf, cut: bool, 
     start_transfer(h, paths, dir, cut, 0, after, async_drop);
 }
 
-/// Completes drop/fence metadata attached to a `jobs::copy` when `WM_JOB` arrives.
-pub(crate) fn finish_job_transfer(h: HWND, ok: bool) {
-    let Some(meta) = ACTIVE_JOB.take() else { return };
-    sh::end_async_drop(meta.async_drop, ok);
-    if let AfterTransfer::Fence(fence_hwnd) = meta.after {
-        fences::after_transfer(fence_hwnd as HWND);
-    }
-    let _ = h;
+/// WM_JOB of job `id`: a drag source that waits for its files hears that they are done.
+pub(crate) fn finish_job_transfer(id: u64, ok: bool) {
+    let drop = JOB_DROPS.with_borrow_mut(|m| m.remove(&id));
+    sh::end_async_drop(drop, ok);
 }
 
 /// Pastes what is on the system clipboard (files copied or cut here or in any other file manager).

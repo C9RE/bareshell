@@ -19,7 +19,7 @@ fn begin_async_drop(o: Option<&IDataObject>, eff: DROPEFFECT) -> Option<u64> {
     if !async_mode { return None; }
     unsafe { cap.StartOperation(None).ok()? };
     let id = NEXT_ASYNC_DROP.fetch_add(1, Ordering::Relaxed);
-    ASYNC_DROPS.with_borrow_mut(|m| { m.insert(id, (cap, eff)); });
+    ASYNC_DROPS.with_borrow_mut(|m| { m.insert(id, (cap, drop_return_effect(eff == DROPEFFECT_COPY, eff))); });
     Some(id)
 }
 
@@ -29,6 +29,15 @@ pub fn end_async_drop(id: Option<u64>, ok: bool) {
     let Some((cap, eff)) = ASYNC_DROPS.with_borrow_mut(|m| m.remove(&id)) else { return };
     let (hr, done_eff) = if ok { (S_OK, eff.0) } else { (E_FAIL, DROPEFFECT_NONE.0) };
     unsafe { let _ = cap.EndOperation(hr, None, done_eff); }
+}
+
+/// A file on its way out of an archive (7-Zip, WinRAR...) lies in the temporary folder, and the program it is dragged
+/// from deletes it as soon as the drop returns. One that cannot be told to wait has to be answered when all is done.
+fn from_temp(paths: &[PathBuf], temp: &std::path::Path) -> bool {
+    let full = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase();
+    let temp = full(temp);
+    let temp = std::path::Path::new(&temp);
+    paths.iter().any(|p| std::path::Path::new(&full(p)).starts_with(temp))
 }
 
 /// Hands a dropped file transfer to `target`'s UI loop and returns immediately so neither the drag source (`SHDoDragDrop`)
@@ -43,6 +52,10 @@ pub(crate) fn dispatch_drop(
     after: crate::actions::AfterTransfer,
 ) -> DROPEFFECT {
     let async_drop = begin_async_drop(o, eff);
+    if async_drop.is_none() && from_temp(&paths, &std::env::temp_dir()) {
+        let done = crate::actions::run_now(target as _, cut, paths, dir);
+        return if done { drop_return_effect(!cut, eff) } else { DROPEFFECT_NONE };
+    }
     let transfer = crate::actions::DropTransfer { paths, dir, cut, async_drop, after };
     if crate::wm::DROP_TRANSFER.post(target, transfer).is_ok() {
         drop_return_effect(!cut, eff)
@@ -97,6 +110,40 @@ mod async_drop_tests {
     }
 
     #[test]
+    fn files_out_of_an_archive_are_known_by_the_temporary_folder() {
+        let base = std::env::temp_dir().join(format!("rx-from-temp-{}", std::process::id()));
+        let (temp, home) = (base.join("Temp"), base.join("home"));
+        for d in [&temp, &home] { std::fs::create_dir_all(d).unwrap(); }
+        let (t, u) = (temp.join("7zO1"), home.join("a.txt"));
+        std::fs::create_dir_all(&t).unwrap();
+        std::fs::write(t.join("a.txt"), "x").unwrap();
+        std::fs::write(&u, "x").unwrap();
+        assert!(from_temp(&[t.join("a.txt")], &temp));
+        assert!(from_temp(&[u.clone(), PathBuf::from(t.join("a.txt").to_string_lossy().to_uppercase())], &temp));
+        assert!(!from_temp(&[u], &temp));
+        assert!(!from_temp(&[], &temp));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_source_that_cannot_wait_gets_its_answer_when_the_files_are_there() {
+        use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
+        unsafe { OleInitialize(None).unwrap() };
+        let base = std::env::temp_dir().join(format!("rx-drop-now-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (src, dst) = (base.join("7zO2"), base.join("dst"));
+        for d in [&src, &dst] { std::fs::create_dir_all(d).unwrap(); }
+        std::fs::write(src.join("a.txt"), "from an archive").unwrap();
+        let obj: IDataObject = MockAsyncData { async_mode: false, started: Default::default(), ended: Default::default() }.into();
+        let eff = dispatch_drop(0, Some(&obj), vec![src.join("a.txt")], dst.clone(), false, DROPEFFECT_COPY, crate::actions::AfterTransfer::Refresh);
+        std::fs::remove_dir_all(&src).unwrap(); // what 7-Zip does now
+        assert_eq!(eff, DROPEFFECT_COPY);
+        assert_eq!(std::fs::read_to_string(dst.join("a.txt")).unwrap(), "from an archive");
+        let _ = std::fs::remove_dir_all(&base);
+        unsafe { OleUninitialize() };
+    }
+
+    #[test]
     fn dispatch_drop_starts_and_finishes_async_capability_without_blocking() {
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -138,7 +185,7 @@ mod async_drop_tests {
         assert!(drop_req.cut);
         assert!(drop_req.async_drop.is_some());
         end_async_drop(drop_req.async_drop, true);
-        assert_eq!(ended.lock().unwrap().last().copied(), Some((S_OK, DROPEFFECT_MOVE.0)));
+        assert_eq!(ended.lock().unwrap().last().copied(), Some((S_OK, DROPEFFECT_NONE.0)), "a move is ours alone: the source must not delete what was skipped");
         unsafe { DestroyWindow(hwnd) };
     }
 }

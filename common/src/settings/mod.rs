@@ -120,6 +120,7 @@ fn own_page(uri: &str) -> Option<Own> {
         "ms-settings:appsfeatures" => Some(Own::Page("apps")),
         "ms-settings:windowsupdate" => Some(Own::Page("update")),
         "ms-settings:about" => Some(Own::Page("about")),
+        crate::project::UPDATES_PAGE => Some(Own::Page(crate::project::UPDATES_ARG)),
         "ms-settings:shortcuts" | "ms-settings:keyboardshortcuts" => Some(Own::Page("shortcuts")),
         _ => None,
     }
@@ -194,7 +195,13 @@ fn open_own_with(
     }
 }
 
+/// Our updates page is ours whatever "Win+I opens" says: Windows has no such page, and going there costs the desktop.
+fn ours(uri: &str, own: bool) -> bool {
+    own || uri == crate::project::UPDATES_PAGE
+}
+
 fn open_with(uri: &str, own: bool) {
+    let own = ours(uri, own);
     // with the desktop user's normal token: topbar runs elevated, and an elevated rust-settings would skip UAC on
     // security changes, leak elevation to its children, and break drag-and-drop via UIPI (#2822)
     if open_own_with(uri, own, own_exe, crate::launch::executable_args) {
@@ -289,6 +296,16 @@ mod tests {
         assert_eq!(own_page("ms-settings:shortcuts"), Some(Own::Page("shortcuts")));
         assert_eq!(own_page("ms-settings:easeofaccess"), None);
         assert_eq!(own_page("ms-settings:sound; calc"), None);
+    }
+
+    #[test]
+    fn check_for_updates_opens_our_settings_even_when_windows_own_are_chosen() {
+        let page = crate::project::UPDATES_PAGE;
+        assert!(super::ours(page, false));
+        assert!(!super::ours("ms-settings:display", false));
+        let mut seen = vec![];
+        assert!(open_own_with(page, super::ours(page, false), || Some(PathBuf::from("rust-settings.exe")), |_, args| { seen = args.iter().map(|s| s.to_string()).collect(); true }));
+        assert_eq!(seen, [crate::project::UPDATES_ARG]);
     }
 
     #[test]

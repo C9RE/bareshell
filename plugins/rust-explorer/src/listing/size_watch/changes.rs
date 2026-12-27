@@ -71,7 +71,7 @@ pub(super) fn observe(watch: &Watch, ready: impl FnOnce(), live: impl Fn() -> bo
         if let Some(start) = launch.take() { start(); }
         if ok == 0 { watch.overflow(); break; }
         loop {
-            if unsafe { GetOverlappedResultEx(handle, &op, &mut n, 200, 0) } != 0 { break; }
+            if unsafe { GetOverlappedResultEx(handle, &op, &mut n, 1000, 0) } != 0 { break; }
             match unsafe { GetLastError() } {
                 WAIT_TIMEOUT if live() => continue,
                 WAIT_TIMEOUT => {

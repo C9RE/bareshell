@@ -186,6 +186,7 @@ fn main() {
         if let Some(page) = start {
             goto(hwnd, page); // reads the page fresh and starts what it needs (a Wi-Fi scan, the Bluetooth lists)
         }
+        if arg1 == Some(winrust_common::project::UPDATES_ARG) { check_winrust_unelevated(); } // "Check for updates" in the bar's About
         SetTimer(hwnd, 2, 4000, None);
         SetTimer(hwnd, FILL_TIMER, 10, None);
         let mut m: MSG = std::mem::zeroed();
@@ -297,6 +298,7 @@ mod tests {
         assert_eq!((page_for("ms-settings:about"), page_for("more"), page_for("ms-settings:display"), page_for("")), (13, 0, 0, 0));
         assert_eq!(page_for("ms-settings:winrust"), WINRUST_UPDATE_PAGE);
         assert_eq!(page_for(winrust_common::project::UPDATES_PAGE), WINRUST_UPDATE_PAGE);
+        assert_eq!(start_page(Some(winrust_common::project::UPDATES_ARG)), Some(WINRUST_UPDATE_PAGE));
         assert_eq!(page_for("winrust-update://apply/v0.8.8"), WINRUST_UPDATE_PAGE);
         assert_eq!(page_for("ms-settings:windowsupdate"), WU_PAGE);
         assert_eq!(page_for("ms-settings:windowsdefender"), SECURITY_PAGE);

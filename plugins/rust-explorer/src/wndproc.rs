@@ -212,7 +212,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                 let done = wm::JOB.take(wp);
                 if done.invalidate_undo { record_unsupported(); }
                 if let Some(undo) = done.undo { arrived(&undo); record(undo); }
-                actions::finish_job_transfer(h, done.err.is_none() && !jobs::last_cancelled());
+                actions::finish_job_transfer(done.id, done.err.is_none() && !jobs::last_cancelled());
                 show_pasted(h);
                 ui::status_dirty(h);
                 if let Some(e) = done.err { MessageBoxW(h, w(&e).as_ptr(), w("Bareshell Explorer").as_ptr(), MB_ICONWARNING); }

@@ -66,6 +66,33 @@ fn unregister(id: u64) -> Option<Pending> {
     PENDING.with_borrow_mut(|m| m.remove(&id))
 }
 
+/// Asks about the names already taken in `dir`: what is left to do, and whether any name was taken. None = nothing.
+fn agreed(h: HWND, cut: bool, paths: Vec<PathBuf>, dir: &PathBuf) -> Option<(Vec<PathBuf>, bool)> {
+    let clash = dir.starts_with(sh::PORTABLE) || jobs::clashes(&paths, dir);
+    if cut || !clash || !dir.is_absolute() { return Some((paths, clash)); }
+    // a mixed tree or unknown metadata: keep Windows' original conflict/recovery UI
+    let Some(taken) = copy_conflicts::local(&paths, dir) else { return Some((paths, clash)) };
+    match copy_conflicts::prompt(h, &paths, dir, &taken) {
+        Ok(Some(keep)) if !keep.is_empty() => Some((keep.into_iter().map(|i| paths[i].clone()).collect(), clash)),
+        Ok(_) => None,
+        Err(e) => { warn(h, &e); None }
+    }
+}
+
+/// Copies or moves before it returns: for a drag source that takes its files away as soon as the drop is over (see
+/// `sh::drop_async`). true = all of it was done.
+pub(crate) fn run_now(h: HWND, cut: bool, paths: Vec<PathBuf>, dir: PathBuf) -> bool {
+    let Some((paths, clash)) = agreed(h, cut, paths, &dir) else { return false };
+    let plan = undo::paste_plan(&paths, &dir, clash);
+    let tracker = undo::copies::Tracker::default();
+    let outcome = sh::tracked_fileop(h, if cut { sh::Op::Move } else { sh::Op::Copy }, &paths, &dir, (!cut && !plan.is_empty()).then_some(&tracker));
+    let (done, undo, invalidate_undo) = undo::classify_shell_outcome(&outcome, cut, paths.len(), plan, &tracker);
+    if invalidate_undo { record_unsupported(); }
+    if let Some(action) = undo { arrived(&action); record(action); }
+    unsafe { PostMessageW(h, WM_APP, 0, 0) };
+    done
+}
+
 /// Runs a Shell copy/move (`sh::fileop`) on a background STA worker thread.
 /// Flat regular-file copy conflicts are prompted first (matching `copy_conflicts`); folder merges,
 /// UAC elevation, portable transfers, and multi-GB copies execute off the UI thread.
@@ -78,20 +105,7 @@ pub(crate) fn start_fileop(
     after: AfterTransfer,
     async_drop: Option<u64>,
 ) -> bool {
-    let clash = dir.starts_with(sh::PORTABLE) || jobs::clashes(&paths, &dir);
-    let paths = if !cut && clash && dir.is_absolute() {
-        if let Some(taken) = copy_conflicts::local(&paths, &dir) {
-            match copy_conflicts::prompt(h, &paths, &dir, &taken) {
-                Ok(Some(keep)) if !keep.is_empty() => keep.into_iter().map(|i| paths[i].clone()).collect(),
-                Ok(_) => { sh::end_async_drop(async_drop, false); return false; }
-                Err(e) => { warn(h, &e); sh::end_async_drop(async_drop, false); return false; }
-            }
-        } else {
-            paths // a mixed tree or unknown metadata: keep Windows' original conflict/recovery UI
-        }
-    } else {
-        paths
-    };
+    let Some((paths, clash)) = agreed(h, cut, paths, &dir) else { sh::end_async_drop(async_drop, false); return false };
     let plan = undo::paste_plan(&paths, &dir, clash);
     let pidls = sh::marshal_portable(&paths, &dir);
     let id = register(clipboard, after, async_drop);
