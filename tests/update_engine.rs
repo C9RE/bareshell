@@ -239,6 +239,10 @@ fn a_winrust_exe_that_an_antivirus_took_is_put_back() {
     let cfg = ReleaseConfig { base, work: &work, home: &home, running_own: None, key: &pubkey, left: None, approved: None };
     check_release(&cfg, &transport, &|name: &str| vec![home.join(name)], &copy_place).unwrap();
     assert_eq!(fs::read(home.join("WinRust.exe")).unwrap(), b"new");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn first_upgrade_seeds_plugins_marker_before_advancing_version_txt() {
     let root = temp_root("plugins-seed");
     let (work, home, bar) = (root.join("work"), root.join("home"), root.join("topbar"));

@@ -70,7 +70,7 @@ unsafe fn draw(dc: HDC, w: i32, hgt: i32) {
     if state == Some(false) {
         let b = retry_rect();
         rr(g, b, 18, if hover == Some(Hit::Retry) { mix(acc, txt, 0.18) } else { acc });
-        text(dc, fonts[F_BUTTON], bg, rect(b), t!("Повторить", "Retry", ar: "إعادة المحاولة", ja: "再試行", pt: "Tentar novamente", zh: "重试", cs: "Zkusit znovu", es: "Reintentar", de: "Erneut versuchen", fr: "Réessayer", tr: "Yeniden dene", tw: "重試", ko: "다시 시도", uk: "Повторити", pl: "Ponów próbę"), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        text(dc, fonts[F_BUTTON], bg, rect(b), t!("Повторить", "Retry", ja: "再試行", pt: "Tentar novamente", zh: "重试", cs: "Zkusit znovu", es: "Reintentar", de: "Erneut versuchen", fr: "Réessayer", tr: "Yeniden dene", tw: "重試", ko: "다시 시도", uk: "Повторити"), DT_SINGLELINE | DT_VCENTER | DT_CENTER);
     }
     for (k, row) in vis.iter().enumerate() {
         let r = card_rect(k, scroll);
