@@ -64,3 +64,30 @@ pub(crate) fn lnk_target_name(cmd: &str) -> Option<String> {
     target.rsplit(['\\', '/']).next().filter(|n| !n.is_empty()).map(str::to_lowercase)
 }
 
+/// Starts a Startup folder shortcut as Explorer does (its arguments, folder and window state), without the console window and
+/// the "no app for this file" box of `cmd /c start`. False = `cmd` is no shortcut, or
+/// we run as administrator (then it starts the way it did before).
+pub(crate) fn launch_shortcut(cmd: &str) -> bool {
+    let raw = cmd.trim().trim_matches('"').to_string();
+    if !raw.to_ascii_lowercase().ends_with(".lnk") || winrust_common::launch::elevated() { return false; }
+    // on its own thread: a slow target (a network drive) must not hold up the next program
+    std::thread::spawn(move || crate::shell::log(&format!("start shortcut {raw} -> {}", shell_open_quiet(&raw))));
+    true
+}
+
+fn shell_open_quiet(path: &str) -> bool {
+    use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+    let file = crate::shell::wide(path);
+    unsafe {
+        let com = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) >= 0;
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+        info.lpFile = file.as_ptr();
+        info.nShow = windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let ok = ShellExecuteExW(&mut info) != 0;
+        if com { CoUninitialize(); }
+        ok
+    }
+}
