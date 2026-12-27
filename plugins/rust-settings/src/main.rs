@@ -296,6 +296,7 @@ mod tests {
         assert_eq!(gb(16 << 30), "16.0 GB");
         assert_eq!((page_for("ms-settings:about"), page_for("more"), page_for("ms-settings:display"), page_for("")), (13, 0, 0, 0));
         assert_eq!(page_for("ms-settings:winrust"), WINRUST_UPDATE_PAGE);
+        assert_eq!(page_for(winrust_common::project::UPDATES_PAGE), WINRUST_UPDATE_PAGE);
         assert_eq!(page_for("winrust-update://apply/v0.8.8"), WINRUST_UPDATE_PAGE);
         assert_eq!(page_for("ms-settings:windowsupdate"), WU_PAGE);
         assert_eq!(page_for("ms-settings:windowsdefender"), SECURITY_PAGE);

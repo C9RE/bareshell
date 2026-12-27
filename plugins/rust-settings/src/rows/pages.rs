@@ -161,6 +161,7 @@ pub(crate) fn pages_for(build: impl Fn(usize) -> bool) -> Vec<Page> {
                     Row::Info(t!("На основе WinRust", "Based on WinRust", ja: "ベースの WinRust", pt: "Baseado no WinRust", zh: "基于 WinRust", es: "Basado en WinRust", de: "Basiert auf WinRust", fr: "Basé sur WinRust", tr: "Temel alınan WinRust", tw: "以 WinRust 為基礎", ko: "기반 WinRust", uk: "На основі WinRust").into(), winrust_common::project::based_on().into()),
                     Row::Info(t!("Сборка", "Made by", ja: "作成", pt: "Feito por", zh: "制作", es: "Hecho por", de: "Erstellt von", fr: "Réalisé par", tr: "Yapan", tw: "製作", ko: "제작", uk: "Збірка від").into(), "C9RE".into()),
                 ]);
+                rows.push(Row::Item(winrust_common::project::check_label().into(), String::new(), Cmd::Updates));
                 rows.extend(winrust_common::project::Link::ALL.map(|l| Row::Item(l.label().into(), l.hint(), Cmd::Web(l))));
                 rows
             }),

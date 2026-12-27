@@ -70,11 +70,12 @@ pub(super) unsafe extern "system" fn edit_proc(h: HWND, msg: u32, wp: WPARAM, lp
 }
 
 #[test]
-fn ctrl_a_selects_the_custom_dns_text() {
+fn ctrl_a_selects_the_whole_prompt() {
     unsafe {
-        open_prompt(HWND_MESSAGE, Prompt::Dns("192.0.2.1, 192.0.2.2".into()));
+        open_prompt(HWND_MESSAGE, Prompt::NightSchedule);
         let h = APP.with_borrow(|a| a.edit as HWND);
         assert!(!h.is_null());
+        SendMessageW(h, WM_SETTEXT, 0, wide("21:00-07:00").as_ptr() as LPARAM);
         SendMessageW(h, EM_SETSEL, 4, 4); // move the caret off the initial selection
         SendMessageW(h, WM_CHAR, 1, 1); // Ctrl+A
         SendMessageW(h, WM_CHAR, b'9' as usize, 1);

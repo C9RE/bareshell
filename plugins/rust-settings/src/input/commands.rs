@@ -78,6 +78,10 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
             look::reset_colors();
             InvalidateRect(hwnd, null(), 0);
         }
+        Cmd::Updates => {
+            goto(hwnd, WINRUST_UPDATE_PAGE);
+            check_winrust_unelevated();
+        }
         Cmd::Web(link) => _ = link.open(),
         Cmd::UiFont => {
             let cur = winrust_common::style::ui_face();

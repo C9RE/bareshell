@@ -164,6 +164,8 @@ pub(crate) enum Cmd {
     /// Removes a video file owned by WinRust after a second click.
     RemoveVideo(String),
     ResetColors,
+    /// The updates page, looking for a newer version at once.
+    Updates,
     /// One of the project's pages on the web.
     Web(winrust_common::project::Link),
     UiFont,

@@ -60,6 +60,14 @@ impl Link {
     }
 }
 
+/// The About pages' way to the updates page of Settings.
+pub fn check_label() -> &'static str {
+    t!("Проверить наличие обновлений", "Check for updates", ja: "更新プログラムのチェック", pt: "Verificar atualizações", zh: "检查更新", es: "Buscar actualizaciones", de: "Nach Updates suchen", fr: "Rechercher des mises à jour", tr: "Güncellemeleri denetle", tw: "檢查更新", uk: "Перевірити наявність оновлень")
+}
+
+/// The address of that page.
+pub const UPDATES_PAGE: &str = "ms-settings:winrust-updates";
+
 /// Opens a web page in the person's browser. The bar and the installer run elevated: from there the browser must not start
 /// elevated too, and `explorer.exe <address>` would leave an Explorer process behind.
 pub fn open(url: &str) -> bool {
