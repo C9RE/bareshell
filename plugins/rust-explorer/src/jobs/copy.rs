@@ -13,6 +13,8 @@ use windows_sys::Win32::Foundation::ERROR_REQUEST_ABORTED;
 pub(super) enum Copied {
     Moved(Vec<(PathBuf, PathBuf)>),
     Copies(Vec<crate::undo::copies::CopyRecord>),
+    /// Copied, but folder links inside were left out (the first one).
+    WithoutLink(Vec<crate::undo::copies::CopyRecord>, PathBuf),
     Cancelled,
     /// A move cancelled after the copy finished: `moved` items were already removed from the source and stay at the
     /// destination; every other item is still at its source and its destination copy was removed again.
@@ -259,7 +261,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
             rollback(&tops, &entries);
             return Ok(Copied::Cancelled);
         }
-        if let Some(l) = skipped_link.or_else(|| from.iter().find(|s| is_folder_link(s)).cloned()) {
+        if let Some(l) = skipped_link.clone().or_else(|| from.iter().find(|s| is_folder_link(s)).cloned()) {
             return Err((tf!("Скопировано, но ссылки на папки не переносятся: {}", "Copied, but folder links are not moved: {}", ja: "コピーしましたが、フォルダー リンクは移動されません: {}", pt: "Copiado, mas links de pasta não são movidos: {}", zh: "已复制，但文件夹链接不会移动：{}", es: "Copiado, pero los vínculos a carpetas no se mueven: {}", de: "Kopiert, aber Ordnerverknüpfungen werden nicht verschoben: {}", fr: "Copié, mais les liens de dossier ne sont pas déplacés : {}", tr: "Kopyalandı, ancak klasör bağlantıları taşınmaz: {}", tw: "已複製，但資料夾連結不會移動：{}", uk: "Скопійовано, але посилання на теки не переносяться: {}", l.display()) + t!("\nИз источника ничего не удалено.", "\nNothing was deleted from the source.", ja: "\nコピー元からは何も削除されていません。", pt: "\nNada foi excluído da origem.", zh: "\n源位置未删除任何内容。", es: "\nNo se eliminó nada del origen.", de: "\nAus der Quelle wurde nichts gelöscht.", fr: "\nRien n’a été supprimé de la source.", tr: "\nKaynaktan hiçbir şey silinmedi.", tw: "\n來源未刪除任何項目。", uk: "\nІз джерела нічого не видалено.")).into());
         }
     }
@@ -282,7 +284,8 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
         }
         return finish_move(&tops, &entries, p);
     }
-    Ok(Copied::Copies(tracker.finish(tops)))
+    let copies = tracker.finish(tops);
+    Ok(match skipped_link { Some(link) => Copied::WithoutLink(copies, link), None => Copied::Copies(copies) })
     })();
     result.map_err(|MoveError { message, moved }| CopyError { message, invalidate_undo: mutated.load(Relaxed), moved })
 }

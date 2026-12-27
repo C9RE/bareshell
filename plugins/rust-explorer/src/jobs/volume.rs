@@ -3,7 +3,7 @@ use super::copy::{Copied, CopyError, copy_now};
 use super::walk::{JobError, JobProduct, spawn};
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU8, AtomicU32, Ordering::Relaxed}}};
-use winrust_common::{t};
+use winrust_common::{t, tf};
 use crate::in_use;
 use crate::undo::UndoAction;
 
@@ -234,6 +234,10 @@ pub(super) fn copy_file(src: &Path, dst: &Path, size: u64, unbuffered: bool, p: 
 pub(super) fn copy_product(result: Result<Copied, CopyError>, cut: Option<u32>) -> Result<JobProduct, JobError> {
     let pairs = match result {
         Ok(Copied::Copies(items)) => return Ok(if items.is_empty() { JobProduct::None } else { JobProduct::Undo(UndoAction::Copy(items)) }),
+        Ok(Copied::WithoutLink(items, link)) => {
+            let note = tf!("Скопировано, но ссылки на папки внутри пропущены: {}", "Copied, but linked folders inside were left out: {}", ja: "コピーしましたが、中のフォルダー リンクは除外されました: {}", pt: "Copiado, mas os links de pasta internos foram ignorados: {}", zh: "已复制，但其中的文件夹链接未复制：{}", es: "Copiado, pero se omitieron los vínculos a carpetas del interior: {}", de: "Kopiert, aber enthaltene Ordnerverknüpfungen wurden ausgelassen: {}", fr: "Copié, mais les liens de dossier à l’intérieur ont été ignorés : {}", tr: "Kopyalandı, ancak içindeki klasör bağlantıları atlandı: {}", tw: "已複製，但其中的資料夾連結未複製：{}", uk: "Скопійовано, але посилання на теки всередині пропущено: {}", link.display());
+            return if items.is_empty() { Err(note.into()) } else { Ok(JobProduct::Partial(UndoAction::Copy(items), note, false)) };
+        }
         Ok(Copied::Moved(pairs)) => pairs,
         Ok(Copied::Cancelled) => return Ok(JobProduct::Invalidate), // the destination was rolled back, the list just refreshes
         Ok(Copied::PartiallyMoved(moved)) => return Ok(JobProduct::Undo(UndoAction::Move(moved))), // the items already moved stay undoable

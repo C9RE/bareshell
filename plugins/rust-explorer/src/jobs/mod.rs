@@ -613,6 +613,25 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_tells_about_folder_links_it_left_out() {
+        use std::os::windows::process::CommandExt;
+        let d = tmp("copylink");
+        let (src, dst, other) = (d.join("src"), d.join("dst"), d.join("other"));
+        for f in [&src, &dst, &other] { fs::create_dir_all(f).unwrap(); }
+        fs::write(src.join("a.txt"), b"a").unwrap();
+        let link = src.join("link");
+        let ok = std::process::Command::new("cmd").creation_flags(0x0800_0000).args(["/c", "mklink", "/J"]).arg(&link).arg(&other).output().unwrap().status.success();
+        assert!(ok, "mklink /J");
+        let result = copy_now(std::slice::from_ref(&src), &dst, false, &Progress::new(String::new()));
+        assert!(matches!(&result, Ok(Copied::WithoutLink(_, l)) if *l == link), "{result:?}");
+        assert_eq!(fs::read(dst.join("src").join("a.txt")).unwrap(), b"a");
+        let Ok(walk::JobProduct::Partial(crate::UndoAction::Copy(items), note, false)) = volume::copy_product(result, None) else { panic!("copied, undoable and with a note") };
+        assert!(!items.is_empty() && note.contains("link"), "{note}");
+        let _ = fs::remove_dir(&link);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn files_deeper_than_max_path_are_copied() {
         let d = tmp("longpath");
         // the folder names alone are 200 characters, so both sides pass MAX_PATH (260) wherever the temp folder is
