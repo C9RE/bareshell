@@ -252,7 +252,7 @@ mod bar_tests {
             SendMessageW(sw, WM_MOUSEMOVE, 0, first_card);
             assert_eq!(SW.with_borrow(|(_, i)| *i), 0, "hover still picks a window when enabled");
             opt.store(1, Relaxed);
-            alt_tab(false);
+            alt_tab(false, false);
 
             let close = SW_CARDS.with_borrow(|(cards, _)| thumbs::close_rect(&cards[0]));
             let at_close = ((close.top + 2) << 16 | (close.left + 2)) as isize;
