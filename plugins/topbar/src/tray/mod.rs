@@ -1,10 +1,12 @@
 //! topbar: tray (split out of main.rs; shares its items through `super::*`).
 use super::*;
 
+mod delivery;
 pub(super) mod hover;
 mod msg;
 mod proc;
 mod order;
+mod reserve;
 #[cfg(test)]
 mod tray_tests;
 
@@ -29,6 +31,9 @@ pub(super) unsafe fn create_host() {
     let host = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, tc.as_ptr(), null(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), hi, null());
     HOST.set(host);
     HOST_HWND.store(host as isize, Relaxed);
+    if !host.is_null() {
+        reserve::start_if_requested();
+    }
     // The bar may run elevated while apps and explorer do not; UIPI would drop their messages to us (icon data).
     for m in [WM_COPYDATA, SET_OVERLAY, THUMBBAR_ADD, THUMBBAR_UPDATE, DESKTOP_SWIPE, SH_MSG.get()] {
         ChangeWindowMessageFilterEx(host, m, MSGFLT_ALLOW, null_mut());
