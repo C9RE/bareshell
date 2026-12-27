@@ -66,7 +66,14 @@ pub fn open(url: &str) -> bool {
     if !crate::proc::elevated() {
         return launch::url(url);
     }
-    url.starts_with("https://") && launch::executable_args(launch::system_program("rundll32.exe").as_ref(), &["url.dll,FileProtocolHandler", url])
+    handler_args(url).is_some_and(|args| launch::executable_cmdline(launch::system_program("rundll32.exe").as_ref(), &args))
+}
+
+/// What rundll32 gets to open `url`. It reads its command line itself: with quotes round `url.dll,FileProtocolHandler` it finds
+/// no function, opens nothing and still reports success. So nothing is quoted, and an address that would need it is refused.
+fn handler_args(url: &str) -> Option<String> {
+    let plain = url.starts_with("https://") && !url.contains(|c: char| c == '"' || c.is_whitespace() || c.is_control());
+    plain.then(|| format!("url.dll,FileProtocolHandler {url}"))
 }
 
 #[cfg(test)]
@@ -80,6 +87,12 @@ mod tests {
         }
         assert_eq!(Link::Site.url(), "https://bareshell.app");
         assert_eq!(Link::Original.url(), "https://github.com/HuhDept/WinRust");
+        for l in Link::ALL {
+            assert_eq!(handler_args(&l.url()), Some(format!("url.dll,FileProtocolHandler {}", l.url())), "{l:?}"); // no quotes: rundll32 opens nothing then
+        }
+        assert_eq!(handler_args("https://a.b/c d"), None);
+        assert_eq!(handler_args("https://a.b/\"x"), None);
+        assert_eq!(handler_args("file:///c:/x.exe"), None);
         assert!(based_on().split('.').all(|p| p.parse::<u32>().is_ok()));
     }
 }

@@ -171,8 +171,9 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
                     // like the Windows taskbar: the active app's button minimizes it, a minimized one restores, any other raises
                     let fg = GetForegroundWindow();
                     // the button's cached list can miss a window the app made or swapped while in front (#2211):
-                    // when it does, ask whether the foreground window is still the button's app by identity
-                    let active = wins.contains(&fg) || (!fg.is_null() && same_app_window(fg, w));
+                    // when it does, ask whether the foreground window is still the button's app by identity.
+                    // Never the desktop: it is the file manager's program too, and a click on Files minimized it with all its icons
+                    let active = wins.contains(&fg) || (!fg.is_null() && !winrust_common::desktop::is_desktop(fg) && same_app_window(fg, w));
                     toggle_window(w, fg, active && IsIconic(fg) == 0);
                 }
                 _ => {}
