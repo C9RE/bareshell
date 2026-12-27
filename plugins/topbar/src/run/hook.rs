@@ -2,7 +2,7 @@
 
 use super::*;
 use super::desktops::lock_pressed;
-use super::hook_match::{chord_needs_masked_release, held_after, should_swallow_win_down, touchpad_search_tap};
+use super::hook_match::{chord_needs_masked_release, held_after, is_win_mask_vk, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap};
 use super::hook_shortcuts::handle_shortcuts;
 use super::synth::{note_suppress, queue_mask, queue_release, remote_win, should_probe_win, track_alt_key, track_win_key};
 
@@ -69,8 +69,8 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
         if k.vkCode == 0xE8 && k.dwExtraInfo == PROBE_TAG {
             return CallNextHookEx(null_mut(), n, w, l);
         }
-        // 0xE8 means "Win was used"
-        if k.vkCode == 0xE8 && down0 {
+        // 0xE8 (Windows, Bareshell) or 0xFF (PowerToys, AutoHotkey) means "Win was used"
+        if is_win_mask_vk(k.vkCode, down0) {
             WIN_ALONE.store(false, Relaxed);
         }
         let injected = k.flags & LLKHF_INJECTED != 0;
@@ -191,10 +191,11 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                         return 1;
                     }
                     // a protected game blocks SendInput: then no 0xE8 can keep the stock Start shut, so Win is swallowed
-                    // unless Windows already holds this Win key stuck down (then the real press+release must clear it, #3152)
-                    if should_probe_win(FULLSCREEN.load(Relaxed), SENDINPUT_BLOCKED.load(Relaxed), already_down) {
+                    // while Explorer runs, unless Windows already holds this Win key stuck down (#3152, #3941)
+                    let explorer_up = EXPLORER_UP.load(Relaxed);
+                    if should_probe_win(FULLSCREEN.load(Relaxed), SENDINPUT_BLOCKED.load(Relaxed), already_down, explorer_up) {
                         let blocked = SENDINPUT_BLOCKED.load(Relaxed);
-                        if should_swallow_win_down(blocked, GetAsyncKeyState(k.vkCode as i32) < 0) {
+                        if should_swallow_win_down(blocked, GetAsyncKeyState(k.vkCode as i32) < 0, explorer_up) {
                             SWALLOWED_WIN.fetch_or(win_bit, Relaxed);
                             return 1;
                         }
@@ -215,12 +216,13 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                     // everything else (our own hook skips it: injected). A Win+key chord never reaches here: the key down
                     // clears WIN_ALONE before the release.
                     let queued = queue_release(k.vkCode as u16, true);
-                    if queued {
-                        note_suppress(true);
+                    note_suppress(queued);
+                    if should_open_start_on_win_up(queued, EXPLORER_UP.load(Relaxed)) {
                         PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
-                        return 1; // otherwise (UIPI/blocked, queue full, or worker unavailable) let the real release through without double Start
                     }
-                    note_suppress(false);
+                    if queued {
+                        return 1; // otherwise (UIPI/blocked, queue full, or worker unavailable) let the real release through
+                    }
                 } else if chord_needs_masked_release(CHORD_NEEDS_E8.swap(false, Relaxed), WIN_SESSION.load(Relaxed), WIN_MASKED_SESSION.load(Relaxed)) {
                     // If a chord's 0xE8 has not landed yet (or failed while a protected window had focus), mask atomically.
                     if queue_release(k.vkCode as u16, true) {
