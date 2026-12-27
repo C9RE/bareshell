@@ -142,8 +142,8 @@ pub(super) unsafe fn sw_remove_window(w: HWND) {
         Some(v.is_empty())
     });
     if empty == Some(true) {
-        alt_done(true);
         SWITCHING.store(false, Relaxed);
+        alt_done(true);
     } else if empty == Some(false) {
         sw_layout(SWWND.get());
         InvalidateRect(SWWND.get(), null(), 0);
@@ -221,6 +221,7 @@ pub(super) unsafe fn alt_done(cancel: bool) {
     if let Some((c, fg)) = SW_CLIP.take() {
         if GetForegroundWindow() == fg { ClipCursor(&c); }
     }
+    update_remote_fg(GetForegroundWindow());
 }
 
 pub(super) unsafe extern "system" fn sw_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {

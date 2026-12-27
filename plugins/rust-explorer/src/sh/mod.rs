@@ -36,7 +36,7 @@ pub(crate) use menu_util::{strip_system_zip, top_windows, keep_on_screen};
 
 pub use menu::show;
 #[cfg(test)]
-pub use menu::menu_dump;
+pub use menu_util::menu_dump;
 
 pub use drop_util::{drag, takes_files, open_with_files, create_shortcut, write_shortcut};
 pub use drop_async::end_async_drop;

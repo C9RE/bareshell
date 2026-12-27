@@ -1,6 +1,8 @@
 use std::{cell::RefCell, ffi::c_void, mem::size_of, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, UI::{Shell::*, WindowsAndMessaging::*}}};
 use super::fileop::wide;
+#[cfg(test)]
+use super::clip::{selection_ui, ui};
 
 pub(super) const CMIC_MASK_ASYNCOK: u32 = 0x0010_0000;
 pub(super) const CMIC_MASK_NOASYNC: u32 = 0x0000_0100;
@@ -190,4 +192,67 @@ pub(super) unsafe fn invoke_shell_verb(cm: &IContextMenu, hwnd: HWND, id: i32, p
     let res = unsafe { cm.InvokeCommand(&ci as *const _ as *const CMINVOKECOMMANDINFO) };
     if res.is_ok() { keep_on_screen(before); }
     res
+}
+
+#[test]
+fn mixed_desktop_selection_keeps_same_named_files_distinct() {
+    use std::fs;
+    use super::drop_util::hdrop_paths;
+    use windows::Win32::System::Com::IDataObject;
+
+    super::init();
+    let root = std::env::temp_dir().join(format!("rx-mixed-desktop-{}", std::process::id()));
+    let paths = [root.join("user").join("same.txt"), root.join("public").join("same.txt")];
+    for path in &paths {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"desktop selection fixture").unwrap();
+    }
+    unsafe {
+        let data: IDataObject = selection_ui(HWND::default(), &paths, true).unwrap();
+        let selected = hdrop_paths(&data).unwrap();
+        let cm: IContextMenu = selection_ui(HWND::default(), &paths, true).unwrap();
+        let menu = CreatePopupMenu().unwrap();
+        let loaded = cm.QueryContextMenu(menu, 0, 1, 0x7FFF, CMF_NORMAL);
+        let menu_items = GetMenuItemCount(Some(menu));
+        DestroyMenu(menu).unwrap();
+        // the shell answers with long names, TEMP may be a short one (RUNNER~1 on CI)
+        let real = |v: &[PathBuf]| { let mut v: Vec<PathBuf> = v.iter().map(|p| fs::canonicalize(p).unwrap()).collect(); v.sort(); v };
+        let (got, want) = (real(&selected), real(&paths));
+        let search: IDataObject = selection_ui(HWND::default(), &paths, false).unwrap();
+        let search = real(&hdrop_paths(&search).unwrap());
+        fs::remove_dir_all(root).unwrap();
+        assert_eq!(got, want);
+        assert_eq!(search, want);
+        loaded.ok().unwrap();
+        assert!(menu_items > 0);
+    }
+}
+
+#[cfg(test)]
+pub fn menu_dump(paths: &[PathBuf]) -> Vec<String> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetMenuItemCount, GetMenuItemID, GetMenuStringW, GetSubMenu, MF_BYPOSITION};
+    fn walk(cm2: Option<&IContextMenu2>, m: HMENU, depth: usize, out: &mut Vec<String>) {
+        unsafe {
+            strip_system_zip(m);
+            for i in 0..GetMenuItemCount(Some(m)).max(0) as u32 {
+                let mut b = [0u16; 256];
+                let n = GetMenuStringW(m, i, Some(&mut b), MF_BYPOSITION);
+                out.push(format!("{}{} (id {})", "  ".repeat(depth), String::from_utf16_lossy(&b[..n.max(0) as usize]), GetMenuItemID(m, i as i32)));
+                let sub = GetSubMenu(m, i as i32);
+                if !sub.is_invalid() {
+                    if let Some(c2) = cm2 { let _ = c2.HandleMenuMsg(0x0117, WPARAM(sub.0 as usize), LPARAM(0)); }
+                    walk(cm2, sub, depth + 1, out);
+                }
+            }
+        }
+    }
+    let mut out = vec![];
+    unsafe {
+        let cm: IContextMenu = ui(HWND::default(), paths).unwrap();
+        let menu = CreatePopupMenu().unwrap();
+        cm.QueryContextMenu(menu, 0, 1, 0x7FFF, CMF_NORMAL).ok().unwrap();
+        let cm2 = cm.cast::<IContextMenu2>().ok();
+        walk(cm2.as_ref(), menu, 0, &mut out);
+    }
+    out
 }
