@@ -4,6 +4,7 @@
 use super::*;
 
 thread_local! {
+    static TASKBAR_SHOWS: Cell<(u64, u32)> = const { Cell::new((0, 0)) };
     pub(super) static APP_FG: Cell<HWND> = const { Cell::new(null_mut()) }; // last foreground window that is not ours: the language button acts on it
 }
 
@@ -62,6 +63,24 @@ unsafe fn center_open_with_once(ev: u32, w: HWND) {
     }
 }
 
+// Explorer can show its taskbar again after each hide. Allow three fast refreshes per
+// one-second window, then let the regular timer sweep handle the rest of the burst.
+fn allow_taskbar_refresh(now: u64) -> bool {
+    let (start, count) = TASKBAR_SHOWS.get();
+    if count == 0 || now.saturating_sub(start) >= 1_000 {
+        TASKBAR_SHOWS.set((now, 1));
+    } else if count < 3 {
+        TASKBAR_SHOWS.set((start, count + 1));
+    } else {
+        return false;
+    }
+    true
+}
+
+fn needs_refresh(ev: u32, relevant: bool, pending: bool, closing: bool, taskbar_show: impl FnOnce() -> bool) -> bool {
+    !pending && (relevant || (ev == 0x8002 && !closing && taskbar_show()))
+}
+
 /// Window events (WINEVENT_OUTOFCONTEXT: delivered on the bar's thread inside GetMessageW). Instead of enumerating every
 /// window twice a second, the bar looks again ~30 ms after something that can change a button happened.
 pub(super) unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Accessibility::HWINEVENTHOOK, ev: u32, w: HWND, id: i32, child: i32, _: u32, _: u32) {
@@ -115,7 +134,14 @@ pub(super) unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Access
         0x800C => if known() { uncombine() } else { top() },            // title set: update labels or add a newly titled window
         _ => top() || known(),       // created, shown, hidden, cloaked, uncloaked, minimized, restored
     };
-    if relevant && !WIN_DIRTY.replace(true) {
+    // A taskbar can be a tool window with no button. Timer 8 also re-hides the bars we replace.
+    if needs_refresh(ev, relevant, WIN_DIRTY.get(), CLOSING.load(Relaxed), || {
+        let mut cls = [0u16; 32];
+        let n = GetClassNameW(w, cls.as_mut_ptr(), cls.len() as i32).max(0) as usize;
+        matches!(String::from_utf16_lossy(&cls[..n]).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+            && ours_to_hide().contains(&w) && allow_taskbar_refresh(now_ms())
+    }) {
+        WIN_DIRTY.set(true);
         SetTimer(bar, 8, 30, None);
     }
 }
@@ -179,5 +205,57 @@ mod tests {
             assert_eq!(calls, n);
             assert_eq!(actual.finish(), expected.finish());
         }
+    }
+
+    #[test]
+    fn should_repaint_only_when_signature_changes() {
+        assert!(!should_repaint(42, 42));
+        assert!(should_repaint(43, 42));
+        assert!(should_repaint(0, u64::MAX));
+    }
+
+    #[test]
+    fn a_replaced_taskbar_show_gets_a_refresh_even_as_an_unlisted_tool_window() {
+        let show = 0x8002;
+        let relevant = win_event_relevant(show, false, true, true, true, false);
+        assert!(!relevant);
+        assert!(needs_refresh(show, relevant, false, false, || true));
+        assert!(!needs_refresh(show, relevant, false, false, || false));
+        assert!(!needs_refresh(show, relevant, true, false, || unreachable!()));
+        assert!(!needs_refresh(show, relevant, false, true, || unreachable!()));
+        assert!(!needs_refresh(0x8003, false, false, false, || unreachable!()));
+        assert!(needs_refresh(show, true, false, false, || unreachable!()));
+    }
+
+    #[test]
+    fn repeated_taskbar_shows_fall_back_to_the_sweep_until_the_next_window() {
+        for now in [10_000, 10_030, 10_200] {
+            assert!(allow_taskbar_refresh(now));
+        }
+        assert!(!allow_taskbar_refresh(10_999));
+        assert!(allow_taskbar_refresh(11_000));
+    }
+
+    #[test]
+    fn win_event_filter_drops_irrelevant_hidden_and_tool_events() {
+        // Destroy (0x8001), Hide (0x8003), Cloaked (0x8017): only relevant for windows already on the bar
+        for ev in [0x8001, 0x8003, 0x8017] {
+            assert!(win_event_relevant(ev, true, false, false, false, false));
+            assert!(!win_event_relevant(ev, false, true, true, false, false));
+        }
+        // Create (0x8000), Show (0x8002), Uncloaked (0x8018): ignore hidden, child, or tool-only unknown windows
+        for ev in [0x8000, 0x8002, 0x8018] {
+            assert!(win_event_relevant(ev, true, false, false, false, false));
+            assert!(win_event_relevant(ev, false, true, true, false, false));
+            assert!(!win_event_relevant(ev, false, false, true, false, false));
+            assert!(!win_event_relevant(ev, false, true, false, false, false));
+            assert!(!win_event_relevant(ev, false, true, true, true, false));
+        }
+        // Name change (0x800C): known windows only matter when uncombined; unknown only if visible top-level non-tool
+        assert!(!win_event_relevant(0x800C, true, true, true, false, false));
+        assert!(win_event_relevant(0x800C, true, true, true, false, true));
+        assert!(win_event_relevant(0x800C, false, true, true, false, false));
+        assert!(!win_event_relevant(0x800C, false, true, false, false, false));
+        assert!(!win_event_relevant(0x800C, false, true, true, true, false));
     }
 }
