@@ -5,17 +5,17 @@
 
 use std::{ptr::null, ptr::null_mut, time::SystemTime};
 use windows::Win32::{Media::MediaFoundation::*, System::Com::*};
-use windows_core::{BSTR, Interface, implement};
 use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, POINT, RECT},
-    Graphics::{Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute}, Gdi::*},
+    Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM},
+    Graphics::Gdi::*,
     System::{LibraryLoader::GetModuleHandleW, Threading::{CreateMutexW, GetCurrentThreadId}},
     UI::{HiDpi::*, WindowsAndMessaging::*},
 };
-use winrust_common::live_wallpaper::{self, Display, Live, displays, fill_crop};
-
-mod notify;
-use notify::Notify;
+mod covering;
+mod player;
+use covering::{covering, covers};
+use player::{Fallback, Gpu, Key, Surface};
+use winrust_common::live_wallpaper::{self, Display, Live, displays};
 
 /// The video's size is known: the crop can be set.
 const WM_LOADED: u32 = WM_APP + 1;
@@ -56,147 +56,14 @@ fn host() -> Option<HWND> {
     }
 }
 
-/// What hides the desktop: the screen of every maximized window (it stops above a bar, yet the wallpaper is all but gone)
-/// and the rectangle of a fullscreen window in front.
-fn covering() -> Vec<(i32, i32, i32, i32)> {
-    fn shown(w: HWND) -> bool {
-        let mut cloaked = 0u32;
-        unsafe {
-            DwmGetWindowAttribute(w, DWMWA_CLOAKED as u32, &mut cloaked as *mut _ as _, 4);
-            IsWindowVisible(w) != 0 && IsIconic(w) == 0 && cloaked == 0
-        }
-    }
-    unsafe extern "system" fn maximized(w: HWND, out: LPARAM) -> i32 {
-        unsafe {
-            if IsZoomed(w) != 0 && shown(w) {
-                let mut mi: MONITORINFO = std::mem::zeroed();
-                mi.cbSize = size_of::<MONITORINFO>() as u32;
-                if GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi) != 0 {
-                    let r = mi.rcMonitor;
-                    (*(out as *mut Vec<(i32, i32, i32, i32)>)).push((r.left, r.top, r.right, r.bottom));
-                }
-            }
-            1
-        }
-    }
-    let mut v: Vec<(i32, i32, i32, i32)> = vec![];
-    unsafe {
-        EnumWindows(Some(maximized), &mut v as *mut _ as LPARAM);
-        let w = GetForegroundWindow();
-        let mut name = [0u16; 64];
-        let n = GetClassNameW(w, name.as_mut_ptr(), 64).max(0) as usize;
-        // the desktop itself covers every screen
-        let desktop = ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&String::from_utf16_lossy(&name[..n]).as_str());
-        let mut r: RECT = std::mem::zeroed();
-        if !desktop && shown(w) && GetWindowRect(w, &mut r) != 0 {
-            v.push((r.left, r.top, r.right, r.bottom));
-        }
-    }
-    v
-}
-
-fn covers(w: (i32, i32, i32, i32), d: (i32, i32, i32, i32)) -> bool {
-    w.0 <= d.0 && w.1 <= d.1 && w.2 >= d.2 && w.3 >= d.3
-}
-
-struct Surface {
-    hwnd: HWND,
-    display: Display,
-    video: String,
-    engine: IMFMediaEngine,
-    paused: std::cell::Cell<bool>, // what was asked for last
-}
-
-impl Surface {
-    fn new(host: HWND, display: Display, video: String) -> windows_core::Result<Surface> {
-        let (l, t, r, b) = display.rect;
-        unsafe {
-            let mut at = POINT { x: l, y: t };
-            ScreenToClient(host, &mut at);
-            let class = wide("WinRustWallpaper");
-            let hwnd = CreateWindowExW(0, class.as_ptr(), null(), WS_CHILD, at.x, at.y, r - l, b - t, host, null_mut(), GetModuleHandleW(null()), null());
-            if hwnd.is_null() {
-                return Err(windows_core::Error::from_thread());
-            }
-            let made = (|| {
-                let factory: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
-                let mut attrs = None;
-                MFCreateAttributes(&mut attrs, 2)?;
-                let attrs: IMFAttributes = attrs.ok_or_else(windows_core::Error::empty)?;
-                let notify: IMFMediaEngineNotify = Notify(GetCurrentThreadId()).into();
-                attrs.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify)?;
-                attrs.SetUINT64(&MF_MEDIA_ENGINE_PLAYBACK_HWND, hwnd as usize as u64)?;
-                let engine = factory.CreateInstance(0, &attrs)?;
-                engine.SetLoop(true)?;
-                engine.SetAutoPlay(true)?;
-                engine.SetSource(&BSTR::from(video.as_str()))?;
-                Ok::<_, windows_core::Error>(engine)
-            })();
-            match made {
-                Ok(engine) => Ok(Surface { hwnd, display, video, engine, paused: Default::default() }),
-                Err(e) => {
-                    DestroyWindow(hwnd);
-                    Err(e)
-                }
-            }
-        }
-    }
-
-    /// `sound`: the same video on two displays must be heard once.
-    fn apply(&self, live: &Live, sound: bool) {
-        let e = &self.engine;
-        let rate = live.speed as f64 / 100.0;
-        unsafe {
-            let _ = e.SetMuted(!sound || live.volume == 0);
-            let _ = e.SetVolume(live.volume as f64 / 100.0);
-            let _ = e.SetDefaultPlaybackRate(rate);
-            let _ = e.SetPlaybackRate(rate);
-            let (mut vw, mut vh) = (0u32, 0u32);
-            if e.GetNativeVideoSize(Some(&mut vw), Some(&mut vh)).is_err() || vw == 0 || vh == 0 {
-                return; // not loaded yet: WM_LOADED brings us back
-            }
-            ShowWindow(self.hwnd, SW_SHOWNA); // only now: a video that cannot be played must not cover the wallpaper with black
-            let (l, t, r, b) = self.display.rect;
-            let (x, y, w, h) = if live.fit { (0, 0, vw as i32, vh as i32) } else { fill_crop(vw as i32, vh as i32, r - l, b - t) };
-            let src = MFVideoNormalizedRect { left: x as f32 / vw as f32, top: y as f32 / vh as f32, right: (x + w) as f32 / vw as f32, bottom: (y + h) as f32 / vh as f32 };
-            let dst = windows::Win32::Foundation::RECT { left: 0, top: 0, right: r - l, bottom: b - t };
-            if let Ok(ex) = e.cast::<IMFMediaEngineEx>() {
-                let _ = ex.UpdateVideoStream(Some(&src), Some(&dst), Some(&MFARGB { rgbBlue: 0, rgbGreen: 0, rgbRed: 0, rgbAlpha: 255 }));
-            }
-        }
-    }
-
-    /// The file is missing or Windows cannot play it.
-    fn failed(&self) -> bool {
-        unsafe { self.engine.GetError() }.is_ok()
-    }
-
-    /// Asks the engine, not a flag of ours: autoplay starts a video that was paused before it had loaded.
-    fn pause(&self, on: bool) {
-        self.paused.set(on);
-        unsafe {
-            if self.engine.IsPaused().as_bool() != on {
-                let _ = if on { self.engine.Pause() } else { self.engine.Play() };
-            }
-        }
-    }
-}
-
-impl Drop for Surface {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = self.engine.Shutdown();
-            DestroyWindow(self.hwnd); // fails harmlessly when the desktop took it along
-        }
-    }
-}
 
 fn modified() -> Option<SystemTime> {
     std::fs::metadata(live_wallpaper::file()?).and_then(|m| m.modified()).ok()
 }
 
 /// Makes the windows match the settings and the displays. true = something was made or removed.
-fn sync(surfaces: &mut Vec<Surface>, live: &Live) -> bool {
+/// `fallback`: the players to make with a device of their own.
+fn sync(surfaces: &mut Vec<Surface>, live: &Live, dxgi: Option<&IMFDXGIDeviceManager>, fallback: &mut Fallback<Key>) -> bool {
     let want: Vec<(Display, String)> = displays().into_iter().filter_map(|d| live.video_for(&d.key).map(|v| (d.clone(), v.to_string()))).collect();
     let before = surfaces.len();
     surfaces.retain(|s| unsafe { IsWindow(s.hwnd) != 0 } && want.iter().any(|(d, v)| *d == s.display && *v == s.video));
@@ -207,8 +74,13 @@ fn sync(surfaces: &mut Vec<Surface>, live: &Live) -> bool {
     }
     let Some(host) = host() else { return changed };
     for (d, v) in missing {
-        match Surface::new(host, d, v) {
+        let key = (d.clone(), v.clone());
+        let dxgi = dxgi.filter(|_| !fallback.own(&key));
+        match Surface::new(host, d, v, dxgi) {
             Ok(s) => {
+                if dxgi.is_some() && !s.shared {
+                    fallback.fell_back(&key); // refused the shared device: not again for a while
+                }
                 surfaces.push(s);
                 changed = true;
             }
@@ -244,7 +116,8 @@ fn main() -> windows_core::Result<()> {
         let wc = WNDCLASSW { lpfnWndProc: Some(DefWindowProcW), hInstance: GetModuleHandleW(null()), lpszClassName: class.as_ptr(), hbrBackground: GetStockObject(BLACK_BRUSH) as _, ..std::mem::zeroed() };
         RegisterClassW(&wc);
 
-        let mut surfaces = vec![];
+        let mut gpu = Gpu::new().inspect_err(|e| eprintln!("d3d11: {e}")).ok(); // without one the engine makes its own
+        let (mut surfaces, mut fallback) = (vec![], Fallback::new());
         let (mut live, mut stamp) = (Live::load(), modified());
         let mut ticks = 0u32;
         SetTimer(null_mut(), 0, 500, None);
@@ -264,9 +137,9 @@ fn main() -> windows_core::Result<()> {
                     }
                     ticks = ticks.wrapping_add(1);
                     if ticks.is_multiple_of(60) {
-                        surfaces.retain(|s: &Surface| !s.failed()); // tried again every 30 s: its drive may be back
+                        player::retry(&mut surfaces, &mut gpu, &mut fallback);
                     }
-                    if sync(&mut surfaces, &live) || edited {
+                    if sync(&mut surfaces, &live, gpu.as_ref().map(|g| &g.manager), &mut fallback) || edited {
                         apply_all(&surfaces, &live);
                     }
                     let front = covering();
@@ -286,6 +159,7 @@ fn main() -> windows_core::Result<()> {
             }
         }
         drop(surfaces);
+        drop(gpu); // Media Foundation's objects go before it shuts down
         MFShutdown()?;
     }
     Ok(())
