@@ -100,6 +100,22 @@ pub(crate) fn hide_for_fullscreen(fullscreen: bool, start_open: bool) -> bool {
     fullscreen && !start_open
 }
 
+/// The bar should be on screen, but is hidden or part of the way out with nothing moving it.
+pub(crate) fn should_reveal_autohide(desk: bool, fullscreen: bool, bar_p: f32, visible: bool, sliding: bool) -> bool {
+    !desk && !fullscreen && (bar_p < 1.0 || !visible) && !sliding
+}
+
+#[cfg(test)]
+#[test]
+fn an_autohide_bar_left_hidden_comes_back() {
+    assert!(should_reveal_autohide(false, false, 0.0, false, false));
+    assert!(should_reveal_autohide(false, false, 1.0, false, false));
+    assert!(!should_reveal_autohide(false, false, 1.0, true, false));
+    assert!(!should_reveal_autohide(false, false, 0.5, true, true)); // on its way
+    assert!(!should_reveal_autohide(true, false, 0.0, false, false));
+    assert!(!should_reveal_autohide(false, true, 0.0, false, false));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FullscreenBarFix { None, Slide, Hide }
 
@@ -201,6 +217,10 @@ pub(crate) unsafe fn fs_update(hwnd: HWND) {
             FullscreenBarFix::Slide => bar_anim(hwnd),
             FullscreenBarFix::Hide => { ShowWindow(hwnd, SW_HIDE); mac::corner_hide(); }
             FullscreenBarFix::None => {}
+        }
+        // auto-hide wants it out, but it is not and nothing is moving it
+        if (i18n::style::autohide() || mac_dock()) && should_reveal_autohide(desk, fs, BAR_P.get(), IsWindowVisible(hwnd) != 0, bar_sliding()) {
+            bar_anim(hwnd);
         }
     }
     // Keep the 250 ms watch on while auto-hide/dock/desktop-hide or a fullscreen window is active,

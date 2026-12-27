@@ -175,6 +175,11 @@ pub(super) fn should_start_slide(active: Option<BarSlide>, cur: f32, target: f32
     cur != target && !active.is_some_and(|s| s.target == target)
 }
 
+/// On top of the other topmost windows once: when it comes back from hidden, or turns round on its way out.
+pub(super) fn should_raise_on_step(shown: bool, p: f32, target: f32, first_step: bool, fullscreen: bool) -> bool {
+    !fullscreen && p > 0.0 && (shown || (target > 0.0 && first_step))
+}
+
 unsafe fn set_hi_res_timer(on: bool) {
     thread_local!(static ACTIVE: Cell<bool> = const { Cell::new(false) });
     if ACTIVE.replace(on) == on {
@@ -208,7 +213,14 @@ pub(super) unsafe fn bar_anim(hwnd: HWND) {
     let target = bar_target();
     let cur = BAR_P.get();
     if !should_start_slide(BAR_SLIDE.get(), cur, target) {
-        if cur == target { finish_bar_slide(hwnd); } else if bar_slide_overdue() { bar_step(hwnd); }
+        if cur == target {
+            finish_bar_slide(hwnd);
+            if target > 0.0 && IsWindowVisible(hwnd) == 0 {
+                // all the way out, and yet its window is hidden: nothing else would show it
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                InvalidateRect(hwnd, null(), 0);
+            }
+        } else if bar_slide_overdue() { bar_step(hwnd); }
         return;
     }
     let (show_ms, hide_ms) = slide_durations();
@@ -227,7 +239,7 @@ pub(super) unsafe fn bar_step(hwnd: HWND) {
     };
     if slide.target != target {
         let (show_ms, hide_ms) = slide_durations();
-        slide = BarSlide { t0: now, p0: BAR_P.get(), target, show_ms, hide_ms, last_pos: slide.last_pos, turn: Some(slide.speed(now)) };
+        slide = BarSlide { t0: now, p0: BAR_P.get(), target, show_ms, hide_ms, last_pos: None, turn: Some(slide.speed(now)) };
     }
     let p = slide.progress(now);
     BAR_P.set(p);
@@ -244,7 +256,7 @@ pub(super) unsafe fn bar_step(hwnd: HWND) {
         // on top of the other topmost windows only when it comes back, and never while a fullscreen window is up:
         // raising the bar there knocks it out of fullscreen, which then tries again — the bar flapping in and out
         // for no reason (the flicker reports). Sliding away never raises it.
-        SetWindowPos(hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | if shown && !FULLSCREEN.load(Relaxed) { 0 } else { SWP_NOZORDER });
+        SetWindowPos(hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | if should_raise_on_step(shown, p, target, slide.last_pos.is_none(), FULLSCREEN.load(Relaxed)) { 0 } else { SWP_NOZORDER });
         slide.last_pos = Some((px, py));
     }
     if shown && mac_dock() {
@@ -320,5 +332,15 @@ mod tests {
         let b = unsafe { now_ms() };
         assert!(a >= CLOCK_BASE_MS);
         assert!(b >= a);
+    }
+
+    #[test]
+    fn reveal_raises_topmost_once_and_never_while_hiding_or_fullscreen() {
+        assert!(should_raise_on_step(true, 0.1, 1.0, true, false)); // from hidden: its first visible frame, not the later ones
+        assert!(!should_raise_on_step(false, 0.5, 1.0, false, false));
+        assert!(should_raise_on_step(false, 0.4, 1.0, true, false)); // turned round on its way out
+        assert!(!should_raise_on_step(false, 0.0, 1.0, true, false)); // nothing of it to see yet
+        assert!(!should_raise_on_step(false, 0.5, 0.0, true, false));
+        assert!(!should_raise_on_step(true, 0.5, 1.0, true, true));
     }
 }
