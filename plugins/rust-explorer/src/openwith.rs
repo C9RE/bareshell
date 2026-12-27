@@ -172,13 +172,16 @@ pub(super) fn cant_start(h: HWND, what: &str) {
     warn(h, &tf!("Не удалось запустить {}", "Couldn't start {}", ja: "{} を起動できませんでした", pt: "Não foi possível iniciar {}", zh: "无法启动 {}", es: "No se pudo iniciar {}", tw: "無法啟動 {}", uk: "Не вдалося запустити {}", what));
 }
 
-/// "Open with…" for one file. Windows' picker first (it works when Explorer is the shell); without Explorer our own list at the pointer.
+/// "Open with…" for one file. Windows' picker first when Explorer is the shell; without Explorer our own list at the pointer:
+/// Windows' picker then says it opened and never shows a window (#3559, #3710).
 pub(super) fn open_with(h: HWND, file: &Path) {
-    let before = sh::top_windows();
-    let r = unsafe { ShellExecuteW(h, w("openas").as_ptr(), w(&file.to_string_lossy()).as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL) } as usize;
-    if r > 32 {
-        sh::keep_on_screen(before);
-        return;
+    if winrust_common::settings::explorer_ready() {
+        let before = sh::top_windows();
+        let r = unsafe { ShellExecuteW(h, w("openas").as_ptr(), w(&file.to_string_lossy()).as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL) } as usize;
+        if r > 32 {
+            sh::keep_on_screen(before);
+            return;
+        }
     }
     unsafe {
         let found = handlers(file);

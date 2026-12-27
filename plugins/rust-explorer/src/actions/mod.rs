@@ -151,6 +151,7 @@ pub(super) use from_zip::{copy_paths, materialize, drag_taken_by_job, real_paths
 use from_zip::taken_by_job;
 #[cfg(test)]
 use from_zip::changed_after;
+pub(crate) mod launch;
 mod opening;
 pub(super) use opening::{MOST, open_all, open_row};
 mod paste;
@@ -217,21 +218,7 @@ pub(super) unsafe fn activate(h: HWND, p: PathBuf, is_dir: bool) {
     }
 }
 
-/// Whether to run the default verb after "open" returned `r`, with the thread's last `error`.
-pub(crate) fn try_default_verb(r: isize, error: u32) -> bool {
-    r <= 32 && error != windows_sys::Win32::Foundation::ERROR_CANCELLED // declined UAC prompt: no means no
-}
-
-#[cfg(test)]
-#[test]
-fn a_declined_uac_prompt_is_not_asked_again() {
-    use windows_sys::Win32::Foundation::{ERROR_CANCELLED, ERROR_NO_ASSOCIATION};
-    assert!(!try_default_verb(5, ERROR_CANCELLED)); // SE_ERR_ACCESSDENIED: the user said no
-    assert!(try_default_verb(31, ERROR_NO_ASSOCIATION)); // SE_ERR_NOASSOC: the type has no "open"
-    assert!(!try_default_verb(42, ERROR_NO_ASSOCIATION)); // it started
-}
-
-/// Opens a file with the user's default program through `ShellExecuteW("open")` on a worker thread (a zip too, when
+/// Opens a file with the user's default program through the shell on a worker thread (a zip too, when
 /// the folder menu's option is on, #1788).
 fn shell_open(h: HWND, p: PathBuf) {
     // On a worker: a handler can hold the call a long time (Media Player's "play" verb starts its COM
@@ -243,24 +230,18 @@ fn shell_open(h: HWND, p: PathBuf) {
     let path = p;
     let (on_desk, request) = (desk(), wm::NETWORK_NAV.current());
     std::thread::spawn(move || unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
+        let _com = launch::ComGuard::init_sta();
         // a shortcut to a folder is that folder: Windows would open it in its own Explorer (#2455)
         if let Some(dir) = link_path(&path).filter(|t| t.is_dir()) {
             if on_desk { return folder::open_desk_folder(hw as HWND, dir); }
             let _ = wm::NET.post(hw as isize, (request, dir, Ok(())));
             return;
         }
-        // like Explorer: the program starts in the file's folder (games look for files next to it)
-        let (file, dir) = (w(&path.to_string_lossy()), path.parent().map(|d| w(&d.to_string_lossy())));
-        let dir_ptr = dir.as_ref().map_or(ptr::null(), |d| d.as_ptr());
-        let r = ShellExecuteW(hw as HWND, w("open").as_ptr(), file.as_ptr(), ptr::null(), dir_ptr, SW_SHOWNORMAL);
-        if try_default_verb(r as isize, windows_sys::Win32::Foundation::GetLastError()) {
-            // a type that has no "open" verb keeps the default one
-            ShellExecuteW(hw as HWND, ptr::null(), file.as_ptr(), ptr::null(), dir_ptr, SW_SHOWNORMAL);
-        }
+        let before = sh::top_windows();
+        launch::launch(hw as HWND, &path, None);
         // an unassociated file makes Windows show its "How do you want to open this file?" chooser, which lands partly off
         // screen without Explorer as the shell (#191): pull it back in, as the context menu's own dialogs already are
-        sh::keep_on_screen(sh::top_windows());
+        sh::keep_on_screen(before);
     });
 }
 

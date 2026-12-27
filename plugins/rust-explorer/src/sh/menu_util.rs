@@ -85,8 +85,38 @@ pub(super) fn is_plain_command(ftype: u32, has_submenu: bool, id: u32) -> bool {
     (1..=0x7FFF).contains(&id) && !has_submenu && (ftype & (MFT_SEPARATOR.0 | MFT_OWNERDRAW.0)) == 0
 }
 
-/// Replace the Shell's Home pin verbs without probing submenus, separators, or third-party owner-draw entries.
-pub(super) fn hide_shell_pins(cm: &IContextMenu, menu: HMENU) {
+/// The shell commands we carry out ourselves.
+pub(super) fn own_verb(verb: Option<&str>, paths: &[PathBuf], undoable: bool, explorer_ready: bool) -> Option<MenuChoice> {
+    match (verb?, paths) {
+        // the bin's own "properties" verb answers "not available" when invoked from here; ShellExecuteEx opens it (#1106)
+        ("properties", [p]) if crate::is_bin(p) => Some(MenuChoice::Custom(crate::MENU_PROPERTIES)),
+        // without Explorer as the shell, Windows' "openas" starts an OpenWith.exe nobody sees (#3559, #3710)
+        ("openas", [p]) if !explorer_ready && p.is_file() => Some(MenuChoice::Custom(crate::MENU_OPEN_WITH)),
+        ("delete", _) if undoable => Some(MenuChoice::Delete),
+        ("rename", _) if undoable => Some(MenuChoice::Rename),
+        ("paste", _) if undoable => Some(MenuChoice::Paste),
+        _ => None,
+    }
+}
+
+#[test]
+fn open_with_is_ours_only_for_one_file_without_explorer() {
+    let file = std::env::temp_dir().join(format!("rx-openwith-{}.mp4", std::process::id()));
+    std::fs::write(&file, b"video").unwrap();
+    let ours = |paths: &[PathBuf], explorer| matches!(own_verb(Some("openas"), paths, true, explorer), Some(MenuChoice::Custom(id)) if id == crate::MENU_OPEN_WITH);
+    assert!(ours(std::slice::from_ref(&file), false));
+    assert!(!ours(std::slice::from_ref(&file), true));
+    assert!(!ours(&[file.clone(), file.clone()], false));
+    assert!(!ours(&[std::env::temp_dir()], false));
+    assert!(matches!(own_verb(Some("delete"), std::slice::from_ref(&file), true, true), Some(MenuChoice::Delete)));
+    assert!(own_verb(Some("delete"), std::slice::from_ref(&file), false, true).is_none());
+    let _ = std::fs::remove_file(file);
+}
+
+/// Takes out the shell's pin verbs that an item of ours replaces, without probing submenus, separators, or third-party owner-draw entries.
+pub(super) fn hide_shell_pins(cm: &IContextMenu, menu: HMENU, extra: impl Iterator<Item = u32>) {
+    let ours: Vec<&str> = extra.flat_map(replaced_verbs).copied().collect();
+    if ours.is_empty() { return; }
     unsafe {
         for pos in (0..GetMenuItemCount(Some(menu)).max(0)).rev() {
             let mut mi = MENUITEMINFOW { cbSize: size_of::<MENUITEMINFOW>() as u32, fMask: MIIM_FTYPE | MIIM_ID | MIIM_SUBMENU, ..Default::default() };
@@ -96,10 +126,19 @@ pub(super) fn hide_shell_pins(cm: &IContextMenu, menu: HMENU) {
             if cm.GetCommandString((mi.wID - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32).is_err() { continue; }
             let end = verb.iter().position(|&c| c == 0).unwrap_or(verb.len());
             let verb = String::from_utf16_lossy(&verb[..end]);
-            if verb.eq_ignore_ascii_case("pintohome") || verb.eq_ignore_ascii_case("unpinfromhome") {
+            if ours.iter().any(|v| verb.eq_ignore_ascii_case(v)) {
                 let _ = DeleteMenu(menu, pos as u32, MF_BYPOSITION);
             }
         }
+    }
+}
+
+/// Windows' own Start pins fail outside Explorer (access denied) and go to its Start, not to ours.
+fn replaced_verbs(id: u32) -> &'static [&'static str] {
+    match id {
+        crate::MENU_PIN => &["pintohome", "unpinfromhome"],
+        crate::MENU_START_PIN => &["pintostartscreen", "unpinfromstartscreen", "pintostart", "unpinfromstart"],
+        _ => &[],
     }
 }
 

@@ -1,6 +1,6 @@
 use std::{ffi::c_void, path::PathBuf};
 use windows::{core::*, Win32::{Foundation::*, System::Ole::*, UI::{Shell::*, WindowsAndMessaging::*}}};
-use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST_REG, MenuMessagesGuard, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
+use super::{is_portable, clip::{selection_ui, ui}, menu_util::{CMIC_MASK_ASYNCOK, CMIC_MASK_NOASYNC, QUERY_TIMEOUT_MS, MenuMessages, SHELL_MENU_BUSY, MENU_HOST_REG, MenuMessagesGuard, strip_system_zip, hide_shell_pins, MenuChoice, command_verb, own_verb, shell_verb_is_read_only, invoke_shell_verb, menu_host_proc}};
 #[cfg(test)]
 use super::menu_util::is_plain_command;
 
@@ -12,7 +12,7 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
         let mut popup = crate::menu::Popup::new(menu.0);
         cm.QueryContextMenu(menu, 0, 1, 0x7FFF, if shift { CMF_NORMAL | CMF_EXTENDEDVERBS } else { CMF_NORMAL }).ok()?;
         strip_system_zip(menu);
-        if extra.iter().any(|&(id, _)| id == crate::MENU_PIN) { hide_shell_pins(&cm, menu); }
+        hide_shell_pins(&cm, menu, extra.iter().map(|e| e.0));
         if !extra.is_empty() {
             let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
             for (id, text) in extra.iter().rev() {
@@ -31,15 +31,8 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
             return Ok(if id == 0 { MenuChoice::Dismissed } else { MenuChoice::Custom(id as u32) });
         }
         if id > 0 {
-            let verb = if undoable { command_verb(&cm, id) } else { None };
-            if undoable {
-                match verb.as_deref() {
-                    Some("delete") => return Ok(MenuChoice::Delete),
-                    Some("rename") => return Ok(MenuChoice::Rename),
-                    Some("paste") => return Ok(MenuChoice::Paste),
-                    _ => {}
-                }
-            }
+            let verb = command_verb(&cm, id);
+            if let Some(choice) = own_verb(verb.as_deref(), paths, undoable, winrust_common::settings::explorer_ready()) { return Ok(choice); }
             invoke_shell_verb(&cm, hwnd, id, pt, CMIC_MASK_ASYNCOK)?;
             let mutates = undoable && !verb.as_deref().is_some_and(shell_verb_is_read_only);
             return Ok(MenuChoice::Shell { mutates });
@@ -209,7 +202,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             if cancel_w.load(Relaxed) { return; }
 
             strip_system_zip(menu);
-            if extra_owned.iter().any(|&(id, _)| id == crate::MENU_PIN) { hide_shell_pins(&cm, menu); }
+            hide_shell_pins(&cm, menu, extra_owned.iter().map(|e| e.0));
             if !extra_owned.is_empty() {
                 let _ = InsertMenuW(menu, 0, MF_BYPOSITION | MF_SEPARATOR, 0, PCWSTR::null());
                 for (id, text) in extra_owned.iter().rev() {
@@ -234,26 +227,13 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
                 signal(Ok(if id == 0 { MenuChoice::Dismissed } else { MenuChoice::Custom(id as u32) }));
                 return;
             }
-            // the bin's own "properties" verb answers "not available" when invoked from here; ShellExecuteEx opens it (#1106)
-            if paths_owned.len() == 1 && crate::is_bin(&paths_owned[0]) && command_verb(&cm, id).as_deref() == Some("properties") {
-                signal(Ok(MenuChoice::Custom(crate::MENU_PROPERTIES)));
-                return;
-            }
-            let verb = if undoable { command_verb(&cm, id) } else { None };
-            if undoable {
-                let intercepted = match verb.as_deref() {
-                    Some("delete") => Some(MenuChoice::Delete),
-                    Some("rename") => Some(MenuChoice::Rename),
-                    Some("paste") => Some(MenuChoice::Paste),
-                    _ => None,
-                };
-                if let Some(choice) = intercepted {
-                    if !desktop && GetForegroundWindow() == host {
-                        let _ = SetForegroundWindow(HWND(main_raw as *mut c_void));
-                    }
-                    signal(Ok(choice));
-                    return;
+            let verb = command_verb(&cm, id);
+            if let Some(choice) = own_verb(verb.as_deref(), &paths_owned, undoable, winrust_common::settings::explorer_ready()) {
+                if undoable && !desktop && GetForegroundWindow() == host {
+                    let _ = SetForegroundWindow(HWND(main_raw as *mut c_void));
                 }
+                signal(Ok(choice));
+                return;
             }
             let mutates = undoable && !verb.as_deref().is_some_and(shell_verb_is_read_only);
             // Release the main UI thread immediately while InvokeCommand runs off-thread.
