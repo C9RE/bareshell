@@ -23,7 +23,7 @@ pub use portable::{PORTABLE, is_portable, paste_target, portable_devices, portab
 use portable::name_of;
 
 pub(crate) use fileop::{tracked_fileop, tracked_copy_as};
-pub use fileop::{paste_items, fileop, move_as, copy_as, delete_recycle, rename};
+pub use fileop::{only_virtual_files, paste_items, fileop, move_as, copy_as, delete_recycle, rename};
 #[cfg(test)]
 pub use fileop::test_provider_conflicts;
 

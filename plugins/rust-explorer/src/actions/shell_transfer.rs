@@ -154,12 +154,14 @@ fn run_fileop_worker(
     ShellTransferDone { id, done, undo, invalidate_undo, error: outcome_error(&outcome) }
 }
 
-/// Runs `sh::paste_items` (portable MTP items or virtual RDP clipboard files) on a background STA worker.
+/// Runs `sh::paste_items` (portable MTP items or virtual RDP clipboard files) on a background STA worker. Files that exist
+/// only as data (RDP) are pasted on this thread: the shell may go on copying after its drop returns, and needs the COM
+/// apartment it was called in to stay.
 pub(crate) fn start_paste_items(h: HWND, dir: PathBuf) -> bool {
     let pidls = sh::marshal_portable(&[], &dir);
     let id = register(0, AfterTransfer::Paste, None);
     let hw = h as isize;
-    let spawned = std::thread::Builder::new().name("shell-paste-items".into()).spawn(move || {
+    let work = move || {
         use windows::Win32::System::Ole::{OleInitialize, OleUninitialize};
         let done = match unsafe { OleInitialize(None) } {
             Err(e) => ShellTransferDone { id, done: false, undo: None, invalidate_undo: false, error: Some(e.to_string()) },
@@ -177,7 +179,9 @@ pub(crate) fn start_paste_items(h: HWND, dir: PathBuf) -> bool {
             }
         };
         let _ = wm::SHELL_TRANSFER.post(hw, done);
-    });
+    };
+    if sh::only_virtual_files() { work(); return true; }
+    let spawned = std::thread::Builder::new().name("shell-paste-items".into()).spawn(work);
     if let Err(e) = spawned {
         let _ = unregister(id);
         warn(h, &e.to_string());

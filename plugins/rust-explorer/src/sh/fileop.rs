@@ -25,6 +25,11 @@ pub(super) fn has_virtual_files(data: &IDataObject) -> bool {
     has_format(data, w!("FileGroupDescriptorW")) || has_format(data, w!("FileGroupDescriptor"))
 }
 
+/// The clipboard holds files that are only data so far (RDP), with no shell items behind them.
+pub fn only_virtual_files() -> bool {
+    unsafe { OleGetClipboard() }.is_ok_and(|d| has_virtual_files(&d) && !has_format(&d, w!("Shell IDList Array")))
+}
+
 /// Pastes clipboard items without filesystem paths: shell items from portable devices (#160)
 /// and virtual files such as RDP clipboard transfers (`FileGroupDescriptorW` + `FileContents`, #617).
 pub fn paste_items(h: *mut c_void, to: &PathBuf) -> Outcome {

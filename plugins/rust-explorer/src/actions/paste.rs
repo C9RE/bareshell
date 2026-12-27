@@ -63,6 +63,12 @@ fn direct_copy(paths: &[PathBuf], dir: &Path, cut: bool) -> bool {
     !(cut && paths.iter().all(|p| jobs::same_volume(p, dir))) && jobs::can_fast_copy(paths, dir) && !jobs::clashes(paths, dir) && jobs::writable(dir)
 }
 
+/// A dropped folder may hold folder links further down, which our copier leaves out: the shell copies those, as it always
+/// did for drops.
+fn drop_needs_shell(paths: &[PathBuf], cut: bool, after: &AfterTransfer) -> bool {
+    !cut && matches!(after, AfterTransfer::Refresh) && paths.iter().any(|p| p.is_dir())
+}
+
 /// Starts a copy or move without blocking the UI thread: clean local copies/cross-volume moves use our parallel copier
 /// (`jobs::copy`); conflicts, same-volume moves, folder links, protected folders and portable devices run `IFileOperation`
 /// on a background STA worker thread (`shell_transfer`). Returns `true` if a transfer was started or queued.
@@ -75,7 +81,7 @@ pub(crate) fn start_transfer(
     after: AfterTransfer,
     async_drop: Option<u64>,
 ) -> bool {
-    let fast = direct_copy(&paths, &dir, cut);
+    let fast = !drop_needs_shell(&paths, cut, &after) && direct_copy(&paths, &dir, cut);
     let seq = cut.then_some(clipboard);
     if fast && !jobs::busy() {
         if jobs::copy(h as isize, paths, dir, seq) {
@@ -183,6 +189,7 @@ pub(crate) fn drain_queued(h: HWND) {
         let _ = start_transfer(h, paths, dir, cut, clipboard, after, async_drop);
         if jobs::busy() { return; }
     }
+    CUT_PENDING.set(0); // nothing is on its way any more: a cut that was cancelled can be pasted again
 }
 
 
@@ -204,6 +211,26 @@ mod tests {
         assert!(!direct_copy(&[real, link.clone()], &to, false));
         let _ = fs::remove_dir(&link);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_dropped_folder_is_copied_by_the_shell() {
+        let d = std::env::temp_dir().join(format!("rx-dropdir-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let file = d.join("a.txt");
+        fs::write(&file, b"a").unwrap();
+        assert!(drop_needs_shell(&[file.clone(), d.clone()], false, &AfterTransfer::Refresh));
+        assert!(!drop_needs_shell(std::slice::from_ref(&file), false, &AfterTransfer::Refresh));
+        assert!(!drop_needs_shell(std::slice::from_ref(&d), false, &AfterTransfer::Paste));
+        assert!(!drop_needs_shell(std::slice::from_ref(&d), true, &AfterTransfer::Refresh), "a move tells about links itself");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cancelled_cut_can_be_pasted_again() {
+        CUT_PENDING.set(7);
+        drain_queued(ptr::null_mut());
+        assert_eq!(CUT_PENDING.get(), 0);
     }
 
     #[test]
