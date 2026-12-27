@@ -187,7 +187,9 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
 /// A window with its own button, including on another monitor, already belongs to that button.
 /// The desktop is no window of an app: it runs in the file manager's program, and a click on Files minimized it with all its icons.
 fn can_infer_active_window(fg: HWND, desktop: bool, uncombined: bool, buttons: &[Btn]) -> bool {
-    !fg.is_null() && !desktop && !uncombined && !buttons.iter().any(|b| b.wins.contains(&fg))
+    // The bar shares its executable with the settings window, but must never be minimized in its place.
+    !fg.is_null() && !desktop && !uncombined && fg != BAR.load(Relaxed) as HWND && !second::is_bar(fg)
+        && !buttons.iter().any(|b| b.wins.contains(&fg))
 }
 
 /// Whether `fg` is a window of the app the button's `w` stands for (#2211): the same executable and, when a
@@ -211,6 +213,17 @@ mod window_click_tests {
         let foreground = 2usize as HWND;
         assert!(!can_infer_active_window(foreground, false, true, &[button(clicked, 0), button(foreground, 0)]));
         assert!(!can_infer_active_window(foreground, false, false, &[button(clicked, 0), button(foreground, 1)]));
+    }
+
+    #[test]
+    fn the_bar_is_never_the_active_window_of_its_settings_button() {
+        let buttons = [button(1usize as HWND, 0)];
+        let bar = 2usize as HWND;
+        second::BARS.with_borrow_mut(|bars| bars.push((bar, [0; 4])));
+        let inferred = can_infer_active_window(bar, false, false, &buttons);
+        second::BARS.with_borrow_mut(|bars| { bars.pop(); });
+        assert!(!inferred);
+        assert!(!can_infer_active_window(3usize as HWND, true, false, &buttons)); // nor the desktop
     }
 
     #[test]
