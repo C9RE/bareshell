@@ -1,8 +1,8 @@
-"""Draws the README artwork: .github/readme/{hero,admin}-{light,dark}.svg
+"""Draws the README artwork: docs/readme/{hero,admin}-{light,dark}.svg
 
 Text is Inter (SIL OFL) turned into outlines, so it looks the same on every machine. Get the font first:
   https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf
-  uv run --with fonttools --with uharfbuzz python .github/readme/build.py Inter.ttf
+  uv run --with fonttools --with uharfbuzz python docs/readme/build.py Inter.ttf
 """
 import io, math, pathlib, sys
 import uharfbuzz as hb

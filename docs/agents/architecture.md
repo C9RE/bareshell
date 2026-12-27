@@ -67,5 +67,5 @@ same `Rec` map and `totals` aggregation.
 - Change how a program looks or behaves: its crate under `plugins/`.
 - Add text the user sees: `t!`/`tf!` (see `common/AGENTS.md`).
 - Add a configurable shortcut: `docs/agents/shortcuts.md`.
-- Add a plugin: the checklist in the root `AGENTS.md`.
+- Add a plugin: the checklist in `docs/agents/overview.md`.
 - Module size and layout rules: `docs/adr/0001-module-size-and-structure.md`.

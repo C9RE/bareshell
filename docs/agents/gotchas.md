@@ -60,8 +60,3 @@ code base accepts are listed in `[workspace.lints.clippy]` in the root `Cargo.to
 
 Unit tests expect Russian texts. In code that has tests write `lang!()` / `en!()` instead of `lang()`. New user-visible strings go
 through `t!`/`tf!` with all languages. Without `ja:`/`pt:`/`zh:` and the other tags the English text is shown.
-
-## Documentation exists in many languages
-
-`README*.md` and `ROADMAP*.md` have several language versions. Change them together. Benchmarks in the README change only after a new
-real measurement (`scripts\bench.ps1`). The note about the unsigned exe and SmartScreen stays until the exe is signed.

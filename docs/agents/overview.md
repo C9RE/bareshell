@@ -1,6 +1,6 @@
 # WinRust: notes for coding agents
 
-`plugin-launcher.exe` installs and removes plugins that replace parts of Windows. User docs: `README.md`, plans: `ROADMAP.md`.
+`plugin-launcher.exe` installs and removes plugins that replace parts of Windows. User docs: `README.md`.
 
 ## Read first, by task
 
@@ -27,7 +27,7 @@ powershell -ExecutionPolicy Bypass -File scripts\shot-window.ps1 rust-settings o
 
 - Do **not** run `cargo fmt` expecting anything: the code is hand-formatted and `rustfmt.toml` disables it. Match the lines around yours.
 - `cargo test` alone tests only the installer's test targets. Use `--workspace`, or `check.ps1`.
-- `python -X utf8 scripts/check-adr-lines.py` (CI) enforces the ADR-0001 300-line ceiling; files already over it are
+- `python -X utf8 scripts/check-adr-lines.py` enforces the ADR-0001 300-line ceiling; files already over it are
   listed in `GRANDFATHERED` there and may shrink, not grow.
 - The installer has `test = false` (its manifest demands admin). A testable installer module gets its own `[[test]]` in `Cargo.toml`.
 - In unit tests texts are always Russian: use `lang!()` / `en!()` there, not `lang()`.
@@ -72,5 +72,4 @@ Full build: `scripts\build-all.ps1`. Adding a plugin: `docs/agents/build-and-tes
 - Keep logic that needs no Windows call in small pure modules with tests (see `plugins/topbar/src/pinmatch.rs`, `fit.rs`).
 - User-visible texts go through `t!` / `tf!` (12 languages, see `common/AGENTS.md`).
 - Configurable shortcuts go through `common::shortcuts` (see `docs/agents/shortcuts.md`), not hardcoded VK checks.
-- `README*.md` and `ROADMAP*.md` exist in several languages: change them together.
 - Rust 1.95 or later (edition 2024): the locked dependencies need it (`sysinfo`).

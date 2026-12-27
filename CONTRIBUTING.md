@@ -45,7 +45,7 @@ cargo test --workspace
 cargo test --manifest-path plugins\rust-search\Cargo.toml
 ```
 
-These are the test commands used by CI. If your change affects behavior that is not covered by automated tests, describe the manual checks you performed in your pull request.
+If your change affects behavior that is not covered by automated tests, describe the manual checks you performed in your pull request.
 
 ## Windows and system changes
 
