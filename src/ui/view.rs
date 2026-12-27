@@ -68,19 +68,29 @@ pub(crate) const PARTS: [Part; 6] = [
     Part { title: "File manager and desktop", sentence: "the file manager", sub: "Instead of File Explorer. Needs the taskbar, and turns off a few background services", names: &["rust-explorer"], replaces: true, first: true },
     Part { title: "File search", sentence: "file search", sub: "Opens with Alt+Space. Turns off Windows Search, also in Outlook", names: &["rust-search"], replaces: true, first: false },
     Part { title: "Task Manager", sentence: "Task Manager", sub: "Opens with Ctrl+Shift+Esc", names: &["rtaskmgr-win32"], replaces: true, first: true },
-    Part { title: "Settings", sentence: "Settings", sub: "Display, sound, network and more. Windows Settings stays too", names: &["rust-settings"], replaces: false, first: true },
+    Part { title: "Settings", sentence: "Settings", sub: "Updates live here, with display, sound, network and more", names: &["rust-settings"], replaces: false, first: true },
     Part { title: "Photo viewer, disk map and shortcuts", sentence: "the three apps", sub: "Three apps in the Start menu", names: &["photoview", "wiztree", "rust-shortcuts"], replaces: false, first: true },
 ];
 pub(crate) const TASKBAR: usize = 0;
 pub(crate) const FILES: usize = 1;
 pub(crate) const SEARCH: usize = 2;
+/// Always chosen: it is where updates are looked for and installed. It goes with "Remove Bareshell".
+pub(crate) const SETTINGS: usize = 4;
 pub(crate) type Picks = [bool; PARTS.len()];
 
-/// Turns a part on or off. The file manager cannot run without the taskbar.
+/// Turns a part on or off. The file manager cannot run without the taskbar, and Settings always stays.
 pub(crate) fn toggled(mut p: Picks, i: usize) -> Picks {
+    if i == SETTINGS { return p; }
     p[i] = !p[i];
     if i == FILES && p[i] { p[TASKBAR] = true; }
     if i == TASKBAR && !p[i] { p[FILES] = false; }
+    p
+}
+
+/// The choices to start from: what the PC has, else what we suggest, and Settings in any case.
+pub(crate) fn first_picks(have: Option<Picks>) -> Picks {
+    let mut p = have.unwrap_or(PARTS.map(|p| p.first));
+    p[SETTINGS] = true;
     p
 }
 
@@ -251,12 +261,18 @@ fn choose(b: &mut Build, m: &Model) {
         }
         b.group(top, &rows.iter().map(|r| (r.2, r.3)).collect::<Vec<_>>());
         for (k, (id, on, title, _)) in rows.iter().enumerate() {
-            b.toggle(*id, *on, top, k, title);
+            if *id == Id::Part(SETTINGS) {
+                let (s, mid) = ("Always included", top + ROW_H * (k as f32 + 0.5));
+                let right = WIN_W - PAD - 16.0;
+                b.text(s, [right - (b.w)(s, Font::Small).ceil() - 2.0, mid - 10.0, right, mid + 10.0], Font::Small, Tone::Grey, false, false);
+            } else {
+                b.toggle(*id, *on, top, k, title);
+            }
         }
         top += ROW_H * rows.len() as f32 + 14.0;
     }
     let same = m.picks == m.have;
-    let nothing = m.picks.iter().all(|p| !p);
+    let nothing = m.picks.iter().enumerate().all(|(i, p)| !p || i == SETTINGS);
     let label = if m.any { "Apply" } else { "Install" };
     b.foot(Some((Id::Back, "Back", Look::Link)), (Id::Install, label, if same || (nothing && !m.any) { Look::Off } else { Look::Primary }));
     if !m.message.is_empty() {
@@ -547,6 +563,20 @@ mod tests {
     }
 
     #[test]
+    fn settings_is_always_included() {
+        assert_eq!(PARTS[SETTINGS].names, ["rust-settings"]);
+        assert!(first_picks(None)[SETTINGS]);
+        let without = first_picks(Some(PARTS.map(|p| p.names.contains(&"topbar")))); // an install from before, without it
+        assert_eq!(plan(&without, |n| n == "topbar"), (vec![], vec!["rust-settings"]));
+        assert_eq!(toggled(without, SETTINGS), without);
+        for any in [false, true] {
+            let v = view(&Model { any, ..model(Page::Choose) }, &wide);
+            assert!(v.items.iter().all(|i| i.id != Id::Part(SETTINGS)), "nothing to press");
+            assert!(v.texts.iter().any(|t| t.s == "Always included"));
+        }
+    }
+
+    #[test]
     fn plan_touches_only_what_was_changed() {
         let have = |n: &str| ["topbar", "photoview"].contains(&n);
         assert_eq!(plan(&[true, false, false, false, false, true], have), (vec![], vec![])); // half of the apps are there: left as they are
@@ -564,6 +594,9 @@ mod tests {
         let look = |m: &Model| view(m, &wide).items.iter().find(|i| i.id == Id::Install).unwrap().look;
         assert_eq!(look(&Model { any: true, have: [true; PARTS.len()], picks: [true; PARTS.len()], ..model(Page::Choose) }), Look::Off);
         assert_eq!(look(&Model { picks: [false; PARTS.len()], ..model(Page::Choose) }), Look::Off);
+        let mut only = [false; PARTS.len()];
+        only[SETTINGS] = true;
+        assert_eq!(look(&Model { picks: only, ..model(Page::Choose) }), Look::Off); // Settings alone is no install
         assert_eq!(look(&model(Page::Choose)), Look::Primary);
     }
 

@@ -60,9 +60,9 @@ pub(super) fn newer_here() -> bool {
     !WENT_BACK.load(Relaxed) && any() && outdated_by_us()
 }
 
-/// The choices as the system is; on a PC without WinRust, what we suggest.
+/// The choices as the system is; on a PC without WinRust, what we suggest. Settings in any case.
 pub(super) fn reset_picks() {
-    PICKS.set(if any() { have() } else { PARTS.map(|p| p.first) });
+    PICKS.set(first_picks(any().then(have)));
 }
 
 pub(super) fn home_page() -> Page {
