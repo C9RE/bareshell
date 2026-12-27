@@ -10,6 +10,25 @@ pub(super) fn open_panel_replacing(k: Kind, old: HWND) {
     show_panel(k, None, true, old);
 }
 
+/// Detaches the current flyout for seamless replacement without destroying it yet, keeping foreground ownership on this thread.
+pub(super) fn detach_for_replace() -> HWND {
+    let (h, _) = detach_active();
+    MPICK.take(); MCLOSE.take(); MHEAD_ACT.take();
+    unsafe {
+        kill_ghost();
+        if h.is_null() || IsWindow(h) == 0 { return null_mut(); }
+        if DRAG.replace(0) != 0 && GetCapture() == h { ReleaseCapture(); }
+        KillTimer(h, 1); KillTimer(h, 2); KillTimer(h, 3);
+        if crate::mac() {
+            // the new menu's glass copies the screen while this one is still up: leave it out of the picture
+            SetWindowDisplayAffinity(h, 0x11);
+            windows_sys::Win32::Graphics::Dwm::DwmFlush();
+        }
+        REPLACING.set(h);
+        h
+    }
+}
+
 struct ReplaceGuard(HWND);
 impl Drop for ReplaceGuard {
     fn drop(&mut self) {

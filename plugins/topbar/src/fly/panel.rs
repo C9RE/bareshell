@@ -18,7 +18,7 @@ pub fn close() {
 }
 
 /// Takes the open flyout out of the state: its window, still there, and what it was.
-fn detach_active() -> (HWND, Option<Kind>) {
+pub(super) fn detach_active() -> (HWND, Option<Kind>) {
     unsafe { unfocused_unwatch() };
     let h = FH.replace(null_mut());
     unsafe { close_start_letters(); close_pin_group(h, true); cancel_pin_drag(true); }
@@ -72,25 +72,6 @@ pub(super) fn close_with(glass: bool, motion_enabled: bool) {
 /// keeping a ghost window alive until a `DwmFlush`-paced timer arrives.
 pub(super) fn should_fade_out(glass: bool, motion_enabled: bool) -> bool {
     !glass && motion_enabled
-}
-
-/// Detaches the current flyout for seamless replacement without destroying it yet, keeping foreground ownership on this thread.
-pub(super) fn detach_for_replace() -> HWND {
-    let (h, _) = detach_active();
-    MPICK.take(); MCLOSE.take(); MHEAD_ACT.take();
-    unsafe {
-        kill_ghost();
-        if h.is_null() || IsWindow(h) == 0 { return null_mut(); }
-        if DRAG.replace(0) != 0 && GetCapture() == h { ReleaseCapture(); }
-        KillTimer(h, 1); KillTimer(h, 2); KillTimer(h, 3);
-        if crate::mac() {
-            // the new menu's glass copies the screen while this one is still up: leave it out of the picture
-            SetWindowDisplayAffinity(h, 0x11);
-            windows_sys::Win32::Graphics::Dwm::DwmFlush();
-        }
-        REPLACING.set(h);
-        h
-    }
 }
 
 /// Closes without the fade (another flyout replaces it, or a fullscreen app needs the screen).
