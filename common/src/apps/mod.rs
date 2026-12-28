@@ -147,6 +147,9 @@ pub fn score_query(lower: &str, initials: &str, q: &Query) -> Option<u8> {
 
 /// [`score_query`] for the other words that find one of our own Start entries: never as good as an app of that very name.
 pub fn score_also(row: &str, q: &Query) -> Option<u8> {
+    if "bareshell".contains(&q.whole) {
+        return None; // asks for Bareshell itself, not for everything once called Bareshell something
+    }
     crate::names::also(row).iter().filter_map(|n| score_query(n, &initials(n), q)).min().map(|s| s.max(1))
 }
 
@@ -309,7 +312,7 @@ mod tests {
         for (q, name) in [("bareshell settings", "Bareshell"), ("Bareshell Shortcuts", "Bareshell"), ("bare", "Bareshell"), ("bareshell disk", "Disk space"), ("disk", "Disk space")] {
             assert_eq!(rows(q).first(), Some(&own(name)), "{q}");
         }
-        assert_eq!(rows("bare").len(), 1);
+        assert_eq!([rows("bare").len(), rows("Bareshell").len()], [1, 1]);
         assert!(rows("settings")[0].starts_with(ROW_PREFIX), "Windows' own Settings stays first");
         assert_eq!(score_also(r"C:\Me\Bareshell.lnk", &Query::new("bareshell settings")), None);
     }
