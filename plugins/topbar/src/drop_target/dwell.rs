@@ -81,8 +81,13 @@ unsafe fn dwell(bar: isize, h: i32) {
 }
 
 /// The bar is no drop target, so `poll` has to follow the mouse.
-pub(crate) fn needs_poll() -> bool {
+fn needs_poll() -> bool {
     !INSTALLED.get()
+}
+
+/// The mouse is held and `poll` has to watch it; with no button down a slow look is enough to notice the next press.
+pub(crate) unsafe fn may_drag() -> bool {
+    needs_poll() && GetAsyncKeyState(VK_LBUTTON as i32) < 0
 }
 
 /// Drag hover for a bar that is no OLE drop target (an elevated bar refuses OLE drags from normal-rights apps):

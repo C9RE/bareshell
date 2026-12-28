@@ -63,6 +63,12 @@ pub(in crate::run) unsafe fn exec_recover_release(vk: u16, ext: bool) -> bool {
     !blocked
 }
 
+/// The lock screen took the releases of Win+L: without this the next L would lose its release and seem held down.
+pub(crate) fn keys_released_while_locked() {
+    SWALLOWED_WIN.store(0, Relaxed);
+    SWALLOWED_L.store(false, Relaxed);
+}
+
 fn note_swallowed_key(vk: u32) {
     SWALLOWED_KEYS.with_borrow_mut(|keys| {
         if !keys.contains(&vk) {

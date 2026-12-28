@@ -17,7 +17,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool 
             WIN_ALONE.store(false, Relaxed);
             CHORD_NEEDS_E8.store(false, Relaxed);
             WIN_DOWN.store(0, Relaxed);
-            let _ = Command::new("rundll32.exe").args(["user32.dll,LockWorkStation"]).creation_flags(NO_WINDOW).spawn();
+            crate::shared::spawn(|| unsafe { windows_sys::Win32::System::Shutdown::LockWorkStation(); }); // not in the hook: Windows drops a slow one
         }
         return true;
     }
@@ -82,8 +82,12 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool 
         k.vkCode,
         down0,
     );
-    // ShareX owns PrtSc while it runs (#1079); the process list is read only on that key press
-    if let Some(capture) = capture.filter(|_| k.vkCode != VK_SNAPSHOT as u32 || !winrust_common::proc::list().iter().any(|(_, n)| n.eq_ignore_ascii_case("ShareX.exe"))) {
+    // ShareX owns PrtSc while it runs (#1079); the process list is read once per press, not for its repeats and release
+    static SHAREX: AtomicBool = AtomicBool::new(false);
+    if capture.is_some() && k.vkCode == VK_SNAPSHOT as u32 && down0 && WIN_HELD.load(Relaxed) != k.vkCode {
+        SHAREX.store(winrust_common::proc::list().iter().any(|(_, n)| n.eq_ignore_ascii_case("ShareX.exe")), Relaxed);
+    }
+    if let Some(capture) = capture.filter(|_| k.vkCode != VK_SNAPSHOT as u32 || !SHAREX.load(Relaxed)) {
         if down0 && WIN_HELD.swap(k.vkCode, Relaxed) != k.vkCode {
             if cur & sc::MOD_WIN != 0 {
                 // a key between Win down and up, so Windows does not open Start on release (the same key keeps a

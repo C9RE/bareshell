@@ -158,6 +158,18 @@ pub(crate) unsafe fn refresh_lang() {
     }
 }
 
+unsafe fn set_pace(bar: HWND, chinese: bool) {
+    let ms = poll_ms(chinese, drop_target::may_drag());
+    if LANG_POLL.replace(ms) != ms {
+        SetTimer(bar, LANG_TIMER, ms, None);
+    }
+}
+
+/// Each tick: fast from the moment a drag may be under way, slow again after it.
+pub(crate) unsafe fn keep_pace(bar: HWND) {
+    set_pace(bar, LANG_SOURCE.get().is_some_and(|(_, layout)| is_chinese(layout as HKL)));
+}
+
 pub(crate) unsafe fn lang_ready(bar: HWND) {
     LANG_BUSY.store(false, Relaxed);
     let Some(result) = LANG_RESULT.lock().unwrap_or_else(|e| e.into_inner()).take() else {
@@ -166,10 +178,7 @@ pub(crate) unsafe fn lang_ready(bar: HWND) {
     };
     let target = lang_target();
     let layout = GetKeyboardLayout(input_thread(target));
-    let ms = poll_ms(is_chinese(layout), drop_target::needs_poll());
-    if LANG_POLL.replace(ms) != ms {
-        SetTimer(bar, LANG_TIMER, ms, None);
-    }
+    set_pace(bar, is_chinese(layout));
     let source = (result.0, result.1);
     if source != (target as isize, layout as isize) {
         refresh_lang();

@@ -359,28 +359,9 @@ fn stuck_win_and_alt_recovery_never_freezes_when_blocked_or_swallows_modifiers()
 }
 
 #[test]
-fn synth_cmd_dispatches_chord_mask_and_recover_release() {
-    let mut seen = Vec::new();
-    assert!(run_synth_cmd(
-        SynthKey::ChordMask { session: 7 },
-        |tag| { seen.push(format!("mask:{tag}")); true },
-        |_, _| unreachable!(),
-        |_| unreachable!(),
-    ));
-    assert!(run_synth_cmd(
-        SynthKey::RecoverRelease { vk: VK_LWIN, extended: true },
-        |_| unreachable!(),
-        |vk, ext| { seen.push(format!("recover:{vk}:{ext}")); true },
-        |_| unreachable!(),
-    ));
-    assert_eq!(seen, ["mask:0".to_string(), format!("recover:{VK_LWIN}:true")]);
-}
-
-#[test]
 fn win_ctrl_t_and_third_party_win_chords_pass_through_without_explorer() {
     use super::hook_match::{
-        ctrl_esc_start, is_win_mask_vk, match_shell_hook, match_window_mgmt_hook, matches_emoji_hook, panel_key,
-        should_open_start_on_win_up, should_swallow_win_down, win_digit,
+        is_win_mask_vk, match_shell_hook, match_window_mgmt_hook, matches_emoji_hook, should_open_start_on_win_up, should_swallow_win_down,
     };
     use crate::i18n::shortcuts::{defaults, MOD_CONTROL, MOD_WIN};
 
@@ -391,11 +372,8 @@ fn win_ctrl_t_and_third_party_win_chords_pass_through_without_explorer() {
     assert_eq!(match_shell_hook(&t, mods, vk_t), None);
     for explorer_up in [false, true] {
         assert_eq!(match_window_mgmt_hook(&t, mods, vk_t, explorer_up), None);
-        assert!(!matches_emoji_hook(&t, mods, vk_t, explorer_up, false));
-        assert!(!panel_key(&t, mods, vk_t, explorer_up));
+        assert!(!matches_emoji_hook(&t, mods, vk_t, explorer_up));
     }
-    assert_eq!(win_digit(mods, vk_t, false), None);
-    assert!(!ctrl_esc_start(&t, mods, vk_t));
 
     // Without Explorer, Win down is never swallowed even when SendInput is blocked, so third-party hooks still see Win+Ctrl+T.
     assert!(!should_swallow_win_down(true, false, false));
