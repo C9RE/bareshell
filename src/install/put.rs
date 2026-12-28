@@ -1,5 +1,5 @@
 //! Copies an unpacked plugin exe into place. Also a test target (std and the t!/tf! texts only).
-use std::{fs, path::Path, sync::Mutex, thread, time::Duration};
+use std::{fs, io, path::{Path, PathBuf}, sync::Mutex, thread, time::Duration};
 use winrust_common::tf;
 
 /// Files an antivirus took during the running step, by name: the installer says so instead of showing an error number.
@@ -26,16 +26,30 @@ pub(crate) fn staged(src: &Path) -> Result<(), String> {
     Err(tf!("{}: распакованного файла нет, возможно, его удалил антивирус", "{}: the unpacked file is gone, an antivirus may have removed it", ja: "{}: 展開したファイルがありません。ウイルス対策ソフトが削除した可能性があります", pt: "{}: o arquivo descompactado sumiu; talvez um antivírus o tenha removido", zh: "{}：解压的文件不见了，可能已被杀毒软件删除", es: "{}: el archivo desempaquetado ya no está; puede que un antivirus lo haya eliminado", de: "{}: Die entpackte Datei fehlt; möglicherweise hat ein Antivirenprogramm sie entfernt", fr: "{} : le fichier décompressé a disparu ; un antivirus l’a peut-être supprimé", tr: "{}: çıkarılan dosya yok; bir antivirüs programı onu silmiş olabilir", tw: "{}：解壓縮的檔案不見了，可能已被防毒軟體刪除", uk: "{}: розпакованого файлу немає, можливо, його видалив антивірус", src.display()))
 }
 
-/// Copies over an exe that was just killed: taskkill returns before Windows (or an antivirus scan) releases the file, so retry ~6 s.
+/// taskkill returns before Windows (or an antivirus scan) releases the file, so retry ~6 s.
+fn retry(mut op: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    for _ in 0..30 {
+        match op() {
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32)) => thread::sleep(Duration::from_millis(200)),
+            r => return r,
+        }
+    }
+    op()
+}
+
+/// Puts `src` over an exe that was just killed. The copy is made next to it as `<name>.new` (an abandoned one goes with
+/// update/swap.rs `sweep_target`), is on the disk before the rename, and until then the installed exe stays as it is.
 pub(crate) fn put(src: &Path, dst: &Path) -> Result<(), String> {
     staged(src)?;
-    let mut r = fs::copy(src, dst).map(|_| ());
-    for _ in 0..30 {
-        if !matches!(&r, Err(e) if e.raw_os_error() == Some(32) || e.raw_os_error() == Some(5)) {
-            break;
-        }
-        thread::sleep(Duration::from_millis(200));
-        r = fs::copy(src, dst).map(|_| ());
+    let new = PathBuf::from(format!("{}.new", dst.display()));
+    let copy = || {
+        let mut f = fs::File::create(&new)?;
+        io::copy(&mut fs::File::open(src)?, &mut f)?;
+        f.sync_all()
+    };
+    let r = retry(copy).and_then(|_| retry(|| fs::rename(&new, dst)));
+    if r.is_err() {
+        let _ = fs::remove_file(&new);
     }
     // the source can also go while the copy is retried
     r.inspect_err(|e| note_taken(dst, e)).map_err(|e| staged(src).err().unwrap_or_else(|| format!("{}: {e}", dst.display())))
@@ -44,7 +58,6 @@ pub(crate) fn put(src: &Path, dst: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn dir(n: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("winrust-put-{n}-{}", std::process::id()));
@@ -60,6 +73,54 @@ mod tests {
         fs::write(&src, b"new").unwrap();
         fs::write(&dst, b"old").unwrap();
         put(&src, &dst).unwrap();
+        assert_eq!(fs::read(&dst).unwrap(), b"new");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_first_install_and_an_abandoned_copy() {
+        let d = dir("first");
+        let (src, dst) = (d.join("tmp.exe"), d.join("installed.exe"));
+        fs::write(&src, b"new").unwrap();
+        fs::write(d.join("installed.exe.new"), b"half of an older one").unwrap();
+        put(&src, &dst).unwrap();
+        assert_eq!(fs::read(&dst).unwrap(), b"new");
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 2);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failed_copy_keeps_the_installed_exe() {
+        let d = dir("failed");
+        let (src, dst) = (d.join("tmp.exe"), d.join("installed.exe"));
+        fs::write(&src, b"new").unwrap();
+        fs::write(&dst, b"old").unwrap();
+        fs::create_dir(d.join("installed.exe.new")).unwrap(); // nothing can be written there
+        assert!(put(&src, &dst).is_err());
+        assert_eq!(fs::read(&dst).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_held_exe_is_kept_and_replaced_once_released() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = dir("held");
+        let (src, dst) = (d.join("tmp.exe"), d.join("installed.exe"));
+        fs::write(&src, b"new").unwrap();
+        fs::write(&dst, b"old").unwrap();
+        let hold = || fs::OpenOptions::new().read(true).share_mode(1).open(&dst).unwrap();
+        let busy = hold();
+        assert!(put(&src, &dst).is_err());
+        assert_eq!(fs::read(&dst).unwrap(), b"old");
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 2, "no copy is left behind");
+        drop(busy);
+        let busy = hold();
+        let ends = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            drop(busy);
+        });
+        put(&src, &dst).unwrap();
+        ends.join().unwrap();
         assert_eq!(fs::read(&dst).unwrap(), b"new");
         let _ = fs::remove_dir_all(&d);
     }

@@ -1,6 +1,8 @@
 use crate::*;
 #[path = "../../../src/install/owned.rs"]
 mod owned;
+#[path = "../../../src/install/put.rs"]
+mod put;
 
 pub(crate) const TASK: &str = "rs-search";
 
@@ -62,7 +64,7 @@ pub(crate) fn install() -> Result<(), String> {
     let me = env::current_exe().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| winrust_common::tf!("{}: {e} (запустите от имени администратора)", "{}: {e} (run as admin)", zh: "{}：{e}（请以管理员身份运行）", ja: "{}: {e}（管理者として実行してください）", pt: "{}: {e} (execute como administrador)", cs: "{}: {e} (spusťte jako správce)", de: "{}: {e} (als Administrator ausführen)", fr: "{} : {e} (exécutez en tant qu’administrateur)", tr: "{}: {e} (yönetici olarak çalıştırın)", ko: "{}: {e} (관리자 권한으로 실행하세요)", tw: "{}：{e}（請以系統管理員身分執行）", uk: "{}: {e} (запустіть від імені адміністратора)", es: "{}: {e} (ejecuta como administrador)", dir.display()))?;
     if me.canonicalize().ok() != dst.canonicalize().ok() {
-        std::fs::copy(&me, &dst).map_err(|e| winrust_common::tf!("ошибка копирования в {}: {e}", "copy to {}: {e}", zh: "复制到 {} 失败：{e}", ja: "{} へコピーできません：{e}", pt: "Erro ao copiar para {}: {e}", cs: "Chyba při kopírování do {}: {e}", de: "Fehler beim Kopieren nach {}: {e}", fr: "Échec de la copie vers {} : {e}", tr: "{} konumuna kopyalanamadı: {e}", ko: "{}에 복사하지 못했습니다: {e}", tw: "無法複製到 {}：{e}", uk: "копіювання до {}: {e}", es: "copiar a {}: {e}", dst.display()))?;
+        put::put(&me, &dst)?;
     }
     let off: Vec<String> = ps(&task_script(&drives, &dst.display().to_string(), &sid))?.lines().filter_map(|l| l.trim().strip_prefix("off ")).map(|d| format!("{d}:")).collect();
     let names: Vec<String> = drives.iter().map(|d| format!("{d}:")).filter(|d| !off.contains(d)).collect();
