@@ -1,6 +1,7 @@
 //! A plugin's change journal on disk (format and tests: common/src/journal.rs). Lives in Program Files (admin-only): the elevated
 //! uninstall replays it, so a file a user could plant or edit would be a way to write any HKLM value.
 use crate::*;
+mod service;
 pub(crate) use i18n::journal::{Entry, svc_mode};
 
 pub(crate) struct Journal(PathBuf);
@@ -110,7 +111,6 @@ fn restore(e: &Entry) -> Result<(), String> {
             soft(name, Err(e));
             Ok(())
         }),
-        // stripped builds may have lost the service since: nothing to restore
-        Entry::Svc { name, mode } => run("sc.exe", &["config", name, "start=", mode]).or_else(|e| if run("sc.exe", &["query", name]).is_err() { Ok(()) } else { Err(e) }),
+        Entry::Svc { name, mode } => service::restored(name, mode, i18n::svc::set_start_err(name, mode)),
     }
 }
