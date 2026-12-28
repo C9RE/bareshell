@@ -134,7 +134,12 @@ pub(super) unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Access
         }
         0x8001 => known(),                                                   // destroyed: it can no longer be asked anything, but it may be one of ours
         0x800C => if known() { uncombine() } else { top() },            // title set: update labels or add a newly titled window
-        _ => top() || known(),       // created, shown, hidden, cloaked, uncloaked, minimized, restored
+        _ => {
+            if fullscreen::win_event_checks_fullscreen(ev, w as isize, FS_WND.get()) {
+                fs_update(bar); // moved off with its virtual desktop: the bar is back at once
+            }
+            top() || known()
+        }                            // created, shown, hidden, cloaked, uncloaked, minimized, restored
     };
     // A taskbar can be a tool window with no button. Timer 8 also re-hides the bars we replace.
     if needs_refresh(ev, relevant, WIN_DIRTY.get(), CLOSING.load(Relaxed), || {
