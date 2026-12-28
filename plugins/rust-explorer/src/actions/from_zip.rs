@@ -1,9 +1,10 @@
 //! rust-explorer: things inside a .zip as files on disk, for the clipboard, a drag and "open".
 
 use super::*;
+use crate::exact as fs;
 
 /// Things from an archive as real files in a temp folder: the clipboard, drag and "open with" need files on disk. One path per name.
-/// Folders of earlier days are cleaned up here.
+/// Untouched folders of earlier days are cleaned up here.
 pub(crate) fn materialize(arc: &Path, names: &[String]) -> Result<Vec<PathBuf>, String> {
     let out = temp_out();
     zipx::extract_some(arc, names, &out)?;
@@ -14,18 +15,7 @@ pub(crate) fn materialize(arc: &Path, names: &[String]) -> Result<Vec<PathBuf>, 
 fn temp_out() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let root = env::temp_dir().join("WinRust-zip");
-    for e in fs::read_dir(&root).into_iter().flatten().flatten() {
-        if e.path().is_dir() && e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > std::time::Duration::from_secs(86_400)) {
-            // a folder somebody has worked in stays: those edits exist nowhere else
-            let marker = e.path().with_extension("done");
-            let since = fs::metadata(&marker).and_then(|m| m.modified())
-                .or_else(|_| e.metadata().and_then(|m| m.created()).map(|t| t + std::time::Duration::from_secs(60)));
-            if since.is_ok_and(|since| !changed_after(&e.path(), since)) {
-                let _ = fs::remove_dir_all(e.path());
-                let _ = fs::remove_file(marker);
-            }
-        }
-    }
+    clean_old(&root, std::time::SystemTime::now());
     // never into a folder an earlier run (same process id) left behind
     loop {
         let out = root.join(format!("{}-{}", std::process::id(), N.fetch_add(1, Relaxed)));
@@ -35,7 +25,7 @@ fn temp_out() -> PathBuf {
 
 /// `names` are in the temp folder `out` now: one path for each.
 pub(crate) fn taken_out(out: &Path, names: &[String]) -> Vec<PathBuf> {
-    let _ = fs::write(out.with_extension("done"), ""); // newer than anything just taken out
+    let _ = std::fs::write(out.with_extension("done"), ""); // newer than anything just taken out
     // where the extraction put them: a name Windows cannot store was changed on the way out
     names.iter().filter_map(|n| zipx::safe_path(out, n.rsplit('/').next().unwrap_or(n)).ok().flatten()).collect()
 }
@@ -67,13 +57,63 @@ pub(crate) fn copy_paths(h: HWND, paths: &[PathBuf], cut: bool) {
     }
 }
 
-/// Some file under `dir` was written after `since`.
-pub(super) fn changed_after(dir: &Path, since: std::time::SystemTime) -> bool {
-    fs::read_dir(dir).into_iter().flatten().flatten().any(|e| match e.metadata() {
-        Ok(m) if m.is_dir() => changed_after(&e.path(), since),
-        Ok(m) => m.modified().is_ok_and(|t| t > since),
-        Err(_) => true,
-    })
+/// Deletes the extractions finished more than a day before `now` that nobody has touched since: a file edited or put there
+/// exists nowhere else. One without its marker is unfinished or of unknown age, and stays.
+pub(super) fn clean_old(root: &Path, now: std::time::SystemTime) {
+    let Some(before) = now.checked_sub(std::time::Duration::from_secs(86_400)) else { return };
+    if !touched(root).is_ok_and(|(folder, _)| folder) { return; }
+    for e in fs::read_dir(root).into_iter().flatten().flatten() {
+        if e.file_name().to_str().is_some_and(is_marker) { let _ = remove_untouched(&e.path(), before); }
+    }
+}
+
+/// `<process id>-<counter>.done`, as `taken_out` names it.
+fn is_marker(name: &str) -> bool {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    name.strip_suffix(".done").and_then(|s| s.split_once('-')).is_some_and(|(pid, n)| number(pid) && number(n))
+}
+
+/// Any doubt or error leaves what is still there. Only what was seen untouched is deleted, by name and never recursively:
+/// a file that arrives meanwhile keeps its folder.
+fn remove_untouched(marker: &Path, before: std::time::SystemTime) -> std::io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    let m = fs::symlink_metadata(marker)?;
+    if !m.is_file() || m.len() != 0 || m.modified()? >= before { return Ok(()); }
+    let (dir, since) = (marker.with_extension(""), m.last_write_time());
+    if fs::symlink_metadata(&dir).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) { return fs::remove_file(marker); }
+    let mut seen = Vec::new();
+    if !untouched(&dir, since, &mut seen)? { return Ok(()); }
+    for (path, folder) in seen {
+        if folder { fs::remove_dir(path)?; continue; }
+        if touched(&path)?.1 > since { return Ok(()); } // saved while the others were looked at
+        fs::remove_file(path)?;
+    }
+    fs::remove_file(marker)
+}
+
+/// Nothing in `path`, nor itself, was touched after `since`. `seen`: all of it, a folder after its contents.
+fn untouched(path: &Path, since: u64, seen: &mut Vec<(PathBuf, bool)>) -> std::io::Result<bool> {
+    let (folder, at) = touched(path)?;
+    if at > since { return Ok(false); }
+    if folder {
+        for e in fs::read_dir(path)? {
+            if !untouched(&e?.path(), since, seen)? { return Ok(false); }
+        }
+    }
+    seen.push((path.to_path_buf(), folder));
+    Ok(true)
+}
+
+/// Whether `path` is a folder, and when it last changed (FILETIME). A file moved or copied here keeps its old write time, but
+/// not its change time (0 where the file system has none). A link is an error: what it leads to is not ours.
+fn touched(path: &Path) -> std::io::Result<(bool, u64)> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let f = fs::OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).open(fs::exact(path))?;
+    let mut i: FILE_BASIC_INFO = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandleEx(f.as_raw_handle(), FileBasicInfo, &mut i as *mut _ as _, size_of::<FILE_BASIC_INFO>() as u32) } == 0 { return Err(std::io::Error::last_os_error()); }
+    if i.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 { return Err(std::io::ErrorKind::Unsupported.into()); }
+    Ok((i.FileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0, i.LastWriteTime.max(i.ChangeTime) as u64))
 }
 
 /// `paths` as files on disk: unchanged, or taken out of the archive they are in first.

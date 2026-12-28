@@ -150,7 +150,7 @@ mod from_zip;
 pub(super) use from_zip::{copy_paths, materialize, drag_taken_by_job, real_paths, taken, taken_out};
 use from_zip::taken_by_job;
 #[cfg(test)]
-use from_zip::changed_after;
+use from_zip::clean_old;
 pub(crate) mod launch;
 mod opening;
 pub(super) use opening::{MOST, open_all, open_row};
@@ -289,15 +289,71 @@ mod new_entry_tests {
         assert_eq!(zip_open(true, true), ZipOpen::Shell);
     }
 
-    #[test]
-    fn an_edited_temp_folder_is_noticed() {
-        let d = temp_dir("edited");
-        fs::create_dir(d.join("sub")).unwrap();
+    /// A finished extraction with one file in a subfolder. The pause lets the clock tick before the test touches it.
+    fn extraction(root: &Path, name: &str) -> PathBuf {
+        let d = root.join(name);
+        fs::create_dir_all(d.join("sub")).unwrap();
         fs::write(d.join("sub/a.txt"), "a").unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(864_000);
+        fs::OpenOptions::new().write(true).open(d.join("sub/a.txt")).unwrap().set_modified(old).unwrap(); // the time in the archive
+        fs::write(d.with_extension("done"), "").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        d
+    }
+
+    #[test]
+    fn only_an_old_untouched_extraction_is_cleaned_up() {
+        let d = temp_dir("clean");
         let now = std::time::SystemTime::now();
-        let hour = std::time::Duration::from_secs(3600);
-        assert!(!changed_after(&d, now + hour));
-        assert!(changed_after(&d, now - hour));
+        let day = std::time::Duration::from_secs(86_400);
+        let done = extraction(&d, "123-0");
+        let unfinished = extraction(&d, "123-1");
+        fs::remove_file(d.join("123-1.done")).unwrap();
+        let foreign = extraction(&d, "notes");
+        fs::write(d.join("123-9.done"), "").unwrap(); // its folder is gone
+        clean_old(&d, now);
+        assert!(done.join("sub/a.txt").exists() && d.join("123-0.done").exists(), "not a day old");
+        clean_old(&d, now + day * 2);
+        assert!(!done.exists() && !d.join("123-0.done").exists() && !d.join("123-9.done").exists());
+        assert!(unfinished.join("sub/a.txt").exists() && foreign.join("sub/a.txt").exists() && d.join("notes.done").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn cleaning_up_keeps_documents_that_exist_nowhere_else() {
+        let d = temp_dir("keep");
+        let now = std::time::SystemTime::now();
+        let day = std::time::Duration::from_secs(86_400);
+        let write_time = |p: &Path, t| fs::OpenOptions::new().write(true).open(p).unwrap().set_modified(t).unwrap();
+        let edited = extraction(&d, "123-0").join("sub/a.txt");
+        fs::write(&edited, "edited").unwrap();
+        // moved in: the write time stays old
+        let moved = extraction(&d, "123-1").join("sub/notes.txt");
+        fs::write(d.join("notes.txt"), "only copy").unwrap();
+        write_time(&d.join("notes.txt"), now - day * 30);
+        fs::rename(d.join("notes.txt"), &moved).unwrap();
+        // written over an extracted file with an old write time: the folder does not change
+        let over = extraction(&d, "123-2").join("sub/a.txt");
+        fs::write(&over, "only copy").unwrap();
+        write_time(&over, now - day * 30);
+        clean_old(&d, now + day * 2);
+        assert_eq!(fs::read(&edited).unwrap(), b"edited");
+        assert_eq!(fs::read(&moved).unwrap(), b"only copy");
+        assert_eq!(fs::read(&over).unwrap(), b"only copy");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn cleaning_up_keeps_an_extraction_it_cannot_read() {
+        let d = temp_dir("unreadable");
+        let sub = extraction(&d, "123-0").join("sub");
+        let icacls = |args: &[&str]| std::process::Command::new("icacls").arg(&sub).args(args).output().unwrap().status.success();
+        assert!(icacls(&["/deny", "*S-1-1-0:(RD)"]));
+        fs::write(d.join("123-0.done"), "").unwrap(); // the new rule is not what keeps it
+        assert!(fs::read_dir(&sub).is_err());
+        clean_old(&d, std::time::SystemTime::now() + std::time::Duration::from_secs(172_800));
+        assert!(icacls(&["/reset"]));
+        assert!(sub.join("a.txt").exists() && d.join("123-0.done").exists());
         let _ = fs::remove_dir_all(&d);
     }
 
