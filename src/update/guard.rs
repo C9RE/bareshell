@@ -5,20 +5,21 @@ use std::{path::Path, time::{Duration, Instant}};
 
 const WATCH: Duration = Duration::from_secs(180);
 
-fn lost_files(plugin: &str) -> Vec<&'static str> {
-    plugin_files(plugin).into_iter().filter(|(n, p)| kept::lost(&home(), n, p)).map(|(n, _)| n).collect()
+/// `rs-du.exe` belongs to the bar and to Task Manager: without it only the one that is installed is mended.
+fn lost_files(p: &Plugin) -> Vec<&'static str> {
+    plugin_files(p.name).into_iter().filter(|(n, path)| kept::lost(&home(), n, path) && (*n != "rs-du.exe" || (p.installed)())).map(|(n, _)| n).collect()
 }
 
 /// A program is gone since the last update and its old version is there to be put back.
 pub(super) fn needed() -> bool {
-    PLUGINS.iter().any(|p| !lost_files(p.name).is_empty())
+    PLUGINS.iter().any(|p| !lost_files(p).is_empty())
 }
 
 pub(super) fn keep(name: &str, installed: &Path) {
     kept::keep(&home(), name, installed);
 }
 
-/// The component was removed on purpose: its kept files must not bring it back.
+/// The component was removed or installed by hand: its kept files must not bring an old one back.
 pub(crate) fn forget(plugin: &str) {
     kept::forget(&home(), plugin_files(plugin).into_iter().map(|(n, _)| n));
 }
@@ -35,7 +36,7 @@ fn tell(text: &str) -> Option<std::thread::JoinHandle<()>> {
 /// Installs the component again from the files kept before the update: that also makes its task again and starts it.
 fn mend(p: &Plugin) -> Option<String> {
     let _lock = changing_components().ok()?;
-    let gone = lost_files(p.name);
+    let gone = lost_files(p);
     let (inst, _) = p.actions.filter(|_| !gone.is_empty())?;
     let r = init().and_then(|_| {
         *PAYLOAD_FROM.lock().unwrap() = Some(kept::dir(&home()));
@@ -54,7 +55,7 @@ fn mend(p: &Plugin) -> Option<String> {
 /// `autoupdate guard`: started after a restart, or by the hourly check in the user's session.
 pub(crate) fn guard() -> Result<String, String> {
     use windows_sys::Win32::System::Threading::CreateMutexW;
-    let h = unsafe { CreateMutexW(null(), 0, wide(r"Local\WinRust-Guard").as_ptr()) }; // held until this process ends
+    let h = unsafe { CreateMutexW(null(), 0, wide(r"Local\WinRust-Guard").as_ptr()) }; // held while it watches
     if !h.is_null() && unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         return Ok(String::new());
     }
@@ -62,7 +63,7 @@ pub(crate) fn guard() -> Result<String, String> {
     let mut gave_back = false;
     loop {
         for p in PLUGINS {
-            if !lost_files(p.name).is_empty() && let Some(text) = mend(p) {
+            if !lost_files(p).is_empty() && let Some(text) = mend(p) {
                 boxes.extend(tell(&text));
                 until = Instant::now() + WATCH; // the old one is watched as well
             }
@@ -77,6 +78,7 @@ pub(crate) fn guard() -> Result<String, String> {
         }
         std::thread::sleep(Duration::from_secs(3));
     }
+    unsafe { CloseHandle(h) }; // a box nobody answers must not keep the next guard away
     boxes.into_iter().for_each(|b| drop(b.join()));
     Ok(String::new())
 }

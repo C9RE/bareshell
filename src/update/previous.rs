@@ -73,5 +73,6 @@ pub(crate) fn go_back() -> Result<(), String> {
     log(&format!("autoupdate: back from {left} to {version}: {done:?}"));
     done?;
     let _ = fs::remove_dir_all(files::dir(&home()));
+    let _ = fs::remove_dir_all(super::kept_files::dir(&home())); // the programs of the version just left
     Ok(())
 }

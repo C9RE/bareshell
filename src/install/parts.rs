@@ -6,7 +6,7 @@ use winrust_common::{install::{component_exe_paths, matches_exe_or_old}, proc};
 
 /// (plugin, the programs that must run, their task; `rs-search-` stands for one task per drive).
 const PARTS: [(&str, &[&str], &[&str]); 3] = [
-    ("topbar", &["topbar.exe"], &["topbar"]),
+    ("topbar", &["topbar.exe"], &["topbar", "reshell"]),
     ("rust-explorer", &["rs-shell.exe"], &["rs-overlay"]),
     ("rust-search", &["rs-launcher.exe", "rs.exe"], &["rs-launcher", "rs-search-"]),
 ];
@@ -35,7 +35,10 @@ pub(crate) fn restart_part(id: &str) -> Result<String, String> {
         running(id).into_iter().for_each(proc::kill);
         wait(30, || running(id).is_empty());
         for t in *tasks {
-            if t.ends_with('-') { crate::task::run_prefix(t); } else { let _ = crate::task::run(t); }
+            if *t == "reshell" { // the desktop hotkeys; without a task they start from the Run key
+                let exe = bar_dir().join("reshell.exe");
+                if crate::task::run(t).is_err() && exe.is_file() { winrust_common::launch::program(&exe.to_string_lossy()); }
+            } else if t.ends_with('-') { crate::task::run_prefix(t); } else { let _ = crate::task::run(t); }
         }
         // still there a moment later: one that dies at once does not count
         if wait(80, up) && { thread::sleep(Duration::from_millis(1500)); up() } {
