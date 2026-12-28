@@ -6,6 +6,14 @@ unsafe extern "system" {
     fn D3DKMTCheckExclusiveOwnership() -> u8;
 }
 
+/// An ordinary app window: no popup, and it kept its caption or sizing border. Chromium apps such as ChatGPT report a
+/// Direct3D full screen while merely maximized or starting, and the bar stayed away until they were closed (WinRust #4136).
+/// A framed popup still counts as a game (#723), and so does a browser's video, which drops the whole frame.
+pub(super) fn ordinary_framed(style: u32) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::WS_POPUP;
+    style & WS_POPUP == 0 && !super::bare(style)
+}
+
 /// `quns`: Windows' notification state, if it gave one; `kernel`: the graphics kernel says a screen is owned.
 pub(super) fn owns_the_screen(quns: Option<i32>, kernel: bool) -> bool {
     kernel || quns == Some(3) // QUNS_RUNNING_D3D_FULL_SCREEN
@@ -24,6 +32,15 @@ pub(crate) unsafe fn exclusive_fullscreen() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_framed_app_window_is_no_game() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_POPUP, WS_THICKFRAME, WS_VISIBLE};
+        assert!(ordinary_framed(0x1507_0000)); // ChatGPT: no caption, sizing border kept
+        assert!(ordinary_framed(WS_VISIBLE | WS_CAPTION | WS_THICKFRAME));
+        assert!(!ordinary_framed(WS_VISIBLE | WS_POPUP | WS_CAPTION));
+        assert!(!ordinary_framed(WS_VISIBLE));
+    }
 
     #[test]
     fn a_game_owns_the_screen_when_either_answer_says_so() {

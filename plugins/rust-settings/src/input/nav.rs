@@ -23,8 +23,21 @@ pub(crate) fn fill(i: usize) {
     APP.with_borrow_mut(|a| a.pages[i].rows = rows);
 }
 
+/// The connection this window started has come up in the fresh network list (its completion notice can be lost if
+/// it arrived before the WLAN watch was registered). Same SSID under another profile is a different connection.
+pub(crate) fn connecting_finished(connecting: Option<&(String, String, bool)>, networks: &[wifi::Net]) -> bool {
+    let Some((ssid, profile, _)) = connecting else { return false };
+    networks.iter().any(|n| n.connected && n.ssid == *ssid && n.profile.as_deref() == Some(profile.as_str()))
+}
+
 /// The network was read in its thread.
 pub(crate) unsafe fn net_arrived(hwnd: HWND) {
+    let data = netdata::get();
+    let connecting = APP.with_borrow(|a| a.connecting.clone());
+    if data.as_ref().is_some_and(|d| connecting_finished(connecting.as_ref(), &d.networks)) {
+        APP.with_borrow_mut(|a| (a.connecting, a.msg) = (None, None));
+        unsafe { KillTimer(hwnd, 3) };
+    }
     if APP.with_borrow(|a| a.page == NET_PAGE) {
         unsafe { show_page(hwnd) }
     } else {
@@ -161,4 +174,18 @@ pub(crate) unsafe fn clamp_scroll(hwnd: HWND, by: i32) {
             a.nav_scroll = a.nav_scroll.clamp(0, sidebar::max_scroll(sidebar::entries(&a.pages, &a.nav_query).len(), rc.bottom * 96 / a.dpi.max(1)));
         });
     }
+}
+#[test]
+fn a_started_connection_is_cleared_only_when_its_network_and_profile_are_connected() {
+    let net = |ssid: &str, connected: bool, profile: Option<&str>| wifi::Net {
+        ssid: ssid.into(), raw: ssid.as_bytes().to_vec(), quality: 50, connected,
+        profile: profile.map(Into::into), sec: None, eap: None, iface: unsafe { std::mem::zeroed() },
+    };
+    let connecting = ("Home".to_string(), "Home".to_string(), true);
+    assert!(!connecting_finished(None, &[net("Home", true, Some("Home"))]));
+    assert!(!connecting_finished(Some(&connecting), &[net("Home", false, Some("Home"))]));
+    assert!(!connecting_finished(Some(&connecting), &[net("Other", true, Some("Home"))]));
+    assert!(!connecting_finished(Some(&connecting), &[net("Home", true, Some("Home work"))]), "same SSID, another profile");
+    assert!(!connecting_finished(Some(&connecting), &[net("Home", true, None)]), "profile unknown: leave the attempt to its timer");
+    assert!(connecting_finished(Some(&connecting), &[net("Other", true, Some("Other")), net("Home", true, Some("Home"))]));
 }

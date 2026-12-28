@@ -14,6 +14,7 @@ thread_local! {
 
 
 mod autohide;
+mod covers;
 mod detect;
 mod dock;
 mod exclusive;
@@ -21,7 +22,8 @@ mod rules;
 mod shrunk;
 
 pub(crate) use autohide::{AutoHideState, KeepOpen, classic_menu_on, keep_bar_awake, on_primary, pointer_over_secondary_popup, primary_keep_open, primary_over_edge, should_dismiss_tray_flyout, step_primary_autohide, tray_in_use};
-pub(crate) use detect::{fullscreen_now, quns_fullscreen, fullscreen_monitors, bare, covers_monitor};
+pub(crate) use covers::{bare, covers_monitor};
+pub(crate) use detect::{fullscreen_now, quns_fullscreen, fullscreen_monitors};
 pub(crate) use exclusive::exclusive_fullscreen;
 pub(crate) use shrunk::was_fullscreen;
 #[cfg(test)]

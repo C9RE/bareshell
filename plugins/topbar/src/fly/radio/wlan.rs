@@ -185,8 +185,6 @@ pub(in crate::fly) unsafe fn wifi_join(n: &Net, pass: &str, g: &windows_sys::cor
     }
 }
 
-}
-
 pub(in crate::fly) fn wifi_rows() -> (Vec<(i32, i32)>, Option<i32>, i32) {
     NETS.with_borrow(|n| {
         let (mut y, mut rows, mut label) = (64, vec![], None);

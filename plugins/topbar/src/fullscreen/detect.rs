@@ -1,4 +1,5 @@
 use super::*;
+use super::covers::{covers_own_monitor, window_covers_monitor};
 use super::rules::{back_to_own_window, cloaked_on_other_desktop, left_for_real};
 use windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAKED;
 
@@ -152,7 +153,9 @@ pub(super) unsafe fn fg_covers(bar: HWND) -> Option<RECT> {
     // over: if the bar stayed on top then, the game lost fullscreen again. The window that was fullscreen counts as such
     // while it comes back, and so does any Direct3D game Windows itself reports as fullscreen.
     let mut quns = 0;
-    if windows_sys::Win32::UI::Shell::SHQueryUserNotificationState(&mut quns) >= 0 && quns == 3 {
+    if windows_sys::Win32::UI::Shell::SHQueryUserNotificationState(&mut quns) >= 0 && quns == 3
+        && !super::exclusive::ordinary_framed(GetWindowLongW(fg, GWL_STYLE) as u32)
+    {
         if window_covers_monitor(fg, m, GetWindowLongW(fg, GWL_STYLE) as u32, IsZoomed(fg) != 0) { super::shrunk::note_fullscreen(fg); }
         return Some(m); // QUNS_RUNNING_D3D_FULL_SCREEN
     }
@@ -256,53 +259,6 @@ pub(super) unsafe fn fs_settled(now_fs: bool) -> bool {
     }
     FS_OFF.set(0);
     false
-}
-
-/// A window with no frame left at all, neither a title nor a sizing border. Maximized and as big as the monitor it is
-/// an app in full screen: Chromium browsers and some players stay "maximized" when their video takes the screen,
-/// and they take off both. An app that is frameless by design keeps the sizing border while it is merely maximized.
-pub(crate) fn bare(style: u32) -> bool {
-    style & WS_CAPTION != WS_CAPTION && style & WS_THICKFRAME == 0
-}
-
-/// Does `w` cover whole the monitor it is on (a fullscreen game, video or viewer)?
-/// Fails closed (returns true) if monitor info cannot be queried during a display mode switch.
-unsafe fn covers_own_monitor(w: HWND) -> bool {
-    let mut mi: MONITORINFO = zeroed();
-    mi.cbSize = size_of::<MONITORINFO>() as u32;
-    if GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 { return true; }
-    window_covers_monitor(w, mi.rcMonitor, GetWindowLongW(w, GWL_STYLE) as u32, IsZoomed(w) != 0)
-}
-
-unsafe fn window_covers_monitor(w: HWND, monitor: RECT, style: u32, zoomed: bool) -> bool {
-    if zoomed && !bare(style) {
-        return false;
-    }
-    let mut outer: RECT = zeroed();
-    if GetWindowRect(w, &mut outer) == 0 {
-        return false;
-    }
-    covers_monitor(outer, monitor, style & WS_CAPTION == WS_CAPTION, zoomed, || {
-        let mut client: RECT = zeroed();
-        let mut origin = POINT { x: 0, y: 0 };
-        if GetClientRect(w, &mut client) == 0 || ClientToScreen(w, &mut origin) == 0 {
-            return None;
-        }
-        Some(RECT { left: origin.x, top: origin.y, right: origin.x + client.right, bottom: origin.y + client.bottom })
-    })
-}
-
-/// A framed maximized window overhangs the monitor (#88). A windowed game can also place its
-/// title bar above the screen, but in that case the client area itself covers the monitor.
-pub(crate) fn covers_monitor(outer: RECT, monitor: RECT, caption: bool, zoomed: bool, client: impl FnOnce() -> Option<RECT>) -> bool {
-    let covers = |r: RECT| r.left <= monitor.left && r.top <= monitor.top && r.right >= monitor.right && r.bottom >= monitor.bottom;
-    if !covers(outer) || (caption && zoomed) {
-        return false;
-    }
-    if caption && (outer.left < monitor.left - 1 || outer.top < monitor.top - 1) {
-        return client().is_some_and(covers);
-    }
-    true
 }
 
 #[cfg(test)]

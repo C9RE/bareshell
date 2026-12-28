@@ -18,7 +18,7 @@ pub(super) fn ctx_items(ssid: &str, g: &windows_sys::core::GUID) -> Vec<(String,
             v.push((t!("Забыть сеть", "Forget network", ja: "ネットワークを削除", pt: "Esquecer rede", zh: "忘记网络", es: "Olvidar red", de: "Netzwerk entfernen", fr: "Oublier le réseau", tr: "Ağı unut", tw: "忘記網路", uk: "Забути мережу").into(), 2));
         }
         v.push((t!("Известные сети…", "Known networks…", ja: "既知のネットワーク…", pt: "Redes conhecidas…", zh: "已知网络…", es: "Redes conocidas…", de: "Bekannte Netzwerke …", fr: "Réseaux connus…", tr: "Bilinen ağlar…", tw: "已知網路…", uk: "Відомі мережі…").into(), 3));
-        if n.can_reenter_password(g) { v.push((t!("Ввести пароль заново…", "Re-enter password…", ja: "パスワードを再入力…", pt: "Redigitar senha…", zh: "重新输入密码…", cs: "Zadat heslo znovu…", es: "Reintroducir contraseña…", de: "Passwort neu eingeben…", fr: "Ressaisir le mot de passe…", tr: "Parolayı yeniden gir…", tw: "重新輸入密碼…", ko: "암호 다시 입력…", uk: "Ввести пароль знову…", pl: "Wpisz hasło ponownie…").into(), 4)); }
+        if n.can_reenter_password(g) { v.push((t!("Ввести пароль заново…", "Re-enter password…", ja: "パスワードを再入力…", pt: "Redigitar senha…", zh: "重新输入密码…", es: "Reintroducir contraseña…", de: "Passwort neu eingeben…", fr: "Ressaisir le mot de passe…", tr: "Parolayı yeniden gir…", tw: "重新輸入密碼…", ko: "암호 다시 입력…", uk: "Ввести пароль знову…").into(), 4)); }
         v
     })
 }
@@ -64,7 +64,7 @@ pub(crate) fn power_face(p: u8) -> (&'static str, &'static str) {
         2 => ("\u{E777}", t!("Перезагрузка", "Restart", ja: "再起動", pt: "Reiniciar", zh: "重启", es: "Reiniciar", tw: "重新啟動", uk: "Перезавантаження")),
         3 => ("\u{E7E8}", t!("Завершение работы", "Shut down", ja: "シャットダウン", pt: "Desligar", zh: "关机", es: "Apagar", tw: "關機", uk: "Завершити роботу")),
         5 => ("\u{F3B1}", t!("Выход", "Sign out", ja: "サインアウト", pt: "Sair", zh: "注销", es: "Cerrar sesión", tw: "登出", uk: "Вихід")),
-        6 => ("\u{E748}", t!("Сменить пользователя", "Switch user", ja: "ユーザーの切り替え", pt: "Trocar usuário", zh: "切换用户", es: "Cambiar de usuario", de: "Benutzer wechseln", fr: "Changer d’utilisateur", tr: "Kullanıcı değiştir", tw: "切換使用者", cs: "Přepnout uživatele", ko: "사용자 전환", uk: "Змінити користувача")),
+        6 => ("\u{E748}", t!("Сменить пользователя", "Switch user", ja: "ユーザーの切り替え", pt: "Trocar usuário", zh: "切换用户", es: "Cambiar de usuario", de: "Benutzer wechseln", fr: "Changer d’utilisateur", tr: "Kullanıcı değiştir", tw: "切換使用者", ko: "사용자 전환", uk: "Змінити користувача")),
         // the pill's clock glyph: Segoe Fluent's power ring is half drawn, so both places share the clock
         _ => (crate::hibernate_glyph(), t!("Гибернация", "Hibernate", ja: "休止状態", pt: "Hibernar", zh: "休眠", es: "Hibernar", tw: "休眠", uk: "Гібернація")),
     }
