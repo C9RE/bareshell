@@ -189,10 +189,13 @@
           <rect x="33.5" y="33.5" width="22.5" height="22.5" rx="4" fill="url(#a2u_${u})"/>
           <path d="M12 10.2h14.5M37.5 10.2h14.5" stroke="{{onAcc}}" stroke-opacity="0.32" stroke-width="1.4" stroke-linecap="round"/>`;
       case "wiztree": return `
-        <rect x="7" y="9" width="50" height="46" rx="8" fill="url(#a1_${u})" stroke="{{rim}}" stroke-width="1.2"/>
-        <rect x="12" y="14" width="22" height="36" rx="4" fill="url(#a2_${u})"/>
-        <rect x="37" y="14" width="15" height="19" rx="4" fill="{{accSoft}}" stroke="{{acc}}" stroke-opacity="0.45" stroke-width="1"/>
-        <rect x="37" y="36" width="15" height="14" rx="4" fill="{{plateTop}}" stroke="{{rim}}" stroke-width="1"/>`;
+        <circle cx="32" cy="32" r="26" fill="{{paper}}" stroke="{{rim}}" stroke-width="1.3"/>
+        <path d="M10.78 19.75A24.5 24.5 0 0 1 32.00 7.50L32.00 23.50A8.5 8.5 0 0 0 24.64 27.75Z" fill="{{plateTop}}"/>
+        <path d="M14.68 49.32A24.5 24.5 0 0 1 10.78 19.75L24.64 27.75A8.5 8.5 0 0 0 25.99 38.01Z" fill="{{accHi}}" fill-opacity="0.55"/>
+        <path d="M32.00 7.50A24.5 24.5 0 1 1 14.68 49.32L25.99 38.01A8.5 8.5 0 1 0 32.00 23.50Z" fill="url(#a2_${u})"/>
+        <path d="M32 23.5V7.5M25.99 38.01L14.68 49.32M24.64 27.75L10.78 19.75" stroke="{{paper}}" stroke-width="2.6"/>
+        <circle cx="32" cy="32" r="8.5" fill="{{paper}}"/>
+        <circle cx="32" cy="32" r="3.4" fill="{{accLo}}"/>`;
       case "photoview": return `
         <rect x="7" y="10" width="50" height="44" rx="8" fill="url(#a1_${u})" stroke="{{rim}}" stroke-width="1.2"/>
         <circle cx="44" cy="22" r="4.8" fill="url(#a2_${u})"/>
@@ -304,10 +307,13 @@
           <polygon points="8,33.5 30.5,33.5 30.5,56 11,56 8,53" fill="url(#c1u_${u})"/>
           <polygon points="33.5,33.5 56,33.5 56,53 53,56 33.5,56" fill="url(#c1u_${u})"/>`);
       case "wiztree": return wrapC(u, `
-        <polygon points="11,9 53,9 57,13 57,51 53,55 11,55 7,51 7,13" fill="{{paper}}" stroke="{{rim}}" stroke-width="1.3"/>
-        <rect x="12" y="14" width="22" height="36" fill="url(#c1_${u})"/>
-        <rect x="37" y="14" width="15" height="19" fill="{{accSoft}}" stroke="{{rim}}" stroke-width="1"/>
-        <rect x="37" y="36" width="15" height="14" fill="{{plateTop}}" stroke="{{rim}}" stroke-width="1"/>`);
+        <circle cx="32" cy="32" r="26" fill="{{paper}}" stroke="{{rim}}" stroke-width="1.3"/>
+        <path d="M10.78 19.75A24.5 24.5 0 0 1 32.00 7.50L32.00 23.50A8.5 8.5 0 0 0 24.64 27.75Z" fill="{{plateTop}}"/>
+        <path d="M14.68 49.32A24.5 24.5 0 0 1 10.78 19.75L24.64 27.75A8.5 8.5 0 0 0 25.99 38.01Z" fill="{{accHi}}" fill-opacity="0.55"/>
+        <path d="M32.00 7.50A24.5 24.5 0 1 1 14.68 49.32L25.99 38.01A8.5 8.5 0 1 0 32.00 23.50Z" fill="url(#c1_${u})"/>
+        <path d="M32 23.5V7.5M25.99 38.01L14.68 49.32M24.64 27.75L10.78 19.75" stroke="{{paper}}" stroke-width="2.6"/>
+        <circle cx="32" cy="32" r="8.5" fill="{{paper}}"/>
+        <circle cx="32" cy="32" r="3.4" fill="{{accLo}}"/>`);
       case "photoview": return wrapC(u, `
         <polygon points="11,10 53,10 57,14 57,50 53,54 11,54 7,50 7,14" fill="{{paper}}" stroke="{{rim}}" stroke-width="1.3"/>
         <rect x="40" y="17" width="9" height="9" fill="url(#c1_${u})"/>

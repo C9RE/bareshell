@@ -1,4 +1,5 @@
-// Draws the app icons: node scripts/make-icons.mjs (needs Edge, which draws the SVG). Writes
+// Draws the app icons: node scripts/make-icons.mjs [id...] (all of them without an id; needs Edge, or the browser in
+// ICON_BROWSER, which draws the SVG). Writes
 //  - each program's exe icon (variant C, light, its own colour), and
 //  - assets/icons/<app>/<a|b|c><look>.ico for the window icons that follow the style and the variant
 //    (common/src/icons.rs), listed in the app's .rc under the marker line.
@@ -13,6 +14,7 @@ const art = readFileSync(join(root, "scripts/icons/art.js"), "utf8").replace(/^m
 
 // [id in art.js, exe icon file, .rc file, resource id of the program's icon (0: exe icon only)]
 const app = (id, dir, n = 1) => [id, `${dir}app.ico`, `${dir}app.rc`, n];
+const only = process.argv.slice(2);
 const APPS = [
   app("app", ""), app("explorer", "plugins/rust-explorer/"), app("settings", "plugins/rust-settings/"),
   app("topbar", "plugins/topbar/"), app("wiztree", "plugins/wiztree/"), app("photoview", "plugins/photoview/"),
@@ -20,7 +22,7 @@ const APPS = [
   app("reshell", "ReShell/", 0),
   app("rs-du", "plugins/rs-du/", 0), app("rs-shell", "plugins/rs-shell/", 0),
   ["oxid-settings", "plugins/oxid-settings/oxid.ico", "plugins/oxid-settings/app.rc", 0],
-];
+].filter(a => !only.length || only.includes(a[0]));
 
 // The looks, in the order of common/src/icons.rs: the styles' palettes (common/src/style.rs). `own`: the style is
 // neutral, so each app keeps its own colour; otherwise the icons take the style's accent.
@@ -76,7 +78,7 @@ ${art}
 
 const tmp = mkdtempSync(join(tmpdir(), "winrust-icons-"));
 writeFileSync(join(tmp, "page.html"), page);
-const edge = join(process.env["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe");
+const edge = process.env.ICON_BROWSER || join(process.env["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe");
 const dom = execFileSync(edge, ["--headless=new", "--disable-gpu", `--user-data-dir=${join(tmp, "profile")}`, "--virtual-time-budget=600000",
   "--dump-dom", "file:///" + join(tmp, "page.html").replace(/\\/g, "/")], { maxBuffer: 1 << 28, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).replace(/\r/g, "");
 const body = dom.match(/BEGIN\n([\s\S]*)\nEND/);
