@@ -2,6 +2,7 @@
 
 use super::*;
 mod stale;
+pub(crate) use stale::keys_released_while_locked;
 pub(super) use stale::{exec_recover_release, fg_blocks_synth, recover_stuck_modifiers, track_alt_key, track_win_key};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -128,7 +128,7 @@ pub(crate) unsafe extern "system" fn collect(h: HWND, lp: LPARAM) -> i32 {
         return 1;
     }
     let mut r: RECT = std::mem::zeroed();
-    if GetWindowRect(h, &mut r) != 0 && too_small(&WinFacts { width: r.right - r.left, height: r.bottom - r.top, ..facts }) {
+    if GetWindowRect(h, &mut r) != 0 && too_small(&WinFacts { width: r.right - r.left, height: r.bottom - r.top, ..facts }) && !was_fullscreen(h) {
         return 1;
     }
     super::shown::note(h);
