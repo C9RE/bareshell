@@ -19,16 +19,20 @@ impl Prepared {
     }
 }
 
-/// Reads and compresses one file (the caller keeps these small: it all sits in memory).
-pub fn prepare(name: String, path: &Path) -> io::Result<Prepared> {
-    let raw = fs::read(path)?;
+/// Reads and compresses one file in memory. None: it is bigger than `most` (it may have grown since it was listed).
+pub fn prepare_upto(name: String, path: &Path, most: u64) -> io::Result<Option<Prepared>> {
+    let f = fs::File::open(path)?;
+    let size = f.metadata()?.len();
+    if size > most { return Ok(None); }
+    let mut raw = Vec::with_capacity(size as usize + 1);
+    f.take(most + 1).read_to_end(&mut raw)?;
+    if raw.len() as u64 > most { return Ok(None); }
     let time = dos_time(path);
     let crc = crc32(0, &raw);
     let data = deflate(&raw);
-    if raw.is_empty() || data.len() >= raw.len() {
-        return Ok(Prepared { name, time, method: 0, crc, usize: raw.len() as u64, data: raw });
-    }
-    Ok(Prepared { name, time, method: 8, crc, usize: raw.len() as u64, data })
+    let usize = raw.len() as u64;
+    let (method, data) = if data.len() >= raw.len() { (0, raw) } else { (8, data) }; // an empty file too
+    Ok(Some(Prepared { name, time, method, crc, usize, data }))
 }
 
 struct Cd {

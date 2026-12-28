@@ -117,7 +117,9 @@ use deflate::{deflate, CHUNK};
 use inflate::{copy_match, inflate};
 pub use read::{list_dir, safe_path, split_zip, dos_to_filetime, extract, extract_some, extract_some_with};
 pub(crate) use write::set_mtime;
-pub use write::{Prepared, prepare, Writer, dos_time};
+pub use write::{prepare_upto, Writer, dos_time};
+#[cfg(test)]
+pub fn prepare(name: String, path: &Path) -> std::io::Result<write::Prepared> { Ok(prepare_upto(name, path, u64::MAX - 1)?.unwrap()) }
 #[cfg(test)]
 use names::{CP437_HIGH, decode_name};
 

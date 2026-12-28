@@ -2,13 +2,37 @@ use super::*;
 use super::volume::{seek_penalty};
 use super::walk::{Entry, JobError, JobProduct, free_name, spawn, walk};
 use crate::exact as fs;
-use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU64, Ordering::Relaxed}}};
+use std::{path::{Path, PathBuf}, sync::{Condvar, Mutex, atomic::{AtomicU64, Ordering::Relaxed}}};
 use winrust_common::{t, tf};
 
 // ---------- ZIP / 7z / TAR / RAR ----------
 
 /// Files at most this big are compressed on worker threads in memory; bigger ones are streamed by the writer itself.
 const PAR_MAX: u64 = 64 << 20;
+/// The files being compressed or waiting for the writer are at most this much together (compressing takes about as much again).
+/// Every core stays busy with ordinary files; only many big ones wait for each other.
+const IN_MEMORY: u64 = 256 << 20;
+
+/// Memory the workers share: `take` waits until there is enough.
+struct Room { free: Mutex<u64>, freed: Condvar }
+
+/// Given back when dropped: once written, or when the writer gave up.
+struct Held<'a>(&'a Room, u64);
+
+impl Room {
+    fn new(size: u64) -> Self { Room { free: Mutex::new(size), freed: Condvar::new() } }
+    fn take(&self, n: u64) -> Held<'_> {
+        *self.freed.wait_while(self.free.lock().unwrap(), |free| *free < n).unwrap() -= n;
+        Held(self, n)
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        *self.0.free.lock().unwrap() += self.1;
+        self.0.freed.notify_all();
+    }
+}
 
 pub fn zip(h: isize, from: Vec<PathBuf>, dest: PathBuf) -> bool {
     let what = tf!("Упаковка {}", "Packing {}", ja: "{} を圧縮中", pt: "Compactando {}", zh: "正在压缩 {}", es: "Comprimiendo {}", de: "{} wird gepackt", fr: "Création de l’archive {}", tr: "{} paketleniyor", tw: "正在壓縮 {}", uk: "Пакування {}", dest.file_name().unwrap_or_default().to_string_lossy());
@@ -43,7 +67,7 @@ pub(super) fn zip_now(from: &[PathBuf], dest: &Path, p: &Progress) -> Result<(),
 }
 
 fn write_zip(file: std::fs::File, from: &[PathBuf], dest: &Path, entries: &[Entry], p: &Progress) -> Result<(), String> {
-    use crate::zipx::{self, Prepared, Writer};
+    use crate::zipx::{self, Writer};
     let cancelled = || t!("Отменено", "Cancelled", ja: "キャンセルされました", pt: "Cancelado", zh: "已取消", es: "Cancelado", de: "Abgebrochen", fr: "Annulé", tr: "İptal edildi", tw: "已取消", uk: "Скасовано").to_string();
     let mut w = Writer::new(std::io::BufWriter::with_capacity(1 << 20, file));
     let err = |e: &dyn std::fmt::Display, path: &Path| format!("{}: {e}", path.display());
@@ -56,25 +80,29 @@ fn write_zip(file: std::fs::File, from: &[PathBuf], dest: &Path, entries: &[Entr
     let hdd = from.iter().any(|p| seek_penalty(p)) || seek_penalty(dest);
     let threads = if hdd { 1 } else { std::thread::available_parallelism().map_or(4, |n| n.get()) };
     let next = AtomicU64::new(0);
-    let (tx, rx) = std::sync::mpsc::sync_channel::<Result<Prepared, String>>(threads * 2); // bounded: memory stays small
+    let room = Room::new(IN_MEMORY);
+    let mut grew = Vec::new(); // since the walk: streamed like the big ones
+    let (tx, rx) = std::sync::mpsc::sync_channel(threads * 2);
     let written: Result<(), String> = std::thread::scope(|s| {
         for _ in 0..threads {
             let tx = tx.clone();
-            let (small, next) = (&small, &next);
+            let (small, next, room) = (&small, &next, &room);
             s.spawn(move || {
                 while let Some(e) = small.get(next.fetch_add(1, Relaxed) as usize) {
                     if !p.wait() { break; }
-                    let r = zipx::prepare(zip_name(&e.1), &e.0).map_err(|x| format!("{}: {x}", e.0.display()));
-                    if tx.send(r).is_err() {
+                    let size = e.2.unwrap_or(0);
+                    let held = room.take(size);
+                    let r = zipx::prepare_upto(zip_name(&e.1), &e.0, size).map_err(|x| format!("{}: {x}", e.0.display()));
+                    if tx.send((*e, r, held)).is_err() {
                         break; // the writer gave up
                     }
                 }
             });
         }
         drop(tx);
-        for r in rx {
+        for (e, r, _held) in rx {
             if !p.wait() { return Err(cancelled()); }
-            let f = r?;
+            let Some(f) = r? else { grew.push(e); continue };
             let n = f.uncompressed_size();
             w.add_prepared(f).map_err(|e| e.to_string())?;
             p.bytes.fetch_add(n, Relaxed);
@@ -83,7 +111,7 @@ fn write_zip(file: std::fs::File, from: &[PathBuf], dest: &Path, entries: &[Entr
         Ok(())
     });
     written?;
-    for (src, rel, _) in entries.iter().filter(|e| e.2.is_some_and(|s| s > PAR_MAX)) {
+    for (src, rel, _) in entries.iter().filter(|e| e.2.is_some_and(|s| s > PAR_MAX)).chain(grew) {
         if !p.wait() { return Err(cancelled()); }
         p.set_current(rel);
         w.add_stream(zip_name(rel), src, |n| { p.bytes.fetch_add(n, Relaxed); p.wait() }).map_err(|e| err(&e, src))?;
@@ -182,4 +210,73 @@ fn extract_with(archive: &Path, out: &Path, p: &Progress) -> Result<(), String> 
         return r.map_err(|e| e.to_string());
     }
     crate::zipx::extract(archive, out, |t| _ = p.total_bytes.fetch_add(t, Relaxed), |n| { p.bytes.fetch_add(n, Relaxed); p.wait() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pack(tag: &str, files: &[(&str, Vec<u8>, u64)]) -> (Result<(), String>, Vec<(String, Vec<u8>)>) {
+        use std::io::Read;
+        let d = std::env::temp_dir().join(format!("rx-pack-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let entries: Vec<Entry> = files.iter().map(|(name, data, listed)| {
+            if *name != "missing" { std::fs::write(d.join(name), data).unwrap(); }
+            (d.join(name), PathBuf::from(name), Some(*listed))
+        }).collect();
+        let (dest, p) = (d.join("packed.zip"), Progress::new(String::new()));
+        let r = write_zip(fs::File::create_new(&dest).unwrap(), std::slice::from_ref(&d), &dest, &entries, &p);
+        let mut got = vec![];
+        if r.is_ok() {
+            assert_eq!(p.files.load(Relaxed), files.len() as u64);
+            assert_eq!(p.bytes.load(Relaxed), files.iter().map(|f| f.1.len() as u64).sum::<u64>());
+            let mut z = zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).unwrap();
+            for i in 0..z.len() {
+                let mut f = z.by_index(i).unwrap();
+                let mut data = vec![];
+                f.read_to_end(&mut data).unwrap();
+                got.push((f.name().unwrap().into_owned(), data));
+            }
+        }
+        fs::remove_dir_all(&d).unwrap();
+        got.sort();
+        (r, got)
+    }
+
+    /// The size the walk saw is not the size on disk: nothing is cut off and nothing is missing.
+    #[test]
+    fn files_that_grew_or_shrank_are_packed_whole() {
+        let data = |n: usize| (0..n).map(|i| (i / 7) as u8).collect::<Vec<u8>>();
+        let files = [("big", data(3_000_000), PAR_MAX + 1), ("empty", vec![], 0), ("grew", data(3_000_001), 1), ("same", data(70_000), 70_000), ("shrank", data(10), 5_000)];
+        let (r, got) = pack("sizes", &files);
+        r.unwrap();
+        assert!(got.iter().map(|(n, d)| (n.as_str(), d)).eq(files.iter().map(|(n, d, _)| (*n, d))));
+    }
+
+    /// Far more than fits in memory at once: the workers wait for each other and never for ever, after an error too.
+    #[test]
+    fn many_big_files_wait_for_memory() {
+        let names: Vec<String> = (0..40).map(|i| format!("f{i:02}")).collect();
+        let mut files: Vec<(&str, Vec<u8>, u64)> = names.iter().map(|n| (n.as_str(), n.as_bytes().to_vec(), PAR_MAX)).collect();
+        let (r, got) = pack("many", &files);
+        r.unwrap();
+        assert_eq!(got.len(), 40);
+        files.insert(3, ("missing", vec![], PAR_MAX));
+        assert!(pack("error", &files).0.unwrap_err().contains("missing"));
+    }
+
+    #[test]
+    fn room_is_never_overbooked() {
+        let (room, used) = (Room::new(100), AtomicU64::new(0));
+        std::thread::scope(|s| for n in 1..=16 {
+            let (room, used) = (&room, &used);
+            s.spawn(move || for _ in 0..200 {
+                let _held = room.take(n * 6);
+                assert!(used.fetch_add(n * 6, Relaxed) + n * 6 <= 100);
+                used.fetch_sub(n * 6, Relaxed);
+            });
+        });
+        assert_eq!(*room.free.lock().unwrap(), 100);
+    }
 }
