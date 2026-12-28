@@ -173,7 +173,7 @@ impl App {
                     }
                     if row.icon_path.is_some() || page == Page::Processes || (page == Page::Users && row.depth > 0) {
                         let sz = g.px(16.0);
-                        let ico = row.icon_path.as_deref().and_then(|p| d.res.get(p)).map_or(0, |r| r.icon);
+                        let ico = row.icon_path.as_deref().map_or(0, |p| d.res.icon(p));
                         g.icon(if ico != 0 { ico } else { d.res.generic_icon }, x, y + (row_h - sz) / 2, sz);
                         x += sz + g.px(8.0);
                     }
