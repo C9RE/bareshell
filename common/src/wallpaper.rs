@@ -36,10 +36,14 @@ fn value() -> Option<String> {
 }
 
 /// The picture to show: the WallPaper value, else Explorer's own decoded copy (Spotlight, slideshow and a moved or deleted
-/// source still leave it). None = a solid colour.
+/// source still leave it). None = a solid colour: the decoded copy is then only the last picture.
 fn source() -> Option<PathBuf> {
     let transcoded = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(r"Microsoft\Windows\Themes\TranscodedWallpaper"));
-    value().map(PathBuf::from).into_iter().chain(transcoded).find(|p| p.is_file())
+    pick_source(value().map(PathBuf::from), transcoded, solid_color(), Path::is_file)
+}
+
+fn pick_source(value: Option<PathBuf>, transcoded: Option<PathBuf>, solid: bool, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    value.into_iter().chain(transcoded.filter(|_| !solid)).find(|p| exists(p))
 }
 
 fn copy_path() -> Option<PathBuf> {
@@ -88,6 +92,10 @@ pub fn slideshow() -> bool {
     crate::reg::get_dword(BACKGROUND, "BackgroundType") == Some(2)
 }
 
+fn solid_color() -> bool {
+    crate::reg::get_dword(BACKGROUND, "BackgroundType") == Some(1)
+}
+
 /// The user chose one picture: the slideshow must not replace it at its next turn (#1934).
 pub fn end_slideshow() {
     if slideshow() { crate::reg::set_dword(BACKGROUND, "BackgroundType", 0); }
@@ -97,8 +105,11 @@ pub fn end_slideshow() {
 /// then pointed Windows at a file that did not exist, and the desktop went black until the next reboot (#108, #111).
 /// `changed`: the wallpaper was just switched, so the copy is stale even if the new picture is an older file.
 pub fn bmp(changed: bool) -> Option<PathBuf> {
-    let src = source()?;
     let dst = copy_path()?;
+    let Some(src) = source() else {
+        if solid_color() { let _ = std::fs::remove_file(&dst); } // the desktop paints this copy for as long as it is there
+        return None;
+    };
     // the system wallpaper may be our own copy (rs-shell sets it): removing it here would delete the source
     if src.to_string_lossy().eq_ignore_ascii_case(&dst.to_string_lossy()) {
         return Some(src);
@@ -118,6 +129,18 @@ pub fn bmp(changed: bool) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_solid_color_does_not_bring_the_last_picture_back() {
+        use std::path::{Path, PathBuf};
+        let (picture, cached) = (Some(PathBuf::from("picture.jpg")), Some(PathBuf::from("TranscodedWallpaper")));
+        let pick = |value: &Option<PathBuf>, solid, gone: &str| super::pick_source(value.clone(), cached.clone(), solid, |p| p != Path::new(gone));
+        assert_eq!(pick(&None, true, ""), None);
+        assert_eq!(pick(&None, false, ""), cached); // Spotlight, slideshow
+        assert_eq!(pick(&picture, true, ""), picture); // a picture set past Windows' Settings leaves the type as it was
+        assert_eq!(pick(&picture, false, "picture.jpg"), cached);
+        assert_eq!(pick(&picture, true, "picture.jpg"), None);
+    }
+
     #[test]
     fn a_missing_picture_is_not_readable() {
         assert!(!super::readable(std::path::Path::new(r"C:\no such picture.png")));
