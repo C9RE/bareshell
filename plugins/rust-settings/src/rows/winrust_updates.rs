@@ -179,7 +179,7 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
         t!("Установленные компоненты", "Installed components", ja: "インストール済みコンポーネント", pt: "Componentes instalados", zh: "已安装组件", es: "Componentes instalados", de: "Installierte Komponenten", fr: "Composants installés", tr: "Kurulu bileşenler", tw: "已安裝元件", ko: "설치된 구성 요소", uk: "Встановлені компоненти")
     }));
 
-    let checked_any = st.latest.is_some() || !st.note.is_empty();
+    let checked_any = !st.busy && !st.is_error && (st.latest.is_some() || !st.note.is_empty());
     if statuses.is_empty() {
         rows.push(Row::Info(t!("Компоненты", "Components", ja: "コンポーネント", pt: "Componentes", zh: "组件", es: "Componentes", de: "Komponenten", fr: "Composants", tr: "Bileşenler", tw: "元件", ko: "구성 요소", uk: "Компоненти").into(), t!("Не найдено", "None found", ja: "見つかりません", pt: "Nenhum encontrado", zh: "未找到", es: "No se encontraron", de: "Keine gefunden", fr: "Aucun trouvé", tr: "Bulunamadı", tw: "找不到", ko: "없음", uk: "Не знайдено").into()));
     } else {

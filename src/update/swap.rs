@@ -57,6 +57,11 @@ pub(crate) fn sweep_target(t: &Path, restore: bool) {
     let _ = fs::remove_file(with_ext(t, "new"));
 }
 
+/// An antivirus has taken the file away, or lets nobody open it (Windows errors 225 and 226).
+fn refused(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::NotFound || matches!(e.raw_os_error(), Some(225 | 226))
+}
+
 pub(crate) fn swap_all(new: &Path, targets: &[PathBuf]) -> Result<(), String> {
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     for t in targets {
@@ -76,6 +81,13 @@ pub(crate) fn swap_all(new: &Path, targets: &[PathBuf]) -> Result<(), String> {
                 let _ = fs::rename(&old, t);
                 err(t, e)
             })
+        }).and_then(|_| match fs::File::open(t) {
+            Err(e) if refused(&e) => {
+                let _ = fs::remove_file(t);
+                let _ = fs::rename(&old, t);
+                Err(err(t, e))
+            }
+            _ => Ok(()), // anything else, such as a scan that holds it, passes
         });
         match moved {
             Ok(()) => done.push((t, old)),

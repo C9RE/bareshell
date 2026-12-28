@@ -96,12 +96,15 @@ pub(crate) fn disk_payload() -> Option<PathBuf> {
     d.ends_with(r"target\release").then(|| d.join(r"..\..\payload")).filter(|p| p.is_dir())
 }
 
+/// Set while the updater puts a component back: the files kept from before the update, instead of the ones carried here.
+pub(crate) static PAYLOAD_FROM: Mutex<Option<PathBuf>> = Mutex::new(None);
+
 /// Unpacks the `need`ed bundled plugins, runs `f` on them, deletes them. The folder is under Program Files (admin-only writable),
 /// not %TEMP%: a user-level process must not be able to swap an exe that is about to be installed as a SYSTEM task.
 pub(crate) fn with_payload<T>(need: &[&str], f: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
     let d = program_files().join(format!("plugin-launcher-tmp-{}", std::process::id()));
     fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
-    let disk = disk_payload();
+    let disk = PAYLOAD_FROM.lock().unwrap().clone().or_else(disk_payload);
     let unpack = |n: &&str| -> Result<(), String> {
         let bytes = PAYLOAD.iter().find(|(m, _)| m == n).ok_or(tf!("нет {n} в сборке", "{n} is missing from the build", ja: "{n} がビルドに含まれていません", pt: "{n} não está na compilação", zh: "构建中缺少 {n}", es: "falta {n} en la compilación", de: "{n} fehlt im Build", fr: "{n} est absent de la compilation", tr: "Derlemede {n} eksik", tw: "組建中缺少 {n}", uk: "{n} відсутній у збірці"))?.1;
         match disk.as_ref().map(|p| p.join(n)).filter(|p| p.is_file()) {
@@ -173,6 +176,7 @@ pub(crate) fn uninstall_plugin(i: usize) -> Result<String, String> {
     WARN.lock().unwrap().clear();
     init_soft();
     uninst().inspect_err(|e| log(&tf!("{}: ОШИБКА удаления {e}", "{}: uninstall ERROR {e}", ja: "{}: アンインストール エラー {e}", pt: "{}: ERRO ao desinstalar {e}", zh: "{}：卸载错误 {e}", es: "{}: ERROR al desinstalar {e}", de: "{}: FEHLER bei der Deinstallation {e}", fr: "{} : ERREUR de désinstallation {e}", tr: "{}: kaldırma HATASI {e}", tw: "{}：解除安裝錯誤 {e}", uk: "{}: ПОМИЛКА видалення {e}", p.name)))?;
+    forget_kept(p.name);
     updater_sync();
     let w = WARN.lock().unwrap().clone();
     log(&format!("{}: {} {}", p.name, t!("удалён", "removed", ja: "削除済み", pt: "removido", zh: "已移除", es: "quitado", de: "entfernt", fr: "supprimé", tr: "kaldırıldı", tw: "已移除", uk: "видалено"), w.join(" | ")));
@@ -206,6 +210,7 @@ pub(crate) fn rollback() -> Result<String, String> {
     let mut stuck = false; // the file manager would not go: without its taskbar the desktop would have none at all
     for p in PLUGINS.iter().rev().filter(|p| (p.installed)() || leftovers(p.name)) {
         let Some((_, uninst)) = p.actions.filter(|_| !(stuck && p.name == "topbar")) else { continue };
+        forget_kept(p.name);
         if let Err(e) = uninst() {
             stuck |= p.name == RUST_EXPLORER;
             errs.push(format!("{}: {e}", p.name));

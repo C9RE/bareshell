@@ -140,7 +140,10 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
     } else {
         let w2 = home().join(format!("update-self-{}", std::process::id()));
         let _ = fs::create_dir_all(&w2);
-        let out = from_self(&w2);
+        let out = match UpdateLock::wait(120) {
+            Some(_lock) => from_self(&w2),
+            None => Err("An update is already running. Try again in a minute.".into()),
+        };
         let _ = fs::remove_dir_all(&w2);
         out
     };
@@ -199,6 +202,9 @@ pub(super) fn from_self(work: &Path) -> Result<String, String> {
         }
         if read_err || stale.is_empty() {
             continue;
+        }
+        if let Some(t) = stale.iter().find(|t| t.is_file()) {
+            super::guard::keep(name, t);
         }
         let tmp = work.join(name);
         match fs::write(&tmp, bytes).map_err(|e| format!("{name}: {e}")).and_then(|_| apply_targets(&tmp, &stale, &put)) {

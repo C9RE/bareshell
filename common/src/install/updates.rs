@@ -86,6 +86,7 @@ pub fn is_up_to_date(note: &str) -> bool {
 /// Turns raw curl / HTTP / network / updater errors into concise, user-friendly messages.
 pub fn friendly_update_error(raw: &str) -> String {
     let lower = raw.to_ascii_lowercase();
+    if lower.contains("(os error 225)") || lower.contains("(os error 226)") { return format!("Your antivirus blocked part of the update, so the old version of it stays. Update your antivirus and try again. ({raw})"); }
     if lower.contains("429")
         || lower.contains("rate limit")
         || lower.contains("too many requests")

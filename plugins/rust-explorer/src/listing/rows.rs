@@ -25,7 +25,7 @@ impl RangeAnchor {
 
 #[test]
 fn shift_anchor_stays_on_the_plain_click_even_when_focus_moves_and_a_header_has_the_same_name() {
-    let row = |name: &str, hdr| Row { display_date: None, name: name.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -1, hdr, grp: -1 };
+    let row = |name: &str, hdr| Row { name: name.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -1, hdr, grp: -1 };
     let anchor = RangeAnchor { focus: Some("last".into()), mark: Some("first".into()) };
     let rows = [row("first", true), row("last", false), row("middle", false), row("first", false)];
     assert_eq!(anchor.indices(&rows), (Some(1), Some(3)));

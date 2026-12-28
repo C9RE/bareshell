@@ -280,3 +280,15 @@ fn first_upgrade_seeds_plugins_marker_before_advancing_version_txt() {
     assert!(!home.join("plugins.txt").exists());
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_taskbar_that_an_antivirus_took_is_put_back_but_an_absent_one_is_not_installed() {
+    let root = temp_root("bar-taken");
+    let bar = root.join("topbar.exe");
+    let sha = sha256_hex(b"new");
+    assert!(!needs_update("topbar.exe", &bar, &sha).unwrap());
+    fs::write(root.join("reshell.exe"), b"x").unwrap();
+    assert!(needs_update("topbar.exe", &bar, &sha).unwrap());
+    assert!(!needs_update("photoview.exe", &root.join("photoview.exe"), &sha).unwrap());
+    let _ = fs::remove_dir_all(&root);
+}

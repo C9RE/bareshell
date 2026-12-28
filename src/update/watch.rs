@@ -44,6 +44,10 @@ pub(crate) fn autoupdate_watch() -> Result<String, String> {
     if !autoupdate_enabled() {
         return Ok(t!("автообновление отключено", "autoupdate: disabled", ja: "自動更新: 無効", pt: "autoupdate: desativado", zh: "自动更新：已禁用", es: "autoupdate: desactivado", de: "autoupdate: deaktiviert", fr: "autoupdate : désactivé", tr: "autoupdate: devre dışı", tw: "自動更新：已停用", ko: "자동 업데이트: 사용 안 함", uk: "автооновлення: вимкнено").into());
     }
+    // before the sweep: what an antivirus took needs its task back too, which only the user's own session can give it
+    if guard::needed() && spawn_in_console_session(&self_exe(), "autoupdate guard") {
+        return Ok(String::new());
+    }
     // a swap cut by a power failure leaves no exe: put back within the hour, also when updates are only announced
     if let Some(_lock) = UpdateLock::acquire() {
         super::apply::sweep();
@@ -112,13 +116,13 @@ pub(crate) fn notify_user_update(version: &str) -> bool {
         return !i18n::install::is_fullscreen_or_busy() && Command::new(exe).args(["--notify", version]).creation_flags(0x0800_0000).spawn().is_ok();
     }
     // Session 0 (SYSTEM watcher): launch inside the active console user's session.
-    spawn_notify_in_console_session(&exe, version)
+    spawn_in_console_session(&exe, &format!("--notify {version}"))
 }
 
 /// Exit code of `--notify` when a fullscreen program kept the popup away.
 pub(crate) const NOTIFY_SUPPRESSED: u32 = 3;
 
-pub(super) fn spawn_notify_in_console_session(exe: &Path, version: &str) -> bool {
+pub(super) fn spawn_in_console_session(exe: &Path, args: &str) -> bool {
     use windows_sys::Win32::{
         Security::{DuplicateTokenEx, GetTokenInformation, SecurityImpersonation, TOKEN_ALL_ACCESS, TokenLinkedToken, TokenPrimary},
         System::{
@@ -161,7 +165,7 @@ pub(super) fn spawn_notify_in_console_session(exe: &Path, version: &str) -> bool
             CloseHandle(prim);
             return false;
         }
-        let mut cmd = wide(&format!("\"{}\" --notify {}", exe.display(), version));
+        let mut cmd = wide(&format!("\"{}\" {args}", exe.display()));
         let mut si: STARTUPINFOW = zeroed();
         si.cb = size_of::<STARTUPINFOW>() as u32;
         let desktop = wide(r"winsta0\default");

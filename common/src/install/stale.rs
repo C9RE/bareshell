@@ -132,6 +132,13 @@ pub(super) fn last_autoupdate_note(log: &str, since: u64) -> Option<String> {
     (at >= since && !msg.is_empty()).then(|| msg.to_string())
 }
 
+/// The new versions run now, and an antivirus may take one away a moment later: this puts the old one back (src/update/guard.rs).
+/// Needs administrator rights, as the restart itself does.
+fn start_guard() {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new(super::self_exe()).args(["autoupdate", "guard"]).creation_flags(0x0800_0000).spawn();
+}
+
 /// Restarts every stale running process belonging to `id` (skipping the current PID so an elevated helper
 /// never terminates itself). Returns `Err` if a stale process could not be stopped.
 pub fn restart_stale_component(
@@ -238,6 +245,7 @@ pub fn restart_stale_component(
             }
         }
     }
+    start_guard();
     // Verify no stale process survived (e.g. access denied when terminating an elevated process).
     std::thread::sleep(std::time::Duration::from_millis(200));
     let still_procs = running_exe_snapshot();

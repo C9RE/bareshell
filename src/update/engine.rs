@@ -26,6 +26,10 @@ pub(crate) struct ReleaseConfig<'a> {
     pub key: &'a str,
 }
 
+fn beside(t: &Path, other: &str) -> bool {
+    t.with_file_name(other).is_file()
+}
+
 /// Whether an installed target should be replaced, or (for newly bundled companions) installed alongside its host plugin.
 /// Companion checks assume `resolve_targets` places each companion in the same directory as its host exe.
 /// Non-NotFound read errors are surfaced so a locked file is retried rather than silently skipped.
@@ -35,8 +39,14 @@ pub(crate) fn needs_update(name: &str, t: &Path, sha: &str) -> Result<bool, Stri
         // a companion that a newer release added to an installed plugin (lives in the same folder as its host exe)
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(match name {
             "WinRust.exe" => true, // an antivirus took it: without it version.txt would name a version that is not there
-            "oxid-settings.exe" => t.parent().is_some_and(|d| d.join("topbar.exe").is_file()),
-            "rs-wallpaper.exe" => t.parent().is_some_and(|d| d.join("rust-settings.exe").is_file()),
+            "oxid-settings.exe" => beside(t, "topbar.exe"),
+            "rs-wallpaper.exe" => beside(t, "rust-settings.exe"),
+            // an antivirus took the program itself: the ones that are only ever installed next to it are still there
+            "topbar.exe" => beside(t, "reshell.exe"),
+            "rs-shell.exe" => beside(t, "rust-explorer.exe"),
+            "rust-explorer.exe" => beside(t, "rs-shell.exe"),
+            "rs.exe" => beside(t, "rs-launcher.exe"),
+            "rust-settings.exe" => beside(t, "rs-wallpaper.exe"),
             _ => false,
         }),
         Err(e) => Err(format!("{}: {e}", t.display())),

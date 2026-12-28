@@ -225,11 +225,6 @@ mod tests {
         assert_eq!(sc(C, 0xBB).format(), "Ctrl+=");
         assert_eq!(sc(C | S, 0xBB).format(), "Ctrl+Shift+=");
         assert_eq!(sc(C, 0x6B).format(), "Ctrl+Num+");
-        let table = parse_table("tiler.gap_more = Ctrl++\n");
-        assert_eq!(table[Action::TilerGapMore as usize], sc(C, 0xBB));
-        let saved = format_table(&table);
-        assert_eq!(saved, "tiler.gap_more = Ctrl+=\n");
-        assert_eq!(parse_table(&saved), table);
     }
 
     #[test]

@@ -81,6 +81,23 @@ fn taskbar_hidden() -> bool {
     saved || (!tray.is_null() && unsafe { IsWindowVisible(tray) } == 0)
 }
 
+/// The bar's exe is gone and the Windows taskbar is still hidden: there is none at all.
+pub(crate) fn bar_gone() -> bool {
+    bar_dir().is_dir() && bar_dir().join("topbar.exe").try_exists().is_ok_and(|e| !e) && taskbar_hidden()
+}
+
+/// An antivirus took the bar: the one carried here gives the Windows taskbar back; if that one is taken too, a restarted
+/// Explorer shows its own again.
+pub(crate) fn taskbar_back() {
+    let r = with_payload(&["topbar.exe"], |d| staged(&d.join("topbar.exe")).and_then(|_| run(&d.join("topbar.exe").display().to_string(), &["--restore"])));
+    if let Err(e) = r {
+        log(&format!("topbar --restore: {e}"));
+        if !rx_dir().join("rust-explorer.exe").is_file() {
+            winrust_common::settings::restart_explorer_shell();
+        }
+    }
+}
+
 pub(crate) fn bar_uninstall() -> Result<(), String> {
     let _ = run("reg", &["delete", RUN_KEY, "/v", "topbar", "/f"]);
     let _ = crate::task::delete("topbar");
@@ -96,15 +113,8 @@ pub(crate) fn bar_uninstall() -> Result<(), String> {
     } else if !taskbar_hidden() {
         Ok(()) // the bar never ran (a failed first install): the user's taskbar stays as they set it
     } else {
-        // An antivirus took it, and the Windows taskbar is still hidden: ours from the installer gives it back; if that one is
-        // taken too, a restarted Explorer shows its own again.
-        with_payload(&["topbar.exe"], |d| staged(&d.join("topbar.exe")).and_then(|_| run(&d.join("topbar.exe").display().to_string(), &["--restore"]))).or_else(|e| {
-            log(&format!("topbar --restore: {e}"));
-            if !rx_dir().join("rust-explorer.exe").is_file() {
-                winrust_common::settings::restart_explorer_shell();
-            }
-            Ok(())
-        })
+        taskbar_back();
+        Ok(())
     };
     if !rx_dir().join("rust-explorer.exe").is_file() {
         winrust_common::settings::ensure_explorer_shell(); // with rust-explorer still there, rs-shell keeps the session

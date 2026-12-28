@@ -7,6 +7,8 @@
 //! and the new one is used from the program's next start (sign-in, reboot, or when rs-shell restarts it).
 use crate::*;
 mod engine;
+mod guard;
+mod kept_files;
 mod manifest;
 mod schedule;
 mod swap;
@@ -35,6 +37,7 @@ use settings::*;
 use release_targets::*;
 use watch::*;
 
+pub(crate) use guard::{forget as forget_kept, guard};
 pub(crate) use locks::changing_components;
 pub(crate) use apply::{autoupdate, autoupdate_apply, finish_by_hand};
 pub(crate) use settings::{
