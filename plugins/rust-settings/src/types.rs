@@ -1,6 +1,6 @@
 //! Shared UI row, command, action, prompt, theme, and geometry types for rust-settings.
 
-use crate::{audio, bright, ext, live, menu, net, overview, power, sidebar, wifi};
+use crate::{audio, bright, ext, live, menu, net, overview, power, sidebar, tiles, wifi};
 use windows_sys::Win32::Foundation::RECT;
 
 pub(crate) enum Row {
@@ -36,6 +36,8 @@ pub(crate) enum Row {
     Swatches(u8),
     /// One of the four slots of the wallpaper's picture, drawn like `Arrange`.
     Preview(u8),
+    /// A line of big buttons over two rows, see tiles.rs.
+    Tiles(std::rc::Rc<[tiles::Tile]>, u8),
 }
 
 /// What a slider sets.
@@ -170,6 +172,10 @@ pub(crate) enum Cmd {
     /// Removes a video file owned by WinRust after a second click.
     RemoveVideo(String),
     ResetColors,
+    /// The overview of all pages.
+    Home,
+    /// The Disk space window.
+    Disk,
     /// The updates page, looking for a newer version at once.
     Updates,
     /// One of the project's pages on the web.

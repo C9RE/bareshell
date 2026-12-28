@@ -106,8 +106,8 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
     // an older release left WinRust Disk in the real WizTree's folder (#410): move it to its own before anything else
     if wz_old_install() {
         match wz_install() {
-            Ok(()) => log(&format!("autoupdate: Bareshell Disk -> {}", wz_dir().display())),
-            Err(e) => log(&format!("autoupdate: Bareshell Disk: {e}")),
+            Ok(()) => log(&format!("autoupdate: Disk space -> {}", wz_dir().display())),
+            Err(e) => log(&format!("autoupdate: Disk space: {e}")),
         }
     }
     let work = home().join(format!("update-{}", std::process::id())); // under Program Files: a normal user cannot swap a file between check and copy
@@ -178,12 +178,17 @@ pub(super) fn from_self(work: &Path) -> Result<String, String> {
         return Ok(String::new());
     }
     previous::mark_ours();
-    rename_old_links();
     // from before 1.4.1, when Settings could be left out: updates and repairs are done there
     if !st_dir().join("rust-settings.exe").is_file() && PLUGINS.iter().any(|p| (p.installed)()) {
         if let Err(e) = st_install() { log(&format!("rust-settings: {e}")); }
     } else if !start_lnk("Bareshell").is_file() {
         bareshell_link();
+    }
+    rename_old_links();
+    match files_retire() {
+        Ok(true) => log("the extra copy of the file manager is gone: the one that replaces Explorer does the same"),
+        Ok(false) => {}
+        Err(e) => log(&format!("rust-explorer-app: {e}")),
     }
     let (mut done, mut errs) = (vec![], vec![]);
     if wt_there() {

@@ -2,8 +2,9 @@ use super::*;
 use winrust_common::assoc::{PV_APP, PV_EXTS, PV_PROG};
 
 pub(crate) fn st_install() -> Result<(), String> {
-    let r = tool_install("rust-settings.exe", &st_dir(), Some("Bareshell Settings")).and_then(|_| tool_install("rs-wallpaper.exe", &st_dir(), None));
+    let r = tool_install("rust-settings.exe", &st_dir(), None).and_then(|_| tool_install("rs-wallpaper.exe", &st_dir(), None));
     bareshell_link();
+    rename_old_links();
     // the update ended a playing video wallpaper: start it again (it exits at once when none is chosen)
     let player = st_dir().join("rs-wallpaper.exe");
     if player.is_file() {
@@ -20,7 +21,6 @@ pub(crate) fn st_install() -> Result<(), String> {
 
 pub(crate) fn st_uninstall() -> Result<(), String> {
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinRustWallpaper", "/f"]);
-    let _ = fs::remove_file(start_lnk("Bareshell"));
     let removed = tool_remove("rust-settings"); // also ends the night-light helper (same exe)
     // what the night-light switch left for the user: its autostart value and its setting
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinRustNightLight", "/f"]);
@@ -36,7 +36,7 @@ pub(crate) fn st_uninstall() -> Result<(), String> {
 }
 
 pub(crate) fn ks_install() -> Result<(), String> {
-    tool_install("rust-shortcuts.exe", &ks_dir(), Some("Bareshell Shortcuts"))
+    tool_install("rust-shortcuts.exe", &ks_dir(), None) // the Bareshell entry opens it
 }
 
 pub(crate) fn ks_uninstall() -> Result<(), String> {
@@ -67,9 +67,18 @@ pub(crate) fn files_uninstall() -> Result<(), String> {
     tool_remove("rust-explorer-app")
 }
 
+/// Our file manager is the shell: a second copy of it with a Start entry of its own is of no use. One with an open window
+/// or a copy running waits for the next update.
+pub(crate) fn files_retire() -> Result<bool, String> {
+    if !files_dir().join(FILES_EXE).is_file() || !rx_dir().join("rust-explorer.exe").is_file() || !i18n::proc::pids(FILES_EXE).is_empty() {
+        return Ok(false);
+    }
+    files_uninstall().map(|_| true)
+}
+
 /// Also moves an old install out of the real WizTree's folder: the shortcut then points at the new place.
 pub(crate) fn wz_install() -> Result<(), String> {
-    tool_install("wiztree.exe", &wz_dir(), Some("Bareshell Disk"))?;
+    tool_install("wiztree.exe", &wz_dir(), Some(i18n::names::DISK))?;
     soft("wiztree", wz_drop_old());
     Ok(())
 }

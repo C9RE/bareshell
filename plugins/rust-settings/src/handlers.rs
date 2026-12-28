@@ -51,6 +51,7 @@ pub(super) unsafe fn on_mousemove(hwnd: HWND, lp: LPARAM) -> LRESULT {
         }
         let (changed, nav_changed, on_back) = APP.with_borrow_mut(|a| {
             let p = |v: i32| v * a.dpi / 96;
+            let mut tile = a.tile;
             let nav = if x < p(SIDE) { sidebar::at(a, x, y, rc.bottom) } else { None };
             let now = if x < p(SIDE) || (chrome::on_track(a, rc.right, x, y) && view_max(a, rc.right, rc.bottom) > 0) {
                 None
@@ -60,8 +61,19 @@ pub(super) unsafe fn on_mousemove(hwnd: HWND, lp: LPARAM) -> LRESULT {
                 security::card_at(rc.right, a.dpi, a.scroll, x, y)
             } else {
                 a.pages.get(a.page).and_then(|pg| row_at_scrolled(a, rc.right, x, y).filter(|&i| !matches!(pg.rows[i], Row::Info(..) | Row::Progress(..) | Row::Header(_) | Row::Arrange(_) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_))))
+                    .and_then(|i| {
+                        let rows = &a.pages[a.page].rows;
+                        if !matches!(rows[i], Row::Tiles(..)) {
+                            return Some((i, a.tile));
+                        }
+                        tiles::under(rows, i, x, col(rc.right, a.dpi), a.dpi)
+                    })
+                    .map(|(i, c)| {
+                        tile = c;
+                        i
+                    })
             };
-            let changed = std::mem::replace(&mut a.hover, now) != now;
+            let changed = (std::mem::replace(&mut a.hover, now), std::mem::replace(&mut a.tile, tile)) != (now, tile);
             if changed {
                 a.keyed = None;
             }
@@ -141,6 +153,7 @@ pub(super) unsafe fn on_lbuttondown(hwnd: HWND, lp: LPARAM) -> LRESULT {
             Some(Act::Cmd(cmd)) => {
                 let label = APP.with_borrow(|a| row_at_scrolled(a, rc.right, (lp & 0xFFFF) as i16 as i32, (lp >> 16) as i16 as i32).and_then(|i| match a.pages.get(a.page)?.rows.get(i)? {
                     Row::Item(l, ..) => Some(l.clone()),
+                    Row::Tiles(..) => tiles::at(&a.pages[a.page].rows, i, x, col(rc.right, a.dpi), a.dpi).map(|t| t.label.clone()),
                     _ => None,
                 }));
                 run_cmd(hwnd, &label.unwrap_or_default(), cmd);

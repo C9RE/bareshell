@@ -69,7 +69,7 @@ pub(crate) const PARTS: [Part; 6] = [
     Part { title: "File search", sentence: "file search", sub: "Opens with Alt+Space. Turns off Windows Search, also in Outlook", names: &["rust-search"], replaces: true, first: false },
     Part { title: "Task Manager", sentence: "Task Manager", sub: "Opens with Ctrl+Shift+Esc", names: &["rtaskmgr-win32"], replaces: true, first: true },
     Part { title: "Settings", sentence: "Settings", sub: "Updates live here, with display, sound, network and more", names: &["rust-settings"], replaces: false, first: true },
-    Part { title: "Photo viewer, disk map and shortcuts", sentence: "the three apps", sub: "Three apps in the Start menu", names: &["photoview", "wiztree", "rust-shortcuts"], replaces: false, first: true },
+    Part { title: "Photo viewer, disk space and shortcuts", sentence: "the three apps", sub: "Three small apps of our own", names: &["photoview", "wiztree", "rust-shortcuts"], replaces: false, first: true },
 ];
 pub(crate) const TASKBAR: usize = 0;
 pub(crate) const FILES: usize = 1;
@@ -112,7 +112,7 @@ pub(crate) fn plan(picks: &Picks, installed: impl Fn(&str) -> bool) -> (Vec<&'st
 pub(crate) fn sentence(name: &str) -> &'static str {
     match name {
         "photoview" => "the photo viewer",
-        "wiztree" => "the disk map",
+        "wiztree" => "Disk space",
         "rust-shortcuts" => "the shortcuts app",
         _ => PARTS.iter().find(|p| p.names.contains(&name)).map_or("a component", |p| p.sentence),
     }

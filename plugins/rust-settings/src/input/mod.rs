@@ -59,6 +59,7 @@ pub(super) fn click(x: i32, y: i32, cw: i32, ch: i32) -> Option<Act> {
             Row::Styles(k) => Some(Act::Gallery(x, *k)),
             Row::Swatches(_) => Some(Act::Swatch(x)),
             Row::Preview(_) => None,
+            Row::Tiles(..) => tiles::at(rows, row_at_scrolled(a, cw, x, y)?, x, col(cw, a.dpi), a.dpi).filter(|t| t.on).map(|t| Act::Cmd(t.cmd.clone())),
             Row::Toggle { key, name, on_when, default, .. } => {
                 let on = is_on(sys::dword(HKEY_CURRENT_USER, key, name), *on_when, *default);
                 Some(Act::Flip(key, name, if on { 1 - on_when } else { *on_when }))

@@ -145,6 +145,11 @@ pub fn score_query(lower: &str, initials: &str, q: &Query) -> Option<u8> {
         .or_else(|| (q.terms.len() > 1 && q.terms.iter().all(|&(t, n)| score_pre(lower, initials, t, n).is_some())).then_some(3))
 }
 
+/// [`score_query`] for the other words that find one of our own Start entries: never as good as an app of that very name.
+pub fn score_also(row: &str, q: &Query) -> Option<u8> {
+    crate::names::also(row).iter().filter_map(|n| score_query(n, &initials(n), q)).min().map(|s| s.max(1))
+}
+
 /// The most Apps folder rows one query adds: one typed letter must not push every file off the card.
 pub const MAX_APP_ROWS: usize = 8;
 
@@ -203,7 +208,7 @@ fn app_rows_in(found: &mut Vec<String>, apps: &[App], q: &str, menus: &[String],
         .iter()
         .filter(|a| !rows.iter().any(|r| r.4 == a.lower || r.5.eq_ignore_ascii_case(&a.row)))
         .filter_map(|a| {
-            let s = score_query(&a.lower, &a.initials, &query)?;
+            let s = score_query(&a.lower, &a.initials, &query).or_else(|| score_also(&a.row, &query))?;
             Some((rank_level(s), Reverse(uses(&a.lower)), s, a.lower.chars().count(), a.lower.clone(), a.row.clone()))
         })
         .collect();
@@ -293,6 +298,20 @@ mod tests {
         // the shortcut wins over the Apps folder entry of the same name, and a Startup entry is no app
         assert_eq!(rows, vec![r"C:\Users\Alice\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Visual Studio Code\Visual Studio Code.lnk".to_string()]);
         assert_eq!(found, vec![r"D:\Tools\code.exe".to_string(), r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\Code Helper.lnk".to_string()]);
+    }
+
+    #[test]
+    fn our_two_entries_answer_to_what_they_open_and_their_old_names() {
+        let own = |n: &str| format!(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\{n}.lnk");
+        let mut apps = store_apps();
+        apps.extend(["Bareshell", "Disk space"].map(|n| App::shortcut(own(n))));
+        let rows = |q: &str| app_rows_in(&mut vec![], &apps, q, &alice(), |_| 0);
+        for (q, name) in [("bareshell settings", "Bareshell"), ("Bareshell Shortcuts", "Bareshell"), ("bare", "Bareshell"), ("bareshell disk", "Disk space"), ("disk", "Disk space")] {
+            assert_eq!(rows(q).first(), Some(&own(name)), "{q}");
+        }
+        assert_eq!(rows("bare").len(), 1);
+        assert!(rows("settings")[0].starts_with(ROW_PREFIX), "Windows' own Settings stays first");
+        assert_eq!(score_also(r"C:\Me\Bareshell.lnk", &Query::new("bareshell settings")), None);
     }
 
     #[test]

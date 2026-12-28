@@ -12,8 +12,8 @@ fn stand(a: &App) -> Option<usize> {
 fn acts(row: &Row) -> bool {
     match row {
         Row::Cycle(_, _, op) => !matches!(op, Op::Nop),
-        Row::Toggle { .. } | Row::Slider(..) | Row::Item(..) | Row::Adapter(..) | Row::Switch(..) | Row::Wifi(..) | Row::Menu(_) | Row::Optional(..) => true,
-        Row::Info(..) | Row::Progress(..) | Row::Arrange(_) | Row::Header(_) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_) => false,
+        Row::Toggle { .. } | Row::Slider(..) | Row::Item(..) | Row::Adapter(..) | Row::Switch(..) | Row::Wifi(..) | Row::Menu(_) | Row::Optional(..) | Row::Tiles(_, 0) => true,
+        Row::Info(..) | Row::Progress(..) | Row::Arrange(_) | Row::Header(_) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_) | Row::Tiles(..) => false,
     }
 }
 
@@ -38,6 +38,24 @@ fn step(stops: &[usize], from: Option<usize>, back: bool) -> Option<usize> {
     next.or(if back { stops.last() } else { stops.first() }).copied()
 }
 
+/// The next tile of the line at row `i`, if it is one and has another.
+fn along(a: &App, i: usize, back: bool) -> Option<usize> {
+    let rows = &a.pages.get(a.page).filter(|_| !a.home)?.rows;
+    tiles::along(a.tile, tiles::count(rows, i), back)
+}
+
+/// Where Tab goes from here: the next tile of a line, then the next stop.
+fn next(a: &mut App, cw: i32, back: bool) -> Option<usize> {
+    if let Some((i, c)) = a.hover.and_then(|i| Some((i, along(a, i, back)?))) {
+        a.tile = c;
+        return Some(i);
+    }
+    let i = step(&stops(a, cw), a.hover, back)?;
+    let n = a.pages.get(a.page).map_or(0, |p| tiles::count(&p.rows, i));
+    a.tile = if back { n.saturating_sub(1) } else { 0 };
+    Some(i)
+}
+
 /// Where item `i` is in a view scrolled by `scroll` (device px).
 fn place(a: &App, cw: i32, i: usize, scroll: i32) -> Option<RECT> {
     let p = |v: i32| v * a.dpi / 96;
@@ -48,6 +66,10 @@ fn place(a: &App, cw: i32, i: usize, scroll: i32) -> Option<RECT> {
     } else {
         let (left, right) = col(cw, a.dpi);
         let top = p(ROWS_TOP + ROW_H * i as i32) - scroll;
+        let n = a.pages.get(a.page).map_or(0, |pg| tiles::count(&pg.rows, i));
+        if n > 0 {
+            return Some(tiles::rect(RECT { left, top, right, bottom: top + p(ROW_H * 2) }, n, a.tile.min(n - 1), a.dpi));
+        }
         Some(inset(RECT { left, top, right, bottom: top + p(ROW_H) }, p(4)))
     }
 }
@@ -74,7 +96,10 @@ pub(super) unsafe fn press(hwnd: HWND, k: VIRTUAL_KEY) -> bool {
             if a.pick.is_some() || a.prompt.is_some() {
                 return None;
             }
-            let i = if k == VK_TAB { step(&stops(a, rc.right), a.hover, back) } else { stand(a) }?;
+            let i = if k == VK_TAB { next(a, rc.right, back) } else { stand(a) }?;
+            if let (VK_LEFT | VK_RIGHT, Some(c)) = (k, along(a, i, k == VK_LEFT)) {
+                a.tile = c;
+            }
             let r = place(a, rc.right, i, 0)?;
             let log = |v: i32| v * 96 / a.dpi.max(1);
             a.scroll = reveal(a.scroll, log(r.top), log(r.bottom), log(rc.bottom)).min(view_max(a, rc.right, rc.bottom));
@@ -116,6 +141,21 @@ mod tests {
         assert_eq!([None, Some(1), Some(3), Some(5)].map(|f| step(&s, f, false)), [Some(1), Some(2), Some(5), Some(1)]);
         assert_eq!([None, Some(5), Some(3), Some(1)].map(|f| step(&s, f, true)), [Some(5), Some(2), Some(2), Some(5)]);
         assert_eq!(step(&[], Some(3), false), None);
+    }
+
+    #[test]
+    fn tab_stops_at_every_big_button() {
+        let info = Row::Item("x".into(), String::new(), Cmd::Check);
+        let mut rows = tiles::rows(None, false, |_| true);
+        rows.push(info);
+        let mut a = App { dpi: 96, pages: vec![Page { title: String::new(), rows }], ..App::default() };
+        let mut walk = |back| {
+            a.hover = next(&mut a, 940, back);
+            (a.hover.unwrap(), a.tile)
+        };
+        let there: Vec<_> = (0..9).map(|_| walk(false)).collect();
+        assert_eq!(there, [(0, 0), (0, 1), (0, 2), (0, 3), (3, 0), (3, 1), (3, 2), (5, 0), (0, 0)]);
+        assert_eq!([walk(true), walk(true), walk(true)], [(5, 0), (3, 2), (3, 1)]);
     }
 
     #[test]

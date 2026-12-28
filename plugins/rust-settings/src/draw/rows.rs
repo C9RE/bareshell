@@ -46,7 +46,7 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
             }
             let first = i == 0 || heads[i - 1];
             glass::with_canvas(mem, |g| {
-                if !first && !matches!(row, Row::Styles(_) | Row::Swatches(_) | Row::Preview(1..) | Row::Arrange(1..)) {
+                if !first && !matches!(row, Row::Styles(_) | Row::Swatches(_) | Row::Preview(1..) | Row::Arrange(1..) | Row::Tiles(..)) {
                     // from where the text starts to the card's edge
                     let icon = match row {
                         Row::Adapter(..) | Row::Wifi(..) => p(34),
@@ -55,12 +55,12 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                     };
                     glass::fill_rounded_on(g, RECT { left: inner.left + icon, top: r.top, right: r.right, bottom: r.top + 1 }, t.fg, 0.09, 0);
                 }
-                if found == Some(i) {
+                if found == Some(i) && !matches!(row, Row::Tiles(..)) {
                     // the row a search result opened, until another page opens
                     glass::fill_rounded_on(g, inset(r, p(4)), t.fg, 0.1, rd(20));
                     glass::fill_rounded_on(g, RECT { left: r.left + p(6), top: r.top + p(14), right: r.left + p(9), bottom: r.bottom - p(14) }, t.accent, 1.0, rd(3));
                 }
-                if hover == Some(i) {
+                if hover == Some(i) && !matches!(row, Row::Tiles(..)) {
                     let k = fx::FX.with_borrow_mut(|f| f.row_hover(hover));
                     glass::fill_rounded_on(g, inset(r, p(4)), t.fg, 0.07 * k, rd(20));
                 }
@@ -218,7 +218,7 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                     picture(mem, RECT { left: mid - w / 2, top: top + p(10), right: mid - w / 2 + w, bottom: top + p(10) + h }, rd(12), live::shown(playing).unwrap_or_else(winrust_common::wallpaper::stamp));
                     RestoreDC(mem, sv);
                 }
-                Row::Styles(k) | Row::Swatches(k) => {
+                Row::Styles(k) | Row::Swatches(k) | Row::Tiles(_, k) => {
                     // drawn whole in each of its two rows, clipped to it
                     let top = r.top - p(ROW_H * (*k % 2) as i32);
                     let sv = SaveDC(mem);
@@ -227,6 +227,9 @@ pub(super) unsafe fn paint_rows(mem: HDC, a: &App, t: Theme, view: RECT, scroll:
                     ink.clip = RECT { left: r.left, top: r.top.max(whole.top), right: r.right, bottom: r.bottom.min(whole.bottom) };
                     if matches!(row, Row::Swatches(_)) {
                         look::swatches(mem, ink, RECT { top, ..r }, &t, a.dpi);
+                    } else if let Row::Tiles(tiles, _) = row {
+                        let lit = hover.filter(|h| h + *k as usize == i).map(|_| a.tile);
+                        tiles::paint(mem, ink, RECT { top, bottom: top + p(ROW_H * 2), ..r }, tiles, lit, a, &t);
                     } else {
                         let w = (r.right - r.left) / look::GALLERY_COLS as i32;
                         for c in 0..look::GALLERY_COLS {

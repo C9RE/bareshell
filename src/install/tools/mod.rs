@@ -71,20 +71,35 @@ pub(crate) fn db_dir() -> PathBuf {
     program_files().join("debloat")
 }
 
-/// The same shortcut under its name from before 1.1.0.
+/// The same shortcut under the names it had before.
 pub(crate) fn drop_old_link(new: &str) {
-    if let Some(old) = i18n::names::old_name(new) {
+    for old in i18n::names::old_names(new) {
         let _ = fs::remove_file(start_lnk(old));
     }
 }
 
-/// An update only swaps programs: our Start entries still have the names from before 1.1.0. They keep their targets.
+/// The Start entry `name` is there and ours. Any program may call its shortcut "Disk space": ours names our folder.
+fn our_link(name: &str) -> bool {
+    let lnk = start_lnk(name);
+    if name != i18n::names::DISK {
+        return lnk.is_file();
+    }
+    fs::read(lnk).is_ok_and(|b| names_our_disk(&b))
+}
+
+fn names_our_disk(lnk: &[u8]) -> bool {
+    let wide: Vec<u8> = "winrust-disk".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    [b"winrust-disk".as_slice(), &wide].iter().any(|m| lnk.windows(m.len()).any(|w| w.eq_ignore_ascii_case(m)))
+}
+
+/// An update only swaps programs: our Start entries still have their old names. A renamed one keeps its target. Those that
+/// became Bareshell go only once it is there: it opens another page, so none of them can be renamed to it.
 pub(crate) fn rename_old_links() {
-    for (old, new) in i18n::names::RENAMED {
-        let (old, new) = (start_lnk(old), start_lnk(new));
-        if new.is_file() {
+    for (old, name) in i18n::names::RENAMED {
+        let (old, new) = (start_lnk(old), start_lnk(name));
+        if our_link(name) {
             let _ = fs::remove_file(&old);
-        } else if old.is_file() {
+        } else if old.is_file() && !new.exists() && name != i18n::names::BARESHELL {
             soft(&new.display().to_string(), fs::rename(&old, &new).map_err(|e| e.to_string()));
         }
     }
@@ -108,10 +123,10 @@ pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(
 /// The folder, programs (the main one last) and Start Menu shortcut of a tool.
 fn tool(name: &str) -> Option<(PathBuf, &'static [&'static str], Option<&'static str>)> {
     Some(match name {
-        "wiztree" => (wz_dir(), &["wiztree.exe"], Some("Bareshell Disk")),
+        "wiztree" => (wz_dir(), &["wiztree.exe"], Some(i18n::names::DISK)),
         "photoview" => (pv_dir(), &["photoview.exe"], Some("Photo viewer")),
-        "rust-settings" => (st_dir(), &["rs-wallpaper.exe", "rust-settings.exe"], Some("Bareshell Settings")),
-        "rust-shortcuts" => (ks_dir(), &["rust-shortcuts.exe"], Some("Bareshell Shortcuts")),
+        "rust-settings" => (st_dir(), &["rs-wallpaper.exe", "rust-settings.exe"], Some(i18n::names::BARESHELL)),
+        "rust-shortcuts" => (ks_dir(), &["rust-shortcuts.exe"], None),
         "rust-explorer-app" => (files_dir(), &[FILES_EXE], Some("Bareshell Explorer")),
         "debloat" => (db_dir(), &["debloat.exe"], None),
         "purge" => (pu_dir(), &["purge.exe"], None),
@@ -125,7 +140,7 @@ pub(super) fn tool_left(name: &str) -> bool {
     let marked = match lnk {
         // any program may call its shortcut that: our registry key tells
         Some("Photo viewer") => i18n::reg::exists(r"HKLM\SOFTWARE\WinRust\PhotoView", None),
-        Some(n) => start_lnk(n).is_file() || i18n::names::old_name(n).is_some_and(|o| start_lnk(o).is_file()),
+        Some(n) => our_link(n) || i18n::names::old_names(n).any(|o| start_lnk(o).is_file()),
         None => false,
     };
     marked || owned::found(&dir, exes, |_| false).is_ok_and(|f| !f.is_empty())
@@ -137,7 +152,9 @@ pub(crate) fn tool_remove(name: &str) -> Result<(), String> {
     let Some((dir, exes, lnk)) = tool(name) else { return Ok(()) };
     if let Some(n) = lnk {
         drop_old_link(n);
-        let _ = fs::remove_file(start_lnk(n));
+        if our_link(n) {
+            let _ = fs::remove_file(start_lnk(n));
+        }
     }
     for exe in exes {
         // also a copy that an update has renamed to .old while it ran
@@ -146,4 +163,15 @@ pub(crate) fn tool_remove(name: &str) -> Result<(), String> {
     }
     // register.reg: an install of the photo viewer that was cut off
     owned::found(&dir, exes, |f| name == "photoview" && f == "register.reg").and_then(|f| owned::remove(&dir, &f))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn another_programs_disk_space_shortcut_is_not_ours() {
+        let wide = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        let path = r"C:\Program Files\WinRust-Disk\wiztree.exe";
+        assert!(super::names_our_disk(path.as_bytes()) && super::names_our_disk(&wide(path)));
+        assert!(!super::names_our_disk(&wide(r"C:\Program Files\Disk space\disk.exe")) && !super::names_our_disk(b""));
+    }
 }

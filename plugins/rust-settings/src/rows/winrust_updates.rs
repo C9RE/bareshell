@@ -133,11 +133,13 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
         t!("Не проверялось", "Not checked yet", ja: "まだ確認されていません", pt: "Ainda não verificado", zh: "尚未检查", es: "Aún no comprobado", de: "Noch nicht geprüft", fr: "Pas encore vérifié", tr: "Henüz denetlenmedi", tw: "尚未檢查", ko: "아직 확인하지 않음", uk: "Ще не перевірялося").into()
     };
 
-    let mut rows = vec![
+    let there = |id: &str| winrust_common::install::installed_components().iter().any(|c| c.0 == id);
+    let mut rows = tiles::rows(st.latest.as_deref().filter(|v| winrust_common::install::parse_ver(v).is_some()), st.busy, there);
+    rows.extend([
         head(t!("Обновления", "Updates", ja: "更新", pt: "Atualizações", zh: "更新", es: "Actualizaciones", de: "Updates", fr: "Mises à jour", tr: "Güncellemeler", tw: "更新", ko: "업데이트", uk: "Оновлення")),
         Row::Info(t!("Установленная версия", "Installed version", ja: "インストール済みバージョン", pt: "Versão instalada", zh: "已安装版本", es: "Versión instalada", de: "Installierte Version", fr: "Version installée", tr: "Kurulu sürüm", tw: "已安裝版本", ko: "설치된 버전", uk: "Встановлена версія").into(), winrust_version()),
         Row::Info(t!("Состояние", "Status", ja: "状態", pt: "Status", zh: "状态", es: "Estado", de: "Status", fr: "État", tr: "Durum", tw: "狀態", ko: "상태", uk: "Стан").into(), status),
-    ];
+    ]);
     if let Some(label) = &st.prog_label {
         rows.push(Row::Progress(label.clone(), st.prog_pct));
     }
@@ -152,18 +154,6 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
         Op::WinRustNotifyOnly,
     ));
     if !st.busy {
-        rows.push(Row::Item(
-            t!("Проверить обновления Bareshell", "Check for Bareshell updates", ja: "Bareshell の更新を確認", pt: "Procurar atualizações do Bareshell", zh: "检查 Bareshell 更新", es: "Buscar actualizaciones de Bareshell", de: "Nach Bareshell-Updates suchen", fr: "Rechercher des mises à jour de Bareshell", tr: "Bareshell güncellemelerini denetle", tw: "檢查 Bareshell 更新", ko: "Bareshell 업데이트 확인", uk: "Перевірити оновлення Bareshell").into(),
-            String::new(),
-            Cmd::WinRustUpdate,
-        ));
-        if let Some(v) = st.latest.as_deref().filter(|v| winrust_common::install::parse_ver(v).is_some()) {
-            rows.push(Row::Item(
-                tf!("Обновить сейчас ({v})", "Update now ({v})", ja: "今すぐ更新 ({v})", pt: "Atualizar agora ({v})", zh: "立即更新 ({v})", es: "Actualizar ahora ({v})", de: "Jetzt aktualisieren ({v})", fr: "Mettre à jour maintenant ({v})", tr: "Şimdi güncelle ({v})", tw: "立即更新 ({v})", ko: "지금 업데이트 ({v})", uk: "Оновити зараз ({v})"),
-                String::new(),
-                Cmd::WinRustApply(v.to_string()),
-            ));
-        }
         if stale_count > 0 {
             rows.push(Row::Item(
                 t!("Перезапустить все обновлённые приложения", "Restart all updated apps", ja: "更新されたアプリをすべて再起動", pt: "Reiniciar todos os apps atualizados", zh: "重启所有已更新的应用", es: "Reiniciar todas las aplicaciones actualizadas", de: "Alle aktualisierten Apps neu starten", fr: "Redémarrer toutes les applications mises à jour", tr: "Güncellenen tüm uygulamaları yeniden başlat", tw: "重新啟動所有已更新的應用程式", ko: "업데이트된 모든 앱 다시 시작", uk: "Перезапустити всі оновлені програми").into(),

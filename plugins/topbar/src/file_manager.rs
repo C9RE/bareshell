@@ -24,7 +24,8 @@ fn default_rust_link(exe: &str, installed: &std::path::Path) -> bool {
     if key(&installed.to_string_lossy()) == exe {
         return true;
     }
-    [("LOCALAPPDATA", r"plugin-launcher\bin\rust-explorer.exe"), ("ProgramFiles", r"topbar\rust-explorer.exe")]
+    [("LOCALAPPDATA", r"plugin-launcher\bin\rust-explorer.exe"), ("ProgramFiles", r"topbar\rust-explorer.exe"),
+        ("ProgramFiles", r"winrust-files\rs-files.exe")] // the extra copy an update takes away
         .iter().any(|(base, path)| std::env::var_os(base).is_some_and(|base| key(&PathBuf::from(base).join(path).to_string_lossy()) == exe))
 }
 

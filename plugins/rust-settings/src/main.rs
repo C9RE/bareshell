@@ -54,6 +54,7 @@ mod look;
 mod rows;
 mod security;
 mod sidebar;
+mod tiles;
 mod draw;
 mod input;
 mod keys;

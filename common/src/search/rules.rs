@@ -119,11 +119,17 @@ pub fn pins_file() -> Option<PathBuf> {
 }
 
 pub fn pins() -> Vec<String> {
-    pins_file().and_then(|f| fs::read_to_string(f).ok()).map_or_else(Vec::new, |s| parse_pins(&crate::names::follow(s)))
+    pins_file().and_then(|f| fs::read_to_string(f).ok()).map_or_else(Vec::new, parse_pins)
 }
 
-fn parse_pins(text: &str) -> Vec<String> {
-    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
+fn parse_pins(text: String) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    for l in crate::names::follow(text).lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !is_pinned(&v, l) {
+            v.push(l.into()); // two old entries can have become one
+        }
+    }
+    v
 }
 
 pub fn is_pinned(pins: &[String], path: &str) -> bool {
@@ -136,7 +142,7 @@ pub fn toggle_pin(path: &str) -> io::Result<bool> {
 }
 
 fn toggle_pin_at(f: &Path, path: &str) -> io::Result<bool> {
-    let mut v = parse_pins(&crate::style::read_or_missing(f)?);
+    let mut v = parse_pins(crate::style::read_or_missing(f)?);
     let now = match v.iter().position(|x| x.eq_ignore_ascii_case(path)) {
         Some(i) => {
             v.remove(i);
@@ -222,5 +228,12 @@ mod tests {
         let rule = &parse_excludes("\u{e4}rger\\zdj\u{119}cia")[0];
         assert!(rule.hides('C', &["Daten", "\u{c4}RGER", "ZDJ\u{118}CIA", "x.txt"]));
         assert!(!rule.hides('C', &["\u{c4}RGER", "Zdjecia"]));
+    }
+
+    #[test]
+    fn two_pins_that_became_one_are_listed_once() {
+        let own = |n: &str| format!(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\{n}.lnk");
+        let text = format!("{}\n\n{}\nC:\\a.txt", own("Bareshell Settings"), own("WinRust Shortcuts"));
+        assert_eq!(parse_pins(text), [own("Bareshell"), r"C:\a.txt".to_string()]);
     }
 }

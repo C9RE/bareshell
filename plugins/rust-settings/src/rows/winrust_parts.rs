@@ -1,22 +1,12 @@
-//! "Something not right?" on the Bareshell page: start a part again, the normal Windows desktop, go back or remove.
+//! "Something not right?" on the Bareshell page: the normal Windows desktop, go back or remove.
 
 use super::*;
 use super::winrust_apply::{ElevatedErr, run_elevated_hidden};
 use super::winrust_updates::{WR_CHECK, WrCheck, current_wr_state};
 
 pub(super) fn rows(busy: bool) -> Vec<Row> {
-    let there = |id: &str| winrust_common::install::installed_components().iter().any(|c| c.0 == id);
     let mut rows = vec![Row::Header(t!("Что-то не так?", "Something not right?", ja: "うまく動かないとき", pt: "Algo não está certo?", zh: "遇到问题？", es: "¿Algo no va bien?", de: "Stimmt etwas nicht?", fr: "Un problème ?", tr: "Bir sorun mu var?", tw: "遇到問題？", ko: "문제가 있나요?", uk: "Щось не так?").into())];
     if !busy {
-        if there("topbar") {
-            rows.push(Row::Item(t!("Перезапустить панель задач", "Restart the taskbar", ja: "タスクバーを再起動", pt: "Reiniciar a barra de tarefas", zh: "重启任务栏", es: "Reiniciar la barra de tareas", de: "Taskleiste neu starten", fr: "Redémarrer la barre des tâches", tr: "Görev çubuğunu yeniden başlat", tw: "重新啟動工作列", ko: "작업 표시줄 다시 시작", uk: "Перезапустити панель завдань").into(), String::new(), Cmd::RestartPart("topbar")));
-        }
-        if there("rust-explorer") {
-            rows.push(Row::Item(t!("Перезапустить рабочий стол", "Restart the desktop", ja: "デスクトップを再起動", pt: "Reiniciar a área de trabalho", zh: "重启桌面", es: "Reiniciar el escritorio", de: "Desktop neu starten", fr: "Redémarrer le bureau", tr: "Masaüstünü yeniden başlat", tw: "重新啟動桌面", ko: "바탕 화면 다시 시작", uk: "Перезапустити робочий стіл").into(), t!("Открытые папки закроются", "Closes open folders", ja: "開いているフォルダーは閉じます", pt: "Fecha as pastas abertas", zh: "会关闭打开的文件夹", es: "Cierra las carpetas abiertas", de: "Schließt offene Ordner", fr: "Ferme les dossiers ouverts", tr: "Açık klasörleri kapatır", tw: "會關閉開啟的資料夾", ko: "열린 폴더가 닫힙니다", uk: "Відкриті теки закриються").into(), Cmd::RestartPart("rust-explorer")));
-        }
-        if there("rust-search") {
-            rows.push(Row::Item(t!("Перезапустить поиск", "Restart search", ja: "検索を再起動", pt: "Reiniciar a pesquisa", zh: "重启搜索", es: "Reiniciar la búsqueda", de: "Suche neu starten", fr: "Redémarrer la recherche", tr: "Aramayı yeniden başlat", tw: "重新啟動搜尋", ko: "검색 다시 시작", uk: "Перезапустити пошук").into(), String::new(), Cmd::RestartPart("rust-search")));
-        }
         rows.push(Row::Item(t!("Показать обычный рабочий стол Windows", "Show the normal Windows desktop", ja: "通常の Windows デスクトップを表示", pt: "Mostrar a área de trabalho normal do Windows", zh: "显示普通的 Windows 桌面", es: "Mostrar el escritorio normal de Windows", de: "Normalen Windows-Desktop zeigen", fr: "Afficher le bureau Windows normal", tr: "Normal Windows masaüstünü göster", tw: "顯示一般的 Windows 桌面", ko: "일반 Windows 바탕 화면 표시", uk: "Показати звичайний робочий стіл Windows").into(), t!("До следующего входа", "Until you next sign in", ja: "次のサインインまで", pt: "Até o próximo logon", zh: "直到下次登录", es: "Hasta el próximo inicio de sesión", de: "Bis zur nächsten Anmeldung", fr: "Jusqu’à la prochaine connexion", tr: "Bir sonraki oturum açmaya kadar", tw: "直到下次登入", ko: "다음 로그인까지", uk: "До наступного входу").into(), Cmd::WindowsDesktop));
         rows.push(Row::Item(t!("Вернуть прошлую версию или удалить", "Go back a version or remove", ja: "前のバージョンに戻す / 削除", pt: "Voltar uma versão ou remover", zh: "回到上一版本或移除", es: "Volver a la versión anterior o quitar", de: "Vorherige Version oder entfernen", fr: "Revenir à la version précédente ou supprimer", tr: "Önceki sürüme dön veya kaldır", tw: "回到上一版本或移除", ko: "이전 버전으로 돌아가기 또는 제거", uk: "Повернути попередню версію або видалити").into(), String::new(), Cmd::Installer));
     }

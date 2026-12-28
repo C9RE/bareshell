@@ -12,7 +12,15 @@ pub(super) fn label(row: &Row) -> Option<&str> {
         Row::Wifi(n, _) => Some(&n.ssid),
         Row::Menu(e) => Some(&e.name),
         Row::Optional(_, title, _) => Some(title),
-        Row::Arrange(_) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_) => None,
+        Row::Arrange(_) | Row::Styles(_) | Row::Swatches(_) | Row::Preview(_) | Row::Tiles(..) => None,
+    }
+}
+
+/// [`label`], or the name of every tile in a line of them.
+fn labels(row: &Row) -> Vec<&str> {
+    match row {
+        Row::Tiles(tiles, 0) => tiles.iter().map(|t| t.label.as_str()).collect(),
+        _ => label(row).into_iter().collect(),
     }
 }
 
@@ -53,12 +61,13 @@ pub(super) fn hits(pages: &[Page], query: &str) -> Vec<Hit> {
         }
         let mut section = "";
         for row in &pg.rows {
-            let Some(l) = label(row) else { continue };
             if matches!(row, Row::Header(_)) {
                 section = "";
             }
-            if let Some(n) = rank(&words, l, section, &pg.title) {
-                hits.push((n, Hit { page, section: section.into(), name: l.into() }));
+            for l in labels(row) {
+                if let Some(n) = rank(&words, l, section, &pg.title) {
+                    hits.push((n, Hit { page, section: section.into(), name: l.into() }));
+                }
             }
             if let Row::Header(h) = row {
                 section = h;
@@ -73,7 +82,7 @@ pub(super) fn hits(pages: &[Page], query: &str) -> Vec<Hit> {
 pub(super) fn place(rows: &[Row], section: &str, name: &str) -> Option<usize> {
     let (mut at, mut other) = ("", None);
     for (i, row) in rows.iter().enumerate() {
-        if label(row) == Some(name) {
+        if labels(row).contains(&name) {
             if at == section {
                 return Some(i);
             }
@@ -144,6 +153,17 @@ mod tests {
         assert_eq!(names("rate"), ["Refresh rate", "Rate"]);
         assert_eq!(rank(&["rate", "display"], "Refresh rate", "", "Display"), Some(2));
         assert_eq!(rank(&["colour", "display"], "Refresh rate", "Colour", "Display"), None); // the label has none of the words
+    }
+
+    #[test]
+    fn a_big_button_is_found_by_its_name_and_section() {
+        let mut v = pages();
+        v[12].rows = tiles::rows(None, false, |_| true);
+        let Row::Header(restart) = &v[12].rows[2] else { panic!() };
+        let Row::Tiles(parts, _) = &v[12].rows[3] else { panic!() };
+        let hit = hits(&v, &format!("{restart} {}", parts[0].label)).remove(0);
+        assert_eq!((hit.page, &hit.section, &hit.name), (12, restart, &parts[0].label));
+        assert_eq!(place(&v[12].rows, restart, &parts[2].label), Some(3));
     }
 
     #[test]

@@ -89,6 +89,12 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
             look::reset_colors();
             InvalidateRect(hwnd, null(), 0);
         }
+        Cmd::Home => go_home(hwnd),
+        Cmd::Disk => {
+            if !tiles::open_disk() {
+                say(t!("Не удалось открыть «Место на диске».", "Disk space did not open.", ja: "ディスク容量を開けませんでした。", pt: "Não foi possível abrir o Espaço em disco.", zh: "无法打开磁盘空间。", es: "No se pudo abrir Espacio en disco.", de: "Speicherplatz ließ sich nicht öffnen.", fr: "Impossible d’ouvrir Espace disque.", tr: "Disk alanı açılamadı.", tw: "無法開啟磁碟空間。", ko: "디스크 공간을 열지 못했습니다.", uk: "Не вдалося відкрити «Місце на диску».").into());
+            }
+        }
         Cmd::Updates => {
             goto(hwnd, WINRUST_UPDATE_PAGE);
             check_winrust_unelevated();

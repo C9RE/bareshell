@@ -170,7 +170,8 @@ fn filtered_all() -> (Vec<usize>, Seg) {
                 // a Chinese name's pinyin (full and initials) matches after its own letters
                 let s = score_query(&a.lower, &a.initials, &q)
                     .or_else(|| a.pinyin.iter().filter_map(|(full, ini)| score_query(full, ini, &q)).min().map(|s| s + 4))
-                    .or_else(|| if same_layout { None } else { score_query(&a.lower, &a.initials, &fq).map(|s| s + 4) })?;
+                    .or_else(|| if same_layout { None } else { score_query(&a.lower, &a.initials, &fq).map(|s| s + 4) })
+                    .or_else(|| winrust_common::apps::score_also(&a.path_str, &q))?;
                 let u = usage_map.get(&a.lower).copied().unwrap_or(0);
                 Some((winrust_common::apps::rank_level(s), u32::MAX - u, s, i))
             })
