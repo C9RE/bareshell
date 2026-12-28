@@ -38,16 +38,17 @@ pub(crate) fn wz_old_install() -> bool {
 
 /// Takes our old exe out of Program Files\wiztree. Only that file: the folder goes only if it is empty afterwards, so the
 /// real WizTree living there keeps everything of its own.
-pub(super) fn wz_drop_old() {
+pub(super) fn wz_drop_old() -> Result<(), String> {
     let old = wz_old();
     if !wz_old_install() {
-        return;
+        return Ok(());
     }
     i18n::proc::kill_exe(&old);
-    soft("wiztree", owned::remove_file(&old));
+    owned::remove_file(&old)?;
     if let Some(d) = old.parent() {
         let _ = fs::remove_dir(d); // fails while anything else is in there, as it should
     }
+    Ok(())
 }
 
 pub(crate) fn pv_dir() -> PathBuf {
@@ -132,8 +133,8 @@ pub(super) fn tool_left(name: &str) -> bool {
 
 /// Ends the tool and deletes its files, then its folder if nothing else is in it. Whatever is still held after the retries
 /// is reported instead of left behind silently (#422).
-pub(crate) fn tool_remove(name: &str) {
-    let Some((dir, exes, lnk)) = tool(name) else { return };
+pub(crate) fn tool_remove(name: &str) -> Result<(), String> {
+    let Some((dir, exes, lnk)) = tool(name) else { return Ok(()) };
     if let Some(n) = lnk {
         drop_old_link(n);
         let _ = fs::remove_file(start_lnk(n));
@@ -144,5 +145,5 @@ pub(crate) fn tool_remove(name: &str) {
         i18n::proc::pids(exe).into_iter().filter(|&p| i18n::proc::exe_path(p).is_some_and(|e| i18n::install::matches_exe_or_old(&e.to_lowercase(), &path))).for_each(i18n::proc::kill);
     }
     // register.reg: an install of the photo viewer that was cut off
-    soft(name, owned::found(&dir, exes, |f| name == "photoview" && f == "register.reg").and_then(|f| owned::remove(&dir, &f)));
+    owned::found(&dir, exes, |f| name == "photoview" && f == "register.reg").and_then(|f| owned::remove(&dir, &f))
 }

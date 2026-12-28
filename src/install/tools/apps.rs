@@ -19,7 +19,7 @@ pub(crate) fn st_install() -> Result<(), String> {
 
 pub(crate) fn st_uninstall() -> Result<(), String> {
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinRustWallpaper", "/f"]);
-    tool_remove("rust-settings"); // also ends the night-light helper (same exe)
+    let removed = tool_remove("rust-settings"); // also ends the night-light helper (same exe)
     // what the night-light switch left for the user: its autostart value and its setting
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinRustNightLight", "/f"]);
     let _ = run("reg", &["delete", r"HKCU\Software\WinRust\NightLight", "/f"]);
@@ -30,7 +30,7 @@ pub(crate) fn st_uninstall() -> Result<(), String> {
             let _ = run("reg", &["delete", blocked, "/v", id, "/f"]);
         }
     }
-    Ok(())
+    removed
 }
 
 pub(crate) fn ks_install() -> Result<(), String> {
@@ -38,8 +38,7 @@ pub(crate) fn ks_install() -> Result<(), String> {
 }
 
 pub(crate) fn ks_uninstall() -> Result<(), String> {
-    tool_remove("rust-shortcuts");
-    Ok(())
+    tool_remove("rust-shortcuts")
 }
 
 /// rust-explorer as a plain file manager next to the Windows taskbar (#196): nothing replaced, no topbar needed.
@@ -63,21 +62,21 @@ pub(crate) fn files_install() -> Result<(), String> {
 }
 
 pub(crate) fn files_uninstall() -> Result<(), String> {
-    tool_remove("rust-explorer-app");
-    Ok(())
+    tool_remove("rust-explorer-app")
 }
 
 /// Also moves an old install out of the real WizTree's folder: the shortcut then points at the new place.
 pub(crate) fn wz_install() -> Result<(), String> {
     tool_install("wiztree.exe", &wz_dir(), Some("Bareshell Disk"))?;
-    wz_drop_old();
+    soft("wiztree", wz_drop_old());
     Ok(())
 }
 
 pub(crate) fn wz_uninstall() -> Result<(), String> {
-    tool_remove("wiztree");
-    wz_drop_old();
-    Ok(())
+    match (tool_remove("wiztree"), wz_drop_old()) {
+        (Ok(()), r) | (r, Ok(())) => r,
+        (Err(a), Err(b)) => Err(format!("{a}; {b}")),
+    }
 }
 
 /// "Open with" entry and a Default apps entry; the default itself stays the user's choice (Windows does not allow setting it from code).
@@ -110,8 +109,7 @@ pub(crate) fn pv_uninstall() -> Result<(), String> {
     let _ = run("reg", &["delete", r"HKLM\SOFTWARE\RegisteredApplications", "/v", PV_APP, "/f"]);
     let _ = run("reg", &["delete", &format!(r"HKLM\SOFTWARE\Classes\{PV_PROG}"), "/f"]);
     let _ = run("reg", &["delete", r"HKLM\SOFTWARE\WinRust\PhotoView", "/f"]);
-    tool_remove("photoview");
-    Ok(())
+    tool_remove("photoview")
 }
 
 /// Installing = applying: debloat.exe --apply writes an undo file first, uninstalling plays it back.
@@ -125,8 +123,7 @@ pub(crate) fn db_uninstall() -> Result<(), String> {
     if exe.is_file() {
         out(&exe.display().to_string(), &["--undo"])?; // on failure the exe and the undo file stay, so it can be repeated
     }
-    tool_remove("debloat");
-    Ok(())
+    tool_remove("debloat")
 }
 
 /// Installing = removing: purge.exe --apply deletes the bundled apps and telemetry tasks FOR GOOD. Uninstalling only deletes
@@ -143,6 +140,5 @@ pub(crate) fn pu_install() -> Result<(), String> {
 }
 
 pub(crate) fn pu_uninstall() -> Result<(), String> {
-    tool_remove("purge");
-    Ok(())
+    tool_remove("purge")
 }

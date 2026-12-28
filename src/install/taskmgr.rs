@@ -43,10 +43,8 @@ pub(crate) fn tm_uninstall() -> Result<(), String> {
         let _ = run("taskkill", &["/f", "/im", "rtaskmgr-win32.exe"]);
         out(&exe.display().to_string(), &["--undo-speed"])?;
     }
-    let _ = fs::remove_file(tm_dir().join("debloat.exe"));
-    let _ = fs::remove_file(start_lnk("Task manager"));
-    let _ = crate::task::delete("rtaskmgr");
-    // registry first: with the exe gone, taskmgr.exe would not start at all. Only our value: the key may hold
+    // registry before the files, the shortcut and the task: with the exe gone, taskmgr.exe would not start at all, and when
+    // Windows refuses the change everything is still there for a retry. Only our value: the key may hold
     // other IFEO settings (e.g. mitigation policies) that are not ours to remove. The replacement found at install comes back.
     match i18n::reg::get_text(TM_STATE, "Debugger") { // native read: reg.exe prints in the OEM code page
         Some(old) => run("reg", &["add", TM_KEY, "/v", "Debugger", "/t", "REG_SZ", "/d", &old, "/f"])?,
@@ -54,10 +52,12 @@ pub(crate) fn tm_uninstall() -> Result<(), String> {
         None => {}
     }
     let _ = run("reg", &["delete", TM_STATE, "/f"]);
+    let _ = fs::remove_file(start_lnk("Task manager"));
+    let _ = crate::task::delete("rtaskmgr");
     let _ = run("taskkill", &["/f", "/im", "rtaskmgr-win32.exe"]);
-    let _ = fs::remove_file(tm_dir().join("rtaskmgr-win32.exe"));
+    let removed = super::owned::found(&tm_dir(), &["debloat.exe", "rtaskmgr-win32.exe"], |_| false).and_then(|f| super::owned::remove(&tm_dir(), &f));
     cleaner_release(bar_dir().join("topbar.exe").is_file());
-    Ok(())
+    removed
 }
 
 /// rs-du (disk cleaner) lives in the task manager folder and is shared by rtaskmgr-win32 and the topbar menu:

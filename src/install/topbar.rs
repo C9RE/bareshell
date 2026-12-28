@@ -143,10 +143,8 @@ pub(crate) fn bar_uninstall() -> Result<(), String> {
             log("the Windows taskbar came back empty: Explorer was started again");
         }
     }
-    if r.is_ok() {
-        // topbar.cfg: written by old launchers. A failed restore keeps the exe, so the uninstall can be repeated
-        soft("topbar", super::owned::found(&bar_dir(), &BAR_EXES, |f| f == "topbar.cfg").and_then(|f| super::owned::remove(&bar_dir(), &f)));
-    }
+    // topbar.cfg: written by old launchers. A failed restore keeps the exe, so the uninstall can be repeated
+    let r = r.and_then(|_| super::owned::found(&bar_dir(), &BAR_EXES, |f| f == "topbar.cfg")).and_then(|f| super::owned::remove(&bar_dir(), &f));
     cleaner_release(tm_dir().join("rtaskmgr-win32.exe").is_file());
     r
 }
