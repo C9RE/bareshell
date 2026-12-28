@@ -52,6 +52,8 @@ pub(super) fn own_verb(verb: Option<&str>, paths: &[PathBuf], undoable: bool, ex
     match (verb?, paths) {
         // the bin's own "properties" verb answers "not available" when invoked from here; ShellExecuteEx opens it (#1106)
         ("properties", [p]) if crate::is_bin(p) => Some(MenuChoice::Custom(crate::MENU_PROPERTIES)),
+        // its question and progress need a thread with a message loop; this one has none and ends after the call (#4225)
+        ("empty", [p]) if crate::is_bin(p) => Some(MenuChoice::EmptyBin),
         // without Explorer as the shell, Windows' "openas" starts an OpenWith.exe nobody sees (#3559, #3710)
         ("openas", [p]) if !explorer_ready && p.is_file() => Some(MenuChoice::Custom(crate::MENU_OPEN_WITH)),
         ("delete", _) if undoable => Some(MenuChoice::Delete),
@@ -73,6 +75,17 @@ fn open_with_is_ours_only_for_one_file_without_explorer() {
     assert!(matches!(own_verb(Some("delete"), std::slice::from_ref(&file), true, true), Some(MenuChoice::Delete)));
     assert!(own_verb(Some("delete"), std::slice::from_ref(&file), false, true).is_none());
     let _ = std::fs::remove_file(file);
+}
+
+#[test]
+fn emptying_is_ours_only_for_the_recycle_bin() {
+    let (bin, file) = (PathBuf::from(crate::BIN), PathBuf::from(r"C:\Windows\empty.txt"));
+    let ours = |verb, paths: &[PathBuf]| matches!(own_verb(Some(verb), paths, false, true), Some(MenuChoice::EmptyBin));
+    assert!(ours("empty", std::slice::from_ref(&bin)));
+    assert!(!ours("open", std::slice::from_ref(&bin)));
+    assert!(!ours("empty", std::slice::from_ref(&file)));
+    assert!(!ours("empty", &[bin, file]));
+    assert!(!ours("empty", &[]));
 }
 
 /// Takes out the shell's pin verbs that an item of ours replaces, without probing submenus, separators, or third-party owner-draw entries.
@@ -136,7 +149,7 @@ pub(crate) fn keep_on_screen(before: Vec<isize>) {
     });
 }
 
-pub enum MenuChoice { Dismissed, Shell { mutates: bool }, Delete, Rename, Paste, Custom(u32) }
+pub enum MenuChoice { Dismissed, Shell { mutates: bool }, Delete, Rename, Paste, EmptyBin, Custom(u32) }
 
 pub(super) fn command_verb(cm: &IContextMenu, id: i32) -> Option<String> {
     unsafe {

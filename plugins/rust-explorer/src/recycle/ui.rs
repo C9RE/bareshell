@@ -78,6 +78,17 @@ pub(super) unsafe fn reload(h: HWND) {
     });
 }
 
+/// "Empty Recycle Bin" of the shell's menu. No flags: Windows asks, shows the progress and plays the sound, as its own verb
+/// does. On a thread of its own, so that the desktop never waits for it (#4225).
+pub fn empty_from_menu(h: HWND) {
+    let hw = h as usize;
+    std::thread::spawn(move || unsafe {
+        let _com = crate::actions::launch::ComGuard::init_sta();
+        crate::sh::keep_on_screen(crate::sh::top_windows());
+        SHEmptyRecycleBinW(hw as HWND, ptr::null(), 0);
+    });
+}
+
 pub(super) unsafe fn invalidate_header(h: HWND) {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(h, &mut cr);
