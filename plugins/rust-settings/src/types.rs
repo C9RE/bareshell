@@ -141,6 +141,12 @@ pub(crate) enum Cmd {
     WinRustRestart(&'static str),
     /// Restart all stale updated components in-place from Settings.
     WinRustRestartAll,
+    /// Starts one part of Bareshell again, also one that is not running or whose program is gone.
+    RestartPart(&'static str),
+    /// The bar and our desktop end, Windows shows its own until the next sign-in.
+    WindowsDesktop,
+    /// The Bareshell window: go back a version, change what is installed, remove it.
+    Installer,
     /// The uninstall command and the program's icon (file, index).
     Uninstall(String, Option<(String, i32)>),
     BtPair(String),

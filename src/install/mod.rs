@@ -4,6 +4,7 @@ use crate::*;
 mod explorer;
 mod journal;
 mod owned;
+mod parts;
 mod put;
 mod search;
 mod session;
@@ -13,7 +14,7 @@ mod tools;
 mod topbar;
 mod trial;
 mod wintools_links;
-pub(crate) use {explorer::*, journal::*, put::*, search::*, session::*, sid::*, taskmgr::*, tools::*, topbar::*, trial::*};
+pub(crate) use {explorer::*, journal::*, parts::*, put::*, search::*, session::*, sid::*, taskmgr::*, tools::*, topbar::*, trial::*};
 
 pub(crate) fn out(prog: &str, args: &[&str]) -> Result<String, String> {
     // reg.exe: HKCU means the signed-in user's, not the elevated account's (see session.rs)
@@ -50,6 +51,15 @@ pub(crate) fn start_lnk(name: &str) -> PathBuf {
 
 pub(crate) fn shortcut(lnk: &Path, target: &Path, args: &str) -> Result<(), String> {
     run("powershell", &["-NoProfile", "-Command", &format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{args}'; $s.Save()", lnk.display(), target.display())])
+}
+
+/// The Start entry "Bareshell": its page in Settings, under our own icon.
+pub(crate) fn bareshell_link() {
+    let (lnk, exe) = (start_lnk("Bareshell"), st_dir().join("rust-settings.exe"));
+    if exe.is_file() {
+        let q = |p: &Path| p.display().to_string().replace('\'', "''");
+        soft("Bareshell", run("powershell", &["-NoProfile", "-Command", &format!("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath='{}'; $s.Arguments='{}'; $s.IconLocation='{},0'; $s.Save()", q(&lnk), q(&exe), winrust_common::project::UPDATES_ARG, q(&winrust_common::install::self_exe()))]));
+    }
 }
 
 pub(crate) fn log(s: &str) {

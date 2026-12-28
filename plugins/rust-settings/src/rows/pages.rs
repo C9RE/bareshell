@@ -139,7 +139,7 @@ pub(crate) fn pages_for(build: impl Fn(usize) -> bool) -> Vec<Page> {
         Page { title: t!("Меню правой кнопки", "Right-click menu", ja: "右クリック メニュー", pt: "Menu do botão direito", zh: "右键菜单", es: "Menú contextual", de: "Kontextmenü", fr: "Menu contextuel", tr: "Sağ tık menüsü", tw: "右鍵選單", ko: "마우스 오른쪽 버튼 메뉴", uk: "Меню правої кнопки").into(), rows: rows(MENU_PAGE, &menu_rows) },
         Page { title: t!("Безопасность", "Security", ja: "セキュリティ", pt: "Segurança", zh: "安全", es: "Seguridad", de: "Sicherheit", fr: "Sécurité", tr: "Güvenlik", tw: "安全性", ko: "보안", uk: "Безпека").into(), rows: rows(SECURITY_PAGE, &security::rows) },
         Page { title: t!("Горячие клавиши", "Shortcuts", ja: "ショートカット", pt: "Atalhos", zh: "快捷键", es: "Atajos", tw: "快速鍵", uk: "Гарячі клавіші").into(), rows: rows(SHORTCUTS_PAGE, &shortcuts_rows) },
-        Page { title: t!("Обновления Bareshell", "Bareshell Updates", ja: "Bareshell 更新", pt: "Atualizações do Bareshell", zh: "Bareshell 更新", es: "Actualizaciones de Bareshell", de: "Bareshell-Updates", fr: "Mises à jour Bareshell", tr: "Bareshell Güncellemeleri", tw: "Bareshell 更新", ko: "Bareshell 업데이트", uk: "Оновлення Bareshell").into(), rows: rows(WINRUST_UPDATE_PAGE, &winrust_update_rows) },
+        Page { title: "Bareshell".into(), rows: rows(WINRUST_UPDATE_PAGE, &winrust_update_rows) },
         Page {
             title: t!("О системе", "About", ja: "バージョン情報", pt: "Sobre", zh: "关于", es: "Acerca de", de: "Info", fr: "À propos", tr: "Hakkında", tw: "關於", ko: "정보", uk: "Про систему").into(),
             rows: rows(ABOUT_PAGE, &|| {

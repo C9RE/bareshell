@@ -134,7 +134,7 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
     };
 
     let mut rows = vec![
-        head("Bareshell"),
+        head(t!("Обновления", "Updates", ja: "更新", pt: "Atualizações", zh: "更新", es: "Actualizaciones", de: "Updates", fr: "Mises à jour", tr: "Güncellemeler", tw: "更新", ko: "업데이트", uk: "Оновлення")),
         Row::Info(t!("Установленная версия", "Installed version", ja: "インストール済みバージョン", pt: "Versão instalada", zh: "已安装版本", es: "Versión instalada", de: "Installierte Version", fr: "Version installée", tr: "Kurulu sürüm", tw: "已安裝版本", ko: "설치된 버전", uk: "Встановлена версія").into(), winrust_version()),
         Row::Info(t!("Состояние", "Status", ja: "状態", pt: "Status", zh: "状态", es: "Estado", de: "Status", fr: "État", tr: "Durum", tw: "狀態", ko: "상태", uk: "Стан").into(), status),
     ];
@@ -173,6 +173,7 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
         }
     }
 
+    rows.append(&mut super::winrust_parts::rows(st.busy));
     rows.push(head(if stale_count > 0 {
         t!("Установленные компоненты — нажмите, чтобы перезапустить", "Installed components — click an app to restart it", ja: "インストール済みコンポーネント — クリックして再起動", pt: "Componentes instalados — clique para reiniciar", zh: "已安装组件 — 点击单个应用进行重启", es: "Componentes instalados — haz clic para reiniciar", de: "Installierte Komponenten — zum Neustarten klicken", fr: "Composants installés — cliquez pour redémarrer", tr: "Kurulu bileşenler — yeniden başlatmak için tıklayın", tw: "已安裝元件 — 按一下應用程式即可重新啟動", ko: "설치된 구성 요소 — 클릭하여 앱 다시 시작", uk: "Встановлені компоненти — натисніть, щоб перезапустити")
     } else {

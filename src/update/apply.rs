@@ -179,6 +179,12 @@ pub(super) fn from_self(work: &Path) -> Result<String, String> {
     }
     previous::mark_ours();
     rename_old_links();
+    // from before 1.4.1, when Settings could be left out: updates and repairs are done there
+    if !st_dir().join("rust-settings.exe").is_file() && PLUGINS.iter().any(|p| (p.installed)()) {
+        if let Err(e) = st_install() { log(&format!("rust-settings: {e}")); }
+    } else if !start_lnk("Bareshell").is_file() {
+        bareshell_link();
+    }
     let (mut done, mut errs) = (vec![], vec![]);
     if wt_there() {
         match wt_retire() {

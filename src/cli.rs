@@ -195,6 +195,9 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         ["autoupdate", "approved", ver] => autoupdate(Some(ver)),
         ["autoupdate", "restart", "all"] => updater_ui::restart_all_stale().map(|n| format!("restarted {n}")),
         ["autoupdate", "restart", id] => updater_ui::restart_component(id).map(|()| format!("restarted {id}")),
+        // Settings > Bareshell
+        ["part", "restart", id] => restart_part(id),
+        ["part", "windows"] => windows_desktop(),
         ["autoupdate", "watch"] => autoupdate_watch(),
         ["autoupdate", "guard"] => guard(),
         ["autoupdate", "notify", "on"] => set_notify_only(true),

@@ -46,6 +46,17 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     }
                 }
             }
+            // open folders close, and copies running in them stop
+            Cmd::RestartPart(id) if id == "rust-explorer" => {
+                if once_more(label) {
+                    run_part(Some(id));
+                }
+            }
+            Cmd::WindowsDesktop => {
+                if once_more(label) {
+                    run_part(None);
+                }
+            }
             // never removes: a second click used to unpair the headset someone was trying to connect (#768)
             Cmd::BtDevice(id) => {
                 if bt::state().paired.iter().any(|d| d.id == id && d.connected) {
@@ -178,6 +189,8 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                     Cmd::WinRustUpdate => check_winrust_unelevated(),
                     Cmd::WinRustApply(ver) => run_winrust_apply(ver.clone()),
                     Cmd::WinRustRestart(id) => run_winrust_restart(Some(id)),
+                    Cmd::RestartPart(id) => run_part(Some(id)),
+                    Cmd::Installer => open_installer(hwnd),
                     Cmd::WinRustRestartAll => run_winrust_restart(None),
                     Cmd::Check => {
                         wu::check(ping);
@@ -192,7 +205,7 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                         ping();
                     }
                     Cmd::PickUpdate(id) => wu::pick(&id),
-                    Cmd::Uninstall(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::RemoveVideo(_) => {}
+                    Cmd::Uninstall(..) | Cmd::BtDevice(_) | Cmd::Restore(_) | Cmd::RemoveExclusion(_) | Cmd::RemoveVideo(_) | Cmd::WindowsDesktop => {}
                 }
             }
         }

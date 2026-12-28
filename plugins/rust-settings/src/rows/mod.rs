@@ -8,6 +8,7 @@ mod devices;
 mod pages;
 mod system;
 mod winrust_apply;
+mod winrust_parts;
 mod winrust_updates;
 
 pub(super) use devices::{
@@ -18,6 +19,7 @@ pub(super) use pages::{drive_used_text, pages, pages_for};
 pub(super) use system::apps_rows;
 pub(super) use system::{dynamic, filter_apps, menu_rows, shortcuts_rows, wu_rows, wu_status};
 pub(super) use winrust_apply::{run_winrust, run_winrust_apply, run_winrust_restart};
+pub(super) use winrust_parts::{open_installer, run_part};
 pub(super) use winrust_updates::{
     check_winrust_unelevated, maybe_auto_check_winrust, set_winrust_autoupdate,
     set_winrust_notify_only, winrust_autoupdate_on, winrust_notify_only_on, winrust_update_rows,
