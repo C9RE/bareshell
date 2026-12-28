@@ -32,7 +32,7 @@ unsafe fn show_inline(hwnd: HWND, paths: &[PathBuf], extra: &[(u32, &str)], pt: 
         if id > 0 {
             let verb = command_verb(&cm, id);
             if let Some(choice) = own_verb(verb.as_deref(), paths, undoable, winrust_common::settings::explorer_ready()) { return Ok(choice); }
-            invoke_shell_verb(&cm, hwnd, id, pt, CMIC_MASK_ASYNCOK)?;
+            invoke_shell_verb(&cm, hwnd, id, paths, pt, CMIC_MASK_ASYNCOK)?;
             let mutates = undoable && !verb.as_deref().is_some_and(shell_verb_is_read_only);
             return Ok(MenuChoice::Shell { mutates });
         }
@@ -236,7 +236,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             let mutates = undoable && !verb.as_deref().is_some_and(shell_verb_is_read_only);
             // Release the main UI thread immediately while InvokeCommand runs off-thread.
             signal(Ok(MenuChoice::Shell { mutates }));
-            let _ = invoke_shell_verb(&cm, HWND(main_raw as *mut c_void), id, pt, CMIC_MASK_NOASYNC);
+            let _ = invoke_shell_verb(&cm, HWND(main_raw as *mut c_void), id, &paths_owned, pt, CMIC_MASK_NOASYNC);
             // Preserve any clipboard data (e.g. Copy / Cut / Copy as path) before OleUninitialize.
             let _ = OleFlushClipboard();
             let _ = PostMessageW(Some(HWND(main_raw as *mut c_void)), crate::WM_APP, WPARAM(0), LPARAM(0));
@@ -282,6 +282,22 @@ mod menu_hang_tests {
             assert_eq!(GetMenuItemCount(Some(m)) as usize, names.len());
             let _ = DestroyMenu(m);
         }
+    }
+
+    #[test]
+    fn a_command_starts_in_the_folder_of_the_clicked_item() {
+        use super::super::menu_util::{ansi, start_folder};
+        let dir = |p: &str| start_folder(&[p.into()]).map(|w| String::from_utf16(&w).unwrap());
+        assert_eq!(dir(r"C:\work\app\run.py").as_deref(), Some("C:\\work\\app\0"));
+        assert_eq!(dir(r"C:\work").as_deref(), Some("C:\\\0"));
+        assert_eq!(dir(r"C:\").as_deref(), Some("C:\\\0"));
+        assert_eq!(dir(r"\\nas\share\docs\a.txt").as_deref(), Some("\\\\nas\\share\\docs\0"));
+        assert_eq!(dir(crate::BIN), None);
+        assert_eq!(dir(r"Portable devices\Phone\DCIM\a.jpg"), None);
+        assert_eq!(dir(&format!(r"C:\{}\a.txt", "x".repeat(300))), None);
+        assert_eq!(dir(r"C:\odd.\a.txt"), None);
+        assert_eq!(start_folder(&[]), None);
+        assert_eq!(ansi(&crate::w(r"C:\work")).map(|a| a.starts_with(b"C:\\work\0")), Some(true));
     }
 
     #[test]

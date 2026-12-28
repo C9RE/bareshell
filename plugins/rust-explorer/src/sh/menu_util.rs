@@ -5,6 +5,7 @@ use super::clip::{selection_ui, ui};
 
 pub(super) const CMIC_MASK_ASYNCOK: u32 = 0x0010_0000;
 pub(super) const CMIC_MASK_NOASYNC: u32 = 0x0000_0100;
+const CMIC_MASK_UNICODE: u32 = 0x0000_4000;
 pub(super) const QUERY_TIMEOUT_MS: u64 = 4_000;
 
 #[derive(Clone)]
@@ -191,13 +192,35 @@ pub(super) unsafe extern "system" fn menu_host_proc(h: windows_sys::Win32::Found
     }
 }
 
+/// The folder a command on `paths` starts in: the one the clicked item is in, or the drive itself. None (Windows chooses) for a
+/// phone or a virtual item, and for a folder no program can start in: too long a path, or a name only `\\?\` can say.
+pub(super) fn start_folder(paths: &[PathBuf]) -> Option<Vec<u16>> {
+    let item = paths.first().filter(|p| p.is_absolute() && !super::is_portable(p))?;
+    let dir = item.parent().unwrap_or(item);
+    let wide = super::fileop::wide(&dir.to_path_buf());
+    (wide.len() < MAX_PATH as usize && !crate::exact::beyond_shell(dir)).then_some(wide)
+}
+
+/// The same path for handlers that read only the ANSI fields; None when the code page cannot say it.
+pub(super) fn ansi(wide: &[u16]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Globalization::{CP_ACP, WC_NO_BEST_FIT_CHARS, WideCharToMultiByte};
+    let (mut out, mut lost) = (vec![0u8; wide.len() * 4], 0);
+    let n = unsafe { WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, wide.as_ptr(), wide.len() as i32, out.as_mut_ptr(), out.len() as i32, std::ptr::null(), &mut lost) };
+    (n > 0 && lost == 0).then_some(out)
+}
+
 /// `wait`: CMIC_MASK_ASYNCOK on a thread with a message loop, CMIC_MASK_NOASYNC on one that ends after the call.
-pub(super) unsafe fn invoke_shell_verb(cm: &IContextMenu, hwnd: HWND, id: i32, pt: POINT, wait: u32) -> Result<()> {
+pub(super) unsafe fn invoke_shell_verb(cm: &IContextMenu, hwnd: HWND, id: i32, paths: &[PathBuf], pt: POINT, wait: u32) -> Result<()> {
+    let dir = start_folder(paths);
+    let dir_ansi = dir.as_deref().and_then(ansi);
     let ci = CMINVOKECOMMANDINFOEX {
         cbSize: size_of::<CMINVOKECOMMANDINFOEX>() as u32,
-        fMask: CMIC_MASK_PTINVOKE | wait,
+        fMask: CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE | wait,
         hwnd,
         lpVerb: PCSTR((id - 1) as usize as *const u8),
+        lpVerbW: PCWSTR((id - 1) as usize as *const u16), // with CMIC_MASK_UNICODE a handler may read either
+        lpDirectory: dir_ansi.as_ref().map_or(PCSTR::null(), |d| PCSTR(d.as_ptr())),
+        lpDirectoryW: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
         nShow: SW_SHOWNORMAL.0,
         ptInvoke: pt,
         ..Default::default()
