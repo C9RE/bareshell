@@ -66,6 +66,7 @@ pub(crate) fn go_back() -> Result<(), String> {
     }
     files::expect(&home(), &version).map_err(|e| format!("ours.txt: {e}"))?;
     fs::write(version_file(), &version).map_err(|e| format!("version.txt: {e}"))?;
+    old_disk_name(); // before 1.4.3 a removal looked for that one
     let _ = fs::remove_file(home().join("plugins.txt")); // else the old copy believes its programs are in place
     sync_arp_version(&version);
     drop(lock); // the copy that takes over may ask for it

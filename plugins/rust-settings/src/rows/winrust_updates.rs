@@ -154,6 +154,14 @@ pub(crate) fn winrust_update_rows() -> Vec<Row> {
         Op::WinRustNotifyOnly,
     ));
     if !st.busy {
+        if st.latest.is_some() {
+            // its button became "Update now"
+            rows.push(Row::Item(
+                t!("Проверить обновления Bareshell", "Check for Bareshell updates", ja: "Bareshell の更新を確認", pt: "Procurar atualizações do Bareshell", zh: "检查 Bareshell 更新", es: "Buscar actualizaciones de Bareshell", de: "Nach Bareshell-Updates suchen", fr: "Rechercher des mises à jour de Bareshell", tr: "Bareshell güncellemelerini denetle", tw: "檢查 Bareshell 更新", ko: "Bareshell 업데이트 확인", uk: "Перевірити оновлення Bareshell").into(),
+                String::new(),
+                Cmd::WinRustUpdate,
+            ));
+        }
         if stale_count > 0 {
             rows.push(Row::Item(
                 t!("Перезапустить все обновлённые приложения", "Restart all updated apps", ja: "更新されたアプリをすべて再起動", pt: "Reiniciar todos os apps atualizados", zh: "重启所有已更新的应用", es: "Reiniciar todas las aplicaciones actualizadas", de: "Alle aktualisierten Apps neu starten", fr: "Redémarrer toutes les applications mises à jour", tr: "Güncellenen tüm uygulamaları yeniden başlat", tw: "重新啟動所有已更新的應用程式", ko: "업데이트된 모든 앱 다시 시작", uk: "Перезапустити всі оновлені програми").into(),

@@ -78,7 +78,11 @@ pub(crate) fn files_retire() -> Result<bool, String> {
 
 /// Also moves an old install out of the real WizTree's folder: the shortcut then points at the new place.
 pub(crate) fn wz_install() -> Result<(), String> {
-    tool_install("wiztree.exe", &wz_dir(), Some(i18n::names::DISK))?;
+    let lnk = (!disk_name_taken()).then_some(i18n::names::DISK);
+    tool_install("wiztree.exe", &wz_dir(), lnk)?;
+    if lnk.is_none() {
+        log("wiztree: another program has a Start entry called Disk space, ours opens from Bareshell");
+    }
     soft("wiztree", wz_drop_old());
     Ok(())
 }

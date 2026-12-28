@@ -65,7 +65,9 @@ pub(super) fn hits(pages: &[Page], query: &str) -> Vec<Hit> {
                 section = "";
             }
             for l in labels(row) {
-                if let Some(n) = rank(&words, l, section, &pg.title) {
+                // "restart" finds the buttons under that header, whose names are only the parts
+                let around = || (matches!(row, Row::Tiles(..)) && rank(&words, section, "", "").is_some()).then_some(2);
+                if let Some(n) = rank(&words, l, section, &pg.title).or_else(around) {
                     hits.push((n, Hit { page, section: section.into(), name: l.into() }));
                 }
             }
@@ -163,6 +165,8 @@ mod tests {
         let Row::Tiles(parts, _) = &v[12].rows[3] else { panic!() };
         let hit = hits(&v, &format!("{restart} {}", parts[0].label)).remove(0);
         assert_eq!((hit.page, &hit.section, &hit.name), (12, restart, &parts[0].label));
+        let all: Vec<String> = hits(&v, restart).into_iter().filter(|h| h.page == 12).map(|h| h.name).collect();
+        assert!(parts.iter().all(|p| all.contains(&p.label)), "the header alone finds them all");
         assert_eq!(place(&v[12].rows, restart, &parts[2].label), Some(3));
     }
 

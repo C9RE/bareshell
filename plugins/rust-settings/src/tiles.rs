@@ -107,11 +107,21 @@ pub(crate) unsafe fn paint(dc: HDC, ink: &mut Ink, r: RECT, tiles: &[Tile], lit:
             });
         }
         let icon = RECT { top: b.top + p(12), bottom: b.top + p(48), ..b };
-        ink.icon(22.0, tile.glyph, icon, if !tile.on { t.dim } else if armed { winrust_common::style::BAD } else { t.accent }, DT_CENTER);
         let name = RECT { left: b.left + p(6), top: b.top + p(50), right: b.right - p(6), bottom: b.bottom - p(10) };
-        let text = if armed { t!("Нажмите ещё раз", "Click again", ja: "もう一度クリック", pt: "Clique de novo", zh: "再次点击", es: "Haz clic de nuevo", de: "Erneut klicken", fr: "Cliquez encore", tr: "Yeniden tıkla", tw: "再按一次", ko: "다시 클릭", uk: "Натисніть ще раз") } else { &tile.label };
-        ink.body(13.5, text, name, if !tile.on { t.dim } else if armed { winrust_common::style::BAD } else { t.fg }, DT_CENTER);
+        if armed {
+            let again = t!("Нажмите ещё раз", "Click again", ja: "もう一度クリック", pt: "Clique de novo", zh: "再次点击", es: "Haz clic de nuevo", de: "Erneut klicken", fr: "Cliquez encore", tr: "Yeniden tıkla", tw: "再按一次", ko: "다시 클릭", uk: "Натисніть ще раз");
+            ink.bold(13.5, again, RECT { left: name.left, right: name.right, ..icon }, winrust_common::style::BAD, DT_CENTER);
+            ink.body(12.0, closes_folders(), name, t.dim, DT_CENTER);
+            continue;
+        }
+        ink.icon(22.0, tile.glyph, icon, if tile.on { t.accent } else { t.dim }, DT_CENTER);
+        ink.body(13.5, &tile.label, name, if tile.on { t.fg } else { t.dim }, DT_CENTER);
     }
+}
+
+/// Why the desktop's restart, the only tile that does, asks for a second click.
+fn closes_folders() -> &'static str {
+    t!("Открытые папки закроются", "Closes open folders", ja: "開いているフォルダーは閉じます", pt: "Fecha as pastas abertas", zh: "会关闭打开的文件夹", es: "Cierra las carpetas abiertas", de: "Schließt offene Ordner", fr: "Ferme les dossiers ouverts", tr: "Açık klasörleri kapatır", tw: "會關閉開啟的資料夾", ko: "열린 폴더가 닫힙니다", uk: "Відкриті теки закриються")
 }
 
 /// Opens Disk space; it asks for its administrator rights itself.

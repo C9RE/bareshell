@@ -92,6 +92,21 @@ fn names_our_disk(lnk: &[u8]) -> bool {
     [b"winrust-disk".as_slice(), &wide].iter().any(|m| lnk.windows(m.len()).any(|w| w.eq_ignore_ascii_case(m)))
 }
 
+/// A program called its own shortcut "Disk space": it keeps it, and ours is not made.
+pub(super) fn disk_name_taken() -> bool {
+    start_lnk(i18n::names::DISK).exists() && !our_link(i18n::names::DISK)
+}
+
+/// Going back to a version that knows our Disk entry by its old name only.
+pub(crate) fn old_disk_name() {
+    if our_link(i18n::names::DISK) {
+        let _ = fs::rename(start_lnk(i18n::names::DISK), start_lnk("Bareshell Disk"));
+    }
+}
+
+/// The entries Shortcuts had of its own before 1.4.3.
+const KS_LINKS: [&str; 2] = ["Bareshell Shortcuts", "WinRust Shortcuts"];
+
 /// An update only swaps programs: our Start entries still have their old names. A renamed one keeps its target. Those that
 /// became Bareshell go only once it is there: it opens another page, so none of them can be renamed to it.
 pub(crate) fn rename_old_links() {
@@ -140,8 +155,8 @@ pub(super) fn tool_left(name: &str) -> bool {
     let marked = match lnk {
         // any program may call its shortcut that: our registry key tells
         Some("Photo viewer") => i18n::reg::exists(r"HKLM\SOFTWARE\WinRust\PhotoView", None),
-        Some(n) => our_link(n) || i18n::names::old_names(n).any(|o| start_lnk(o).is_file()),
-        None => false,
+        Some(n) => our_link(n) || i18n::names::old_names(n).any(|o| !KS_LINKS.contains(&o) && start_lnk(o).is_file()),
+        None => name == "rust-shortcuts" && KS_LINKS.iter().any(|o| start_lnk(o).is_file()),
     };
     marked || owned::found(&dir, exes, |_| false).is_ok_and(|f| !f.is_empty())
 }
@@ -155,6 +170,8 @@ pub(crate) fn tool_remove(name: &str) -> Result<(), String> {
         if our_link(n) {
             let _ = fs::remove_file(start_lnk(n));
         }
+    } else if name == "rust-shortcuts" {
+        KS_LINKS.iter().for_each(|o| drop(fs::remove_file(start_lnk(o))));
     }
     for exe in exes {
         // also a copy that an update has renamed to .old while it ran
