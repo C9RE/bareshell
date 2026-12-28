@@ -18,9 +18,8 @@ pub(crate) fn st_install() -> Result<(), String> {
 }
 
 pub(crate) fn st_uninstall() -> Result<(), String> {
-    i18n::proc::kill_exe(&st_dir().join("rs-wallpaper.exe"));
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinRustWallpaper", "/f"]);
-    tool_remove("rust-settings.exe", &st_dir(), Some("Bareshell Settings")); // also ends the night-light helper (same exe)
+    tool_remove("rust-settings"); // also ends the night-light helper (same exe)
     // what the night-light switch left for the user: its autostart value and its setting
     let _ = run("reg", &["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "WinRustNightLight", "/f"]);
     let _ = run("reg", &["delete", r"HKCU\Software\WinRust\NightLight", "/f"]);
@@ -39,7 +38,7 @@ pub(crate) fn ks_install() -> Result<(), String> {
 }
 
 pub(crate) fn ks_uninstall() -> Result<(), String> {
-    tool_remove("rust-shortcuts.exe", &ks_dir(), Some("Bareshell Shortcuts"));
+    tool_remove("rust-shortcuts");
     Ok(())
 }
 
@@ -64,7 +63,7 @@ pub(crate) fn files_install() -> Result<(), String> {
 }
 
 pub(crate) fn files_uninstall() -> Result<(), String> {
-    tool_remove(FILES_EXE, &files_dir(), Some("Bareshell Explorer"));
+    tool_remove("rust-explorer-app");
     Ok(())
 }
 
@@ -76,7 +75,7 @@ pub(crate) fn wz_install() -> Result<(), String> {
 }
 
 pub(crate) fn wz_uninstall() -> Result<(), String> {
-    tool_remove("wiztree.exe", &wz_dir(), Some("Bareshell Disk"));
+    tool_remove("wiztree");
     wz_drop_old();
     Ok(())
 }
@@ -111,7 +110,7 @@ pub(crate) fn pv_uninstall() -> Result<(), String> {
     let _ = run("reg", &["delete", r"HKLM\SOFTWARE\RegisteredApplications", "/v", PV_APP, "/f"]);
     let _ = run("reg", &["delete", &format!(r"HKLM\SOFTWARE\Classes\{PV_PROG}"), "/f"]);
     let _ = run("reg", &["delete", r"HKLM\SOFTWARE\WinRust\PhotoView", "/f"]);
-    tool_remove("photoview.exe", &pv_dir(), Some("Photo viewer"));
+    tool_remove("photoview");
     Ok(())
 }
 
@@ -126,7 +125,7 @@ pub(crate) fn db_uninstall() -> Result<(), String> {
     if exe.is_file() {
         out(&exe.display().to_string(), &["--undo"])?; // on failure the exe and the undo file stay, so it can be repeated
     }
-    tool_remove("debloat.exe", &db_dir(), None);
+    tool_remove("debloat");
     Ok(())
 }
 
@@ -144,6 +143,6 @@ pub(crate) fn pu_install() -> Result<(), String> {
 }
 
 pub(crate) fn pu_uninstall() -> Result<(), String> {
-    tool_remove("purge.exe", &pu_dir(), None);
+    tool_remove("purge");
     Ok(())
 }

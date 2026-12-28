@@ -11,6 +11,11 @@ pub(crate) fn prog_dir() -> PathBuf {
     program_files().join("rs-search")
 }
 
+/// Its programs and the logs its service writes next to them (serve-C.log).
+pub(super) fn search_files() -> Result<Vec<PathBuf>, String> {
+    super::owned::found(&prog_dir(), &["rs-launcher.exe", "rs.exe"], |f| super::owned::per_drive(f, "serve-", ".log"))
+}
+
 /// What this plugin changed in the system (journal.rs). An install by an older launcher is read from STATE: the Windows
 /// defaults where it saved nothing.
 pub(crate) fn journal() -> Result<Journal, String> {
@@ -159,7 +164,7 @@ pub(crate) fn uninstall() -> Result<(), String> {
     start_wsearch();
     // run the unpacked copy: an exe cannot delete itself, so the installed one would leave its folder behind
     let files = with_payload(&["rs.exe"], |src| run(src.join("rs.exe").to_str().unwrap(), &["--uninstall"]));
-    let _ = fs::remove_dir_all(prog_dir());
+    let files = files.and(search_files().and_then(|f| super::owned::remove(&prog_dir(), &f)));
     // what the text search remembered about the user's files (the registry backups next to it stay)
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let _ = fs::remove_file(std::path::Path::new(&local).join(r"rs-search\content.bin"));

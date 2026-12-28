@@ -52,9 +52,14 @@ fn wt_open_without() {
     let _ = run("reg", &["delete", r"HKLM\SOFTWARE\WinRust\wintools", "/f"]);
 }
 
-/// Something of it is still on this PC: its folder, or one of Windows' programs that is still sent to it.
+/// Its program, also under the name `wt_retire` gives it; `list` = with the official WinRust's list of the chosen apps.
+fn wt_files(list: bool) -> Vec<PathBuf> {
+    owned::found(&wt_dir(), &["wintools.exe"], |f| list && f == "enabled-tools.txt").unwrap_or_default()
+}
+
+/// Something of it is still on this PC: its program, or one of Windows' programs that is still sent to it.
 pub(crate) fn wt_there() -> bool {
-    wt_dir().is_dir() || WT_REPLACES.iter().any(|n| wt_redirected(&ifeo(n)))
+    !wt_files(false).is_empty() || WT_REPLACES.iter().any(|n| wt_redirected(&ifeo(n)))
 }
 
 /// Gives Windows its own programs back and takes the extra apps away. A Notepad that is open right now may hold text nobody
@@ -64,15 +69,25 @@ pub(crate) fn wt_retire() -> Result<(), String> {
     wt_unlink();
     wt_open_without();
     let exe = wt_dir().join("wintools.exe");
-    if fs::remove_dir_all(wt_dir()).is_err() && exe.is_file() {
+    wt_delete();
+    if exe.is_file() {
         fs::rename(&exe, wt_dir().join(format!("wintools.exe.old-{}", std::process::id()))).map_err(|e| format!("{}: {e}", exe.display()))?;
     }
     Ok(())
 }
 
+/// Only its own files: another program's folder may have the same name. Tries once, an open program keeps its file.
+fn wt_delete() {
+    let files = wt_files(true);
+    files.iter().for_each(|f| drop(fs::remove_file(f)));
+    if !files.is_empty() {
+        let _ = fs::remove_dir(wt_dir()); // only succeeds when empty
+    }
+}
+
 /// What `wt_retire` had to leave because it was still open.
 pub(crate) fn wt_sweep() {
-    if !wt_dir().join("wintools.exe").is_file() {
-        let _ = fs::remove_dir_all(wt_dir());
+    if !wt_dir().join("wintools.exe").is_file() && !wt_files(false).is_empty() {
+        wt_delete();
     }
 }

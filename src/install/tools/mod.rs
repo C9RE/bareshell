@@ -4,6 +4,8 @@ use crate::*;
 mod apps;
 mod wintools;
 
+use super::owned;
+
 pub(crate) use apps::*;
 pub(crate) use wintools::{wt_retire, wt_sweep, wt_there};
 
@@ -42,27 +44,9 @@ pub(super) fn wz_drop_old() {
         return;
     }
     i18n::proc::kill_exe(&old);
-    soft(&old.display().to_string(), retry(|| fs::remove_file(&old)));
+    soft("wiztree", owned::remove_file(&old));
     if let Some(d) = old.parent() {
         let _ = fs::remove_dir(d); // fails while anything else is in there, as it should
-    }
-}
-
-/// Runs a delete again for ~6 s while Windows or an antivirus still holds a file of a process that was just ended (#422).
-/// Gone already counts as done.
-pub(super) fn retry(mut f: impl FnMut() -> std::io::Result<()>) -> Result<(), String> {
-    let mut r = f();
-    for _ in 0..30 {
-        match &r {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound && matches!(e.raw_os_error(), Some(5 | 32 | 145)) => {}
-            _ => break,
-        }
-        thread::sleep(std::time::Duration::from_millis(200));
-        r = f();
-    }
-    match r {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-        _ => Ok(()),
     }
 }
 
@@ -120,13 +104,45 @@ pub(crate) fn tool_install(exe: &str, dir: &Path, lnk: Option<&str>) -> Result<(
     })
 }
 
-/// Ends the tool and deletes its folder (one of our own, nothing else lives there). Whatever is still held after the retries
+/// The folder, programs (the main one last) and Start Menu shortcut of a tool.
+fn tool(name: &str) -> Option<(PathBuf, &'static [&'static str], Option<&'static str>)> {
+    Some(match name {
+        "wiztree" => (wz_dir(), &["wiztree.exe"], Some("Bareshell Disk")),
+        "photoview" => (pv_dir(), &["photoview.exe"], Some("Photo viewer")),
+        "rust-settings" => (st_dir(), &["rs-wallpaper.exe", "rust-settings.exe"], Some("Bareshell Settings")),
+        "rust-shortcuts" => (ks_dir(), &["rust-shortcuts.exe"], Some("Bareshell Shortcuts")),
+        "rust-explorer-app" => (files_dir(), &[FILES_EXE], Some("Bareshell Explorer")),
+        "debloat" => (db_dir(), &["debloat.exe"], None),
+        "purge" => (pu_dir(), &["purge.exe"], None),
+        _ => return None,
+    })
+}
+
+/// Something of a tool is still there: one of its programs, or what its install wrote elsewhere when an antivirus took them.
+pub(super) fn tool_left(name: &str) -> bool {
+    let Some((dir, exes, lnk)) = tool(name) else { return false };
+    let marked = match lnk {
+        // any program may call its shortcut that: our registry key tells
+        Some("Photo viewer") => i18n::reg::exists(r"HKLM\SOFTWARE\WinRust\PhotoView", None),
+        Some(n) => start_lnk(n).is_file() || i18n::names::old_name(n).is_some_and(|o| start_lnk(o).is_file()),
+        None => false,
+    };
+    marked || owned::found(&dir, exes, |_| false).is_ok_and(|f| !f.is_empty())
+}
+
+/// Ends the tool and deletes its files, then its folder if nothing else is in it. Whatever is still held after the retries
 /// is reported instead of left behind silently (#422).
-pub(crate) fn tool_remove(exe: &str, dir: &Path, lnk: Option<&str>) {
+pub(crate) fn tool_remove(name: &str) {
+    let Some((dir, exes, lnk)) = tool(name) else { return };
     if let Some(n) = lnk {
         drop_old_link(n);
         let _ = fs::remove_file(start_lnk(n));
     }
-    i18n::proc::kill_exe(&dir.join(exe));
-    soft(&dir.display().to_string(), retry(|| fs::remove_dir_all(dir)));
+    for exe in exes {
+        // also a copy that an update has renamed to .old while it ran
+        let path = dir.join(exe).to_string_lossy().to_lowercase();
+        i18n::proc::pids(exe).into_iter().filter(|&p| i18n::proc::exe_path(p).is_some_and(|e| i18n::install::matches_exe_or_old(&e.to_lowercase(), &path))).for_each(i18n::proc::kill);
+    }
+    // register.reg: an install of the photo viewer that was cut off
+    soft(name, owned::found(&dir, exes, |f| name == "photoview" && f == "register.reg").and_then(|f| owned::remove(&dir, &f)));
 }

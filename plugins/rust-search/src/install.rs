@@ -1,4 +1,6 @@
 use crate::*;
+#[path = "../../../src/install/owned.rs"]
+mod owned;
 
 pub(crate) const TASK: &str = "rs-search";
 
@@ -73,9 +75,12 @@ pub(crate) fn install() -> Result<(), String> {
 
 pub(crate) fn uninstall() -> Result<(), String> {
     ps(&format!("Get-ScheduledTask -TaskName '{TASK}*' -ErrorAction SilentlyContinue | ForEach-Object {{ Stop-ScheduledTask -InputObject $_; Unregister-ScheduledTask -InputObject $_ -Confirm:$false }}; Start-Sleep 1"))?;
-    let _ = std::fs::remove_dir_all(install_dir());
     // the service's saved indexes live in SYSTEM's profile
-    let _ = std::fs::remove_dir_all(PathBuf::from(env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\config\systemprofile\AppData\Local\rs-search"));
+    let cache = PathBuf::from(env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\config\systemprofile\AppData\Local\rs-search");
+    let index = |f: &str| owned::per_drive(f, "index-", ".bin") || owned::per_drive(f, "index-", ".tmp");
+    let indexes = owned::found(&cache, &[], index).and_then(|f| owned::remove(&cache, &f));
+    let dir = install_dir();
+    owned::found(&dir, &["rs-launcher.exe", "rs.exe"], |f| owned::per_drive(f, "serve-", ".log")).and_then(|f| owned::remove(&dir, &f)).and(indexes)?;
     println!("{}", winrust_common::t!("удалено", "uninstalled", zh: "已卸载", ja: "アンインストールしました", pt: "Desinstalado", cs: "Odinstalováno", de: "Deinstalliert", fr: "Désinstallation terminée", tr: "Kaldırıldı", ko: "제거됨", tw: "已解除安裝", uk: "видалено", es: "desinstalado"));
     Ok(())
 }

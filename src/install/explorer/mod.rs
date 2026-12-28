@@ -53,6 +53,12 @@ use service_trim::{
     trim_write,
 };
 
+/// Our programs, and the folder bindings saved next to them (folders-0.reg, folders-0.stage-<pid>-<time>.reg).
+fn rx_remove_files() -> Result<(), String> {
+    let saved = |f: &str| (0..RX_FOLDERS.len()).any(|i| f == format!("folders-{i}.reg") || f.starts_with(&format!("folders-{i}.stage-")) && f.ends_with(".reg"));
+    super::owned::found(&rx_dir(), &["rs-shell.exe", "rust-explorer.exe"], saved).and_then(|f| super::owned::remove(&rx_dir(), &f))
+}
+
 pub(crate) fn rx_lnk() -> PathBuf {
     program_data().join(r"plugin-launcher\rs-overlay.lnk")
 }
@@ -217,12 +223,7 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
     let has_snapshot = AUTO_RESTART_SHELL.load(trim_read)?.is_some();
     if !has_snapshot && trim_read(RX_SETUP_PENDING)? == Some(1) {
         // The installer writes the shell associations only after it captures the baseline.
-        let dir = rx_dir();
-        match fs::remove_dir_all(&dir) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("{}: {e}", dir.display())),
-        }
+        rx_remove_files()?;
         return remove_dword(RX_SETUP_PENDING);
     }
     if !has_snapshot && !rx_dir().join("rust-explorer.exe").is_file() {
@@ -278,10 +279,11 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
     // Complete the shell hand-off even if a service failed to return to its saved state.
     service_restore?;
     let _ = fs::remove_file(start_lnk("Rust Explorer"));
+    // The folder can hold other files too. Keep the snapshot for a retry while one of ours is held.
+    rx_remove_files()?;
     let remove_snapshot = run("reg", &["delete", RX_STATE, "/f"]);
     if has_snapshot || saved_sid.is_some() {
         remove_snapshot?;
     }
-    let _ = fs::remove_dir_all(rx_dir());
     Ok(())
 }

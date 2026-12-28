@@ -5,6 +5,24 @@ pub(crate) fn bar_dir() -> PathBuf {
     program_files().join("topbar")
 }
 
+/// Its programs, the main one last.
+const BAR_EXES: [&str; 3] = ["reshell.exe", "oxid-settings.exe", "topbar.exe"];
+
+/// Something of the bar is still there: one of its programs, or, when an antivirus took all of them, a hidden Windows
+/// taskbar or a start at sign-in.
+pub(super) fn bar_left() -> bool {
+    super::owned::found(&bar_dir(), &BAR_EXES, |_| false).is_ok_and(|f| !f.is_empty()) || taskbar_saved() || ["topbar", "reshell"].iter().any(|n| starts_at_logon(n))
+}
+
+/// The task or Run value `n` starts our program of that name.
+fn starts_at_logon(n: &str) -> bool {
+    let exe = bar_dir().join(format!("{n}.exe")).to_string_lossy().to_lowercase();
+    let task = Path::new(&winrust_common::launch::system_program("cmd.exe")).with_file_name("Tasks").join(n);
+    // Windows keeps a task as a UTF-16 file
+    let task = fs::read(task).map(|b| String::from_utf16_lossy(&b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()));
+    task.is_ok_and(|t| t.to_lowercase().contains(&exe)) || reg_str(RUN_KEY, n).is_some_and(|v| v.to_lowercase().contains(&exe))
+}
+
 pub(crate) const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // PowerShell profile block (profile.ps1 next to this file: zoxide, grep->rg, ll->eza, cat->bat) that lives exactly as long as topbar is installed.
@@ -73,12 +91,15 @@ pub(crate) fn bar_install() -> Result<(), String> {
     })
 }
 
-/// The bar hid the Windows taskbar and has not given it back: the mode the user had is still written down, or the window is
-/// there but not shown.
+/// The bar hid the Windows taskbar and the mode the user had is still written down.
+fn taskbar_saved() -> bool {
+    env::var_os("APPDATA").is_some_and(|d| Path::new(&d).join("topbar-taskbar-state.txt").is_file())
+}
+
+/// The bar has not given the Windows taskbar back: its mode is still written down, or the window is there but not shown.
 fn taskbar_hidden() -> bool {
-    let saved = env::var_os("APPDATA").is_some_and(|d| Path::new(&d).join("topbar-taskbar-state.txt").is_file());
     let tray = unsafe { FindWindowW(wide("Shell_TrayWnd").as_ptr(), null()) };
-    saved || (!tray.is_null() && unsafe { IsWindowVisible(tray) } == 0)
+    taskbar_saved() || (!tray.is_null() && unsafe { IsWindowVisible(tray) } == 0)
 }
 
 /// The bar's exe is gone and the Windows taskbar is still hidden: there is none at all.
@@ -123,7 +144,8 @@ pub(crate) fn bar_uninstall() -> Result<(), String> {
         }
     }
     if r.is_ok() {
-        let _ = fs::remove_dir_all(bar_dir()); // a failed restore keeps the exe, so the uninstall can be repeated
+        // topbar.cfg: written by old launchers. A failed restore keeps the exe, so the uninstall can be repeated
+        soft("topbar", super::owned::found(&bar_dir(), &BAR_EXES, |f| f == "topbar.cfg").and_then(|f| super::owned::remove(&bar_dir(), &f)));
     }
     cleaner_release(tm_dir().join("rtaskmgr-win32.exe").is_file());
     r

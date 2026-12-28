@@ -3,6 +3,7 @@
 use crate::*;
 mod explorer;
 mod journal;
+mod owned;
 mod put;
 mod search;
 mod session;
@@ -186,19 +187,14 @@ pub(crate) fn uninstall_plugin(i: usize) -> Result<String, String> {
 
 /// Something of the plugin is still there although its main exe is gone (an antivirus took it): it must stay removable.
 pub(crate) fn leftovers(name: &str) -> bool {
-    let dir = match name {
-        // its uninstall replays the journal; a folder alone proves nothing
-        "rust-search" => return program_files().join(r"WinRust\journal\rust-search.txt").is_file(),
-        "topbar" => bar_dir(),
-        "wiztree" => wz_dir(),
-        "photoview" => pv_dir(),
-        "rust-settings" => st_dir(),
-        "rust-shortcuts" => ks_dir(),
-        "rust-explorer-app" => files_dir(),
-        "purge" => pu_dir(),
-        _ => return false,
-    };
-    dir.is_dir()
+    // a folder alone proves nothing: others use these names too
+    match name {
+        // its uninstall replays the journal
+        "rust-search" => program_files().join(r"WinRust\journal\rust-search.txt").is_file() || search_files().is_ok_and(|f| !f.is_empty()),
+        "topbar" => bar_left(),
+        "debloat" => false,
+        _ => tool_left(name),
+    }
 }
 
 pub(crate) fn rollback() -> Result<String, String> {
