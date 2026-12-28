@@ -3,8 +3,11 @@
 # vault, so the key never touches the build PC.
 #   scripts/release-c9re.sh prepare [ssh host]   build this commit there, fetch WinRust.exe, sign: everything lands in data/release
 #   scripts/release-c9re.sh publish <notes.md>   put data/release on GitHub
+# data/release.env (not in git) names the build PC, its folder and the command that hands over the key:
+#   BUILD_HOST=my-pc   BUILD_DIR='C:\build'   WITH_KEY='vault run signing-key=WINRUST_SIGNING_SEED --'
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ -f data/release.env ]]; then source data/release.env; fi
 version="v$(tr -d '[:space:]' < VERSION)"
 out=data/release/$version
 repo=C9RE/bareshell
@@ -23,9 +26,10 @@ P
 }
 
 remote_build() { # what runs on the build PC
+    printf '$env:BUILD_DIR = "%s"\n' "$BUILD_DIR"
     cat <<'PS'
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-Set-Location C:\wr-build
+Set-Location $env:BUILD_DIR
 if (!(Test-Path rel)) { mkdir rel | Out-Null }
 Get-ChildItem rel -Force | Where-Object Name -ne 'target' | Remove-Item -Recurse -Force
 Expand-Archive release-src.zip rel
@@ -39,19 +43,21 @@ PS
 
 case "${1:-}" in
 prepare)
-    host=${2:-c9re-dev}
+    host=${2:-${BUILD_HOST:?name the build PC in data/release.env}}
+    : "${BUILD_DIR:?}" "${WITH_KEY:?}"
+    remote=${BUILD_DIR//\\//}
     [[ -z $(git status --porcelain) ]] || { echo "commit first: a release is one commit"; exit 1; }
     mkdir -p "$out"
     git rev-parse HEAD > "$out/commit" # now: HEAD may move while it builds
     git archive --format=zip -o "$out/src.zip" HEAD
-    scp -q "$out/src.zip" "$host:C:/wr-build/release-src.zip"
+    scp -q "$out/src.zip" "$host:$remote/release-src.zip"
     # its own folder, with the build output kept next to it so that the next release only rebuilds what changed
     # encoded: the shell on the other side would fill in the $ variables itself
     ssh "$host" "powershell -NoProfile -EncodedCommand $(remote_build | iconv -t UTF-16LE | base64 -w0)"
-    scp -q "$host:C:/wr-build/rel/target/release/plugin-launcher.exe" "$out/WinRust.exe"
+    scp -q "$host:$remote/rel/target/release/plugin-launcher.exe" "$out/WinRust.exe"
     printf 'winrust-manifest 1\nversion %s\n%s WinRust.exe\n' "$version" "$(sha256sum "$out/WinRust.exe" | cut -d' ' -f1)" > "$out/manifest.txt"
     RUSTFLAGS='-C target-feature=-crt-static' cargo build -q --release -p winrust-sign # .cargo/config.toml is for Windows
-    codeout secret run winrust-release-key=WINRUST_SIGNING_SEED -- target/release/winrust-sign sign "$out/manifest.txt" "$out/manifest.sig"
+    $WITH_KEY target/release/winrust-sign sign "$out/manifest.txt" "$out/manifest.sig"
     verify "$out"
     echo "ready in $out"
     ;;
