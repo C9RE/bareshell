@@ -221,9 +221,9 @@ fn build_menu(items: &[MI], acts: &mut Vec<Act>) -> HMENU {
 
 /// Тёмные/светлые системные меню (недокументированные функции uxtheme: 135 — SetPreferredAppMode, 136 — FlushMenuThemes).
 pub fn set_menu_theme(dark: bool) {
-    use winapi::um::libloaderapi::{FreeLibrary, GetProcAddress, LoadLibraryW};
+    use winapi::um::libloaderapi::{FreeLibrary, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
     unsafe {
-        let lib = LoadLibraryW(wide("uxtheme.dll").as_ptr());
+        let lib = LoadLibraryExW(wide("uxtheme.dll").as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
         if lib.is_null() {
             return;
         }
@@ -231,7 +231,8 @@ pub fn set_menu_theme(dark: bool) {
         let flush = GetProcAddress(lib, 136 as *const i8);
         if !set.is_null() {
             let f: extern "system" fn(i32) -> i32 = std::mem::transmute(set);
-            f(if dark { 2 } else { 3 }); // ForceDark / ForceLight
+            // Windows 10 1809 has another function under this number, taking a yes or no; the modes came with 1903
+            f(if winrust_common::windows_build() < 18362 { dark as i32 } else if dark { 2 } else { 3 }); // ForceDark / ForceLight
         }
         if !flush.is_null() {
             let f: extern "system" fn() = std::mem::transmute(flush);

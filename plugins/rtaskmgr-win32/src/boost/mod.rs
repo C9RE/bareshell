@@ -12,8 +12,6 @@ use std::{
 mod profiles;
 mod shell;
 
-#[cfg(test)]
-pub use profiles::parse_profile;
 use profiles::{active_profile, profile_off, profile_on};
 use shell::{SHELL_EXES, debugger, ours, shell_blocked, shell_set};
 
