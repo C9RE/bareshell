@@ -627,6 +627,15 @@ mod tests {
         assert_eq!(fs::read(dst.join("src").join("a.txt")).unwrap(), b"a");
         let Ok(walk::JobProduct::Partial(crate::UndoAction::Copy(items), note, false)) = volume::copy_product(result, None) else { panic!("copied, undoable and with a note") };
         assert!(!items.is_empty() && note.contains("link"), "{note}");
+        // a packed archive tells it too, and the listing can be cancelled
+        let (zip, p) = (d.join("a.zip"), Progress::new(String::new()));
+        assert_eq!(zip_now(std::slice::from_ref(&src), &zip, &p).unwrap().as_deref(), Some(&*link));
+        assert_eq!(crate::zipx::list_dir(&zip, "src").unwrap().len(), 1);
+        fs::remove_file(&zip).unwrap();
+        p.cancel.store(true, Relaxed);
+        let mut found = vec![];
+        walk::walk_sized(&src, "src".into(), &mut found, &p.cancel, &mut None).unwrap();
+        assert!(found.is_empty() && zip_now(std::slice::from_ref(&src), &zip, &p).is_err() && !zip.exists());
         let _ = fs::remove_dir(&link);
         fs::remove_dir_all(&d).unwrap();
     }

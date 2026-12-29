@@ -1,6 +1,6 @@
 use super::*;
-use super::volume::{seek_penalty};
-use super::walk::{Entry, JobError, JobProduct, free_name, spawn, walk};
+use super::volume::{seek_penalty, without_link};
+use super::walk::{Entry, JobError, JobProduct, free_name, spawn, walk_sized};
 use crate::exact as fs;
 use std::{path::{Path, PathBuf}, sync::{Condvar, Mutex, atomic::{AtomicU64, Ordering::Relaxed}}};
 use winrust_common::{t, tf};
@@ -39,7 +39,10 @@ pub fn zip(h: isize, from: Vec<PathBuf>, dest: PathBuf) -> bool {
     spawn(h, what, move |p| {
         let r = zip_now(&from, &dest, p);
         if p.cancelled() { return Ok(JobProduct::None); }
-        r.map(|_| JobProduct::Invalidate).map_err(Into::into)
+        match r? {
+            Some(link) => Err(JobError { message: without_link(&link), invalidate_undo: true }), // the archive is there
+            None => Ok(JobProduct::Invalidate),
+        }
     })
 }
 
@@ -48,27 +51,33 @@ pub(super) fn zip_name(rel: &Path) -> String {
     rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
-pub(super) fn zip_now(from: &[PathBuf], dest: &Path, p: &Progress) -> Result<(), String> {
-    let mut entries = vec![];
+fn cancelled() -> String {
+    t!("Отменено", "Cancelled", ja: "キャンセルされました", pt: "Cancelado", zh: "已取消", es: "Cancelado", de: "Abgebrochen", fr: "Annulé", tr: "İptal edildi", tw: "已取消", uk: "Скасовано").to_string()
+}
+
+/// Gives the first folder link that was left out, if any.
+pub(super) fn zip_now(from: &[PathBuf], dest: &Path, p: &Progress) -> Result<Option<PathBuf>, String> {
+    let (mut entries, mut skipped_link) = (vec![], None);
     let mut taken = std::collections::HashSet::new(); // lowercased: Windows unpacks names that differ in case onto one file
     for src in from {
         let name = src.file_name().ok_or_else(|| format!("{}: no name", src.display()))?.to_string_lossy();
         // search results and the desktop can hold same-named items from different folders: "x.txt", "x (2).txt"...
         let is_dir = fs::is_dir(src);
         let name = (1..).map(|n| crate::new_entry_name(&name, is_dir, n)).find(|n| taken.insert(n.to_lowercase())).unwrap();
-        walk(src, PathBuf::from(name), &mut entries).map_err(|e| format!("{}: {e}", src.display()))?;
+        walk_sized(src, PathBuf::from(name), &mut entries, &p.cancel, &mut skipped_link).map_err(|e| format!("{}: {e}", src.display()))?;
+        if !p.wait() { return Err(cancelled()); }
     }
     entries.retain(|e| e.0 != dest); // packing the folder the archive is written into
     p.total_files.store(entries.iter().filter(|e| e.2.is_some()).count() as u64, Relaxed);
     p.total_bytes.store(entries.iter().filter_map(|e| e.2).sum(), Relaxed);
     // only a file this job made is written and, on failure, removed: the name may have been taken since it was chosen (#2594)
     let file = fs::File::create_new(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-    write_zip(file, from, dest, &entries, p).inspect_err(|_| _ = fs::remove_file(dest))
+    write_zip(file, from, dest, &entries, p).inspect_err(|_| _ = fs::remove_file(dest))?;
+    Ok(skipped_link)
 }
 
 fn write_zip(file: std::fs::File, from: &[PathBuf], dest: &Path, entries: &[Entry], p: &Progress) -> Result<(), String> {
     use crate::zipx::{self, Writer};
-    let cancelled = || t!("Отменено", "Cancelled", ja: "キャンセルされました", pt: "Cancelado", zh: "已取消", es: "Cancelado", de: "Abgebrochen", fr: "Annulé", tr: "İptal edildi", tw: "已取消", uk: "Скасовано").to_string();
     let mut w = Writer::new(std::io::BufWriter::with_capacity(1 << 20, file));
     let err = |e: &dyn std::fmt::Display, path: &Path| format!("{}: {e}", path.display());
     for (src, rel, size) in entries {
@@ -213,7 +222,7 @@ pub(super) fn extract_one(archive: &Path, out: &Path) -> Result<(), String> {
 }
 
 fn extract_with(archive: &Path, out: &Path, p: &Progress) -> Result<(), String> {
-    if !p.wait() { return Err(t!("Отменено", "Cancelled", ja: "キャンセルされました", pt: "Cancelado", zh: "已取消", es: "Cancelado", de: "Abgebrochen", fr: "Annulé", tr: "İptal edildi", tw: "已取消", uk: "Скасовано").to_string()); }
+    if !p.wait() { return Err(cancelled()); }
     if tar_rar::stem(archive).is_some() { return tar_rar::extract(archive, out, p); }
     let is7z = archive.extension().is_some_and(|e| e.eq_ignore_ascii_case("7z"));
     if is7z {
