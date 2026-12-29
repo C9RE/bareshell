@@ -1,7 +1,7 @@
 use std::{ffi::c_void, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
 use windows::{core::*, Win32::{Foundation::*, System::{Com::*, DataExchange::RegisterClipboardFormatW, Ole::*, SystemServices::MODIFIERKEYS_FLAGS}, UI::Shell::*}};
 use winrust_common::t;
-use super::{Op, Outcome, DeleteResult, Deleted, DeleteSink, failed, finish, perform, is_portable, clip::{Pidls, preferred_drop_effect}, rename_sink::{self, RenameSink, Report}};
+use super::{Op, Outcome, failed, perform, is_portable, clip::{Pidls, preferred_drop_effect}, rename_sink::{self, RenameSink, Report}};
 
 pub(super) fn wide(p: &PathBuf) -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() }
 
@@ -227,41 +227,6 @@ pub(crate) fn tracked_copy_as(h: *mut c_void, from: &Path, to: &Path, tracker: O
             Ok(fo) => super::copy_sink::run(fo, to.parent().unwrap(), tracker),
             Err(e) => Outcome::Failed(e.message()),
         }
-    }
-}
-
-/// Delete to the Recycle Bin with a progress sink, so the undo record knows exactly which items succeeded and
-/// where the shell put them without scanning every drive twice. `asked`: the user agreed in our own box already.
-pub fn delete_recycle(h: *mut c_void, from: &PathBuf, asked: bool, job: std::sync::Arc<crate::jobs::Progress>) -> DeleteResult {
-    let items = std::sync::Arc::new(std::sync::Mutex::new(Deleted::default()));
-    unsafe {
-        let run = || -> Result<IFileOperation> {
-            let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
-            fo.SetOwnerWindow(HWND(h))?;
-            // The job owns errors and progress, but never approves elevation or permanent deletion.
-            // After our own question the shell keeps only its warning about what cannot be recycled.
-            let quiet = if asked { FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING } else { FILEOPERATION_FLAGS(0) };
-            fo.SetOperationFlags(FOF_ALLOWUNDO | FOF_SILENT | FOF_NOERRORUI | FOFX_EARLYFAILURE | FOFX_SHOWELEVATIONPROMPT | quiet)?;
-            fo.DeleteItem(&item(from)?, None)?;
-            let sink: IFileOperationProgressSink = DeleteSink { items: items.clone(), job }.into();
-            let cookie = fo.Advise(&sink)?;
-            let result = fo.PerformOperations();
-            let _ = fo.Unadvise(cookie);
-            result?;
-            Ok(fo)
-        };
-        let result = run();
-        let Deleted { deleted, new_paths, failure } = std::mem::take(&mut *items.lock().unwrap());
-        // PerformOperations may return S_OK despite a failing PostDeleteItem.
-        let (outcome, locked) = match (failure, result) {
-            (Some((hr, path)), _) if crate::in_use::locked(hr.0) =>
-                (failed(Error::from_hresult(hr)), Some(path.unwrap_or_else(|| from.clone()))),
-            (_, Err(e)) if crate::in_use::locked(e.code().0) => (failed(e), Some(from.clone())),
-            (Some((hr, _)), _) => (failed(Error::from_hresult(hr)), None),
-            (_, Err(e)) => (failed(e), None),
-            (_, Ok(fo)) => (finish(&fo, Ok(())), None),
-        };
-        DeleteResult { outcome, new_paths, deleted, locked }
     }
 }
 

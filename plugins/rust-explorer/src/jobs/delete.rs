@@ -102,8 +102,53 @@ fn phone_items(from: &[PathBuf]) -> PhoneItems { crate::sh::marshal_portable(fro
 // cancellation. A skipped item is not a successful MOVE for an OLE drag source.
 fn recycle_queue(h: isize, from: &[PathBuf], phone: PhoneItems, asked: bool, p: &Arc<Progress>) -> Recycled {
     crate::sh::init();
+    if !from.iter().any(crate::sh::is_portable) { return recycle_together(from, p, |left| crate::sh::delete_all(h as *mut _, left, asked, p.clone())); }
+    // a phone tells its names in its own way: what is done there is only known for one item at a time
     let _portable = match phone { Ok(items) => crate::sh::enter_portable(items), Err(e) => return Recycled::empty(crate::sh::Outcome::Failed(e)) };
     recycle_with(from, p, |src| crate::sh::delete_recycle(h as *mut _, src, asked, p.clone()))
+}
+
+/// `recycle_with` for all items at once: on a drive without a bin Windows then asks once, not for each. `delete` stops at the
+/// first item that fails and names it; after a file in use the rest is handed to it again.
+fn recycle_together(from: &[PathBuf], p: &Progress, mut delete: impl FnMut(&[PathBuf]) -> (crate::sh::DeleteResult, Option<PathBuf>)) -> Recycled {
+    use crate::sh::Outcome;
+    let key = |p: &Path| p.to_string_lossy().to_lowercase();
+    let mut left = outermost(from);
+    p.total_files.store(left.len() as u64, Relaxed);
+    let mut result = Recycled::empty(Outcome::Done);
+    while !left.is_empty() && p.wait() {
+        let (r, bad) = delete(&left);
+        result.fresh.extend(r.new_paths.iter().filter_map(|path| crate::recycle::item_for_data(path)));
+        let done: std::collections::HashSet<String> = r.deleted.iter().map(|d| key(d)).collect();
+        result.deleted.extend(r.deleted);
+        if p.cancelled() { break; }
+        match (r.locked, r.outcome) {
+            (Some(path), _) => {
+                // the shell may have spelled a name in another way: what is not there any more needs no second try either
+                left.retain(|t| !done.contains(&key(t)) && !matches!(crate::exact::symlink_metadata(t), Err(e) if e.kind() == std::io::ErrorKind::NotFound));
+                if p.conflicts.retry(&path, &p.cancel) { continue; }
+                result.outcome = Outcome::Cancelled;
+                if left.is_empty() { break; }
+                left.remove(left.iter().position(|t| Path::new(&key(&path)).starts_with(key(t))).unwrap_or(0)); // they go in order
+                p.one_more();
+            }
+            (None, Outcome::Done) => break,
+            (None, Outcome::Cancelled) => { p.cancel.store(true, Relaxed); break; }
+            (None, Outcome::Failed(e)) => {
+                result.outcome = Outcome::Failed(bad.map_or(e.clone(), |b| format!("{}: {e}", b.display())));
+                break;
+            }
+        }
+    }
+    // no word on where the shell put it: looked up in the bin
+    let known: std::collections::HashSet<String> = result.fresh.iter().map(|i| key(&i.orig)).collect();
+    let missing: Vec<PathBuf> = result.deleted.iter().filter(|d| !known.contains(&key(d))).cloned().collect();
+    if !missing.is_empty() {
+        let data: std::collections::HashSet<String> = result.fresh.iter().map(|i| key(&i.data)).collect();
+        result.fresh.extend(crate::recycle::list_for(&missing).into_iter().filter(|i| !data.contains(&key(&i.data))));
+    }
+    if p.cancelled() { result.outcome = Outcome::Cancelled; }
+    result
 }
 
 pub(super) fn recycle_with(from: &[PathBuf], p: &Progress, mut delete: impl FnMut(&PathBuf) -> crate::sh::DeleteResult) -> Recycled {
@@ -237,6 +282,38 @@ mod copy_tests {
         let dir = std::env::temp_dir().join(format!("rx-undo-copy-{name}-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         dir
+    }
+
+    /// Shell stand-in: deletes in order and stops at the first file in `stuck`.
+    fn shell(stuck: &[PathBuf], left: &[PathBuf]) -> (DeleteResult, Option<PathBuf>) {
+        let mut deleted = vec![];
+        for t in left {
+            if stuck.contains(t) { return (DeleteResult { outcome: Outcome::Failed("in use".into()), new_paths: vec![], deleted, locked: Some(t.clone()) }, Some(t.clone())); }
+            fs::remove_file(t).unwrap();
+            deleted.push(t.clone());
+        }
+        (DeleteResult { outcome: Outcome::Done, new_paths: vec![], deleted, locked: None }, None)
+    }
+
+    #[test]
+    fn deleting_many_is_one_operation_and_goes_on_after_a_file_in_use() {
+        let dir = temp("together");
+        let make = || -> Vec<PathBuf> { (0..5).map(|i| { let f = dir.join(format!("{i}.txt")); fs::write(&f, "x").unwrap(); f }).collect() };
+        let files = make();
+        let mut calls = 0;
+        let r = recycle_together(&files, &Progress::new(String::new()), |left| { calls += 1; shell(&[], left) });
+        assert_eq!((calls, r.deleted, r.outcome), (1, files, Outcome::Done));
+
+        let files = make();
+        let p = Progress::new(String::new());
+        p.conflicts.skip_all_for_test();
+        let mut handed = vec![];
+        let r = recycle_together(&files, &p, |left| { handed.push(left.len()); shell(&files[2..3], left) });
+        assert_eq!(handed, [5, 2]);
+        assert_eq!(r.deleted, [&files[..2], &files[3..]].concat());
+        assert_eq!(r.outcome, Outcome::Cancelled);
+        assert!(files[2].exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -8,6 +8,7 @@ mod portable;
 #[allow(clippy::duplicate_mod)]
 mod fileop;
 mod copy_sink;
+mod delete;
 mod rename_sink;
 mod clip;
 #[allow(clippy::duplicate_mod)]
@@ -20,10 +21,10 @@ mod drop;
 mod tab_drop;
 
 pub use portable::{PORTABLE, is_portable, paste_target, portable_devices, portable_rows, open_portable, portable_unclear, PortablePidl, marshal_portable, enter_portable};
-use portable::name_of;
 
 pub(crate) use fileop::{tracked_fileop, tracked_copy_as};
-pub use fileop::{only_virtual_files, paste_items, fileop, move_as, copy_as, delete_recycle, rename};
+pub use fileop::{only_virtual_files, paste_items, fileop, move_as, copy_as, rename};
+pub use delete::{DeleteResult, delete_all, delete_recycle};
 #[cfg(test)]
 pub use fileop::test_provider_conflicts;
 
@@ -70,67 +71,6 @@ pub(super) unsafe fn finish(fo: &IFileOperation, r: Result<()>) -> Outcome {
 pub(super) unsafe fn perform(fo: IFileOperation) -> Outcome {
     let r = unsafe { fo.PerformOperations() };
     unsafe { finish(&fo, r) }
-}
-
-pub struct DeleteResult {
-    pub outcome: Outcome,
-    pub new_paths: Vec<PathBuf>,
-    pub deleted: Vec<PathBuf>,
-    pub locked: Option<PathBuf>,
-}
-
-#[derive(Default)]
-pub(super) struct Deleted {
-    new_paths: Vec<PathBuf>,
-    deleted: Vec<PathBuf>,
-    failure: Option<(HRESULT, Option<PathBuf>)>,
-}
-
-#[implement(IFileOperationProgressSink)]
-pub(super) struct DeleteSink {
-    items: std::sync::Arc<std::sync::Mutex<Deleted>>,
-    job: std::sync::Arc<crate::jobs::Progress>,
-}
-
-impl DeleteSink {
-    fn wait(&self) -> Result<()> {
-        if !self.job.wait() { return Err(E_ABORT.into()); }
-        Ok(())
-    }
-}
-
-impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
-    fn StartOperations(&self) -> Result<()> { Ok(()) }
-    fn FinishOperations(&self, hr: HRESULT) -> Result<()> {
-        if hr.is_err() { self.items.lock().unwrap().failure.get_or_insert((hr, None)); }
-        Ok(())
-    }
-    fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> { Ok(()) }
-    fn PostRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> Result<()> { Ok(()) }
-    fn PreMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> { Ok(()) }
-    fn PostMoveItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> Result<()> { Ok(()) }
-    fn PreCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> { Ok(()) }
-    fn PostCopyItem(&self, _: u32, _: Ref<IShellItem>, _: Ref<IShellItem>, _: &PCWSTR, _: HRESULT, _: Ref<IShellItem>) -> Result<()> { Ok(()) }
-    fn PreDeleteItem(&self, _: u32, _: Ref<IShellItem>) -> Result<()> { self.wait() }
-    fn PostDeleteItem(&self, _: u32, psiitem: Ref<IShellItem>, hrdelete: HRESULT, psinewlycreated: Ref<IShellItem>) -> Result<()> {
-        let path = |it: &IShellItem| unsafe { name_of(it, SIGDN_DESKTOPABSOLUTEPARSING).map(PathBuf::from) };
-        let source = psiitem.ok().ok().and_then(path);
-        if hrdelete.is_err() {
-            self.items.lock().unwrap().failure.get_or_insert((hrdelete, source));
-        } else if hrdelete != COPYENGINE_S_USER_IGNORED {
-            let created = psinewlycreated.ok().ok().and_then(path);
-            let mut items = self.items.lock().unwrap();
-            items.deleted.extend(source);
-            items.new_paths.extend(created);
-        }
-        self.wait()
-    }
-    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> Result<()> { Ok(()) }
-    fn PostNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR, _: &PCWSTR, _: u32, _: HRESULT, _: Ref<IShellItem>) -> Result<()> { Ok(()) }
-    fn UpdateProgress(&self, _: u32, _: u32) -> Result<()> { self.wait() }
-    fn ResetTimer(&self) -> Result<()> { Ok(()) }
-    fn PauseTimer(&self) -> Result<()> { Ok(()) }
-    fn ResumeTimer(&self) -> Result<()> { Ok(()) }
 }
 
 /// [user Desktop, public Desktop] (the user one may be redirected, e.g. to OneDrive).

@@ -60,7 +60,10 @@ impl Progress {
         }
     }
 
-    fn set_current(&self, p: &Path) {
+    /// One more of the items the progress counts is done.
+    pub(crate) fn one_more(&self) { if self.files.load(Relaxed) < self.total_files.load(Relaxed) { self.files.fetch_add(1, Relaxed); } }
+
+    pub(crate) fn set_current(&self, p: &Path) {
         if let Ok(mut s) = self.current.lock() {
             *s = p.file_name().map_or_else(|| p.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
         }
