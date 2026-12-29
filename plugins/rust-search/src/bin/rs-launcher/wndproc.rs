@@ -12,6 +12,9 @@ pub(crate) unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LP
         reload_hotkeys(h);
         return 0;
     }
+    if m == WM_SETTINGCHANGE {
+        winrust_common::launch::on_setting_change(lp); // what is started from here gets the PATH of now
+    }
     match m {
         WM_HOTKEY if wp >= MOD_KEY0 as usize => {
             if let Some(cmd) = st(|s| s.mod_keys.get(wp - MOD_KEY0 as usize).cloned()) {
