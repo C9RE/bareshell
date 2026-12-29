@@ -155,6 +155,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         TILE_WINDOWS => tile_windows(),
         ALT_UP if wp == 2 => alt_close(SW.with_borrow(|(_, i)| *i)),
         ALT_UP => alt_done(wp == 1),
+        VOLUME_READ if wp == 1 => poll_volume(), // a volume key went to Windows: its new level now, not at the next poll
         VOLUME_READ => {
             take_volume();
             repaint_if_changed(hwnd, false);

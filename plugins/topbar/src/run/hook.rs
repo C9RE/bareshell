@@ -41,6 +41,9 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 return 1;
             }
             VOLUME_PASSED.store(now_ms(), Relaxed);
+            if !down0 && explorer {
+                PostMessageW(BAR.load(Relaxed) as HWND, VOLUME_READ, 1, 0);
+            }
         }
         if !explorer {
             if k.flags & LLKHF_INJECTED != 0 && crate::snip::owns_injected(opt(Opt::NoSnip) != 0, crate::snip::external_capture_running(), k.vkCode) {
