@@ -184,6 +184,7 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     APP.with_borrow_mut(|a| a.msg = Some(m));
                     SetTimer(hwnd, MSG_TIMER, MSG_MS, None);
                 }
+                video_copied(hwnd);
                 refresh_page(hwnd);
                 overview::refresh();
                 0

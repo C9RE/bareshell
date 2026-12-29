@@ -164,7 +164,7 @@ pub(super) fn note(s: String) {
 mod commands;
 mod nav;
 
-pub(super) use commands::{run_cmd, sync_ui_font_row};
+pub(super) use commands::{run_cmd, sync_ui_font_row, video_copied};
 pub(super) use nav::{
     clamp_scroll, go_home, fill, goto, net_arrived, refresh_page, start_drag, view_max,
 };

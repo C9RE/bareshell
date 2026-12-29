@@ -10,6 +10,28 @@ pub(crate) fn once_more(label: &str) -> bool {
     })
 }
 
+/// Reads the Personalization page again, which `refresh_page` does not do by itself.
+unsafe fn personal_rows(hwnd: HWND) {
+    let rows = pages_for(|i| i == PERSONAL_PAGE).swap_remove(PERSONAL_PAGE).rows; // outside the borrow, as in show_page
+    APP.with_borrow_mut(|a| {
+        a.pages[PERSONAL_PAGE].rows = rows;
+        if a.page == PERSONAL_PAGE { (a.pick, a.armed) = (None, None); } // an open list belongs to a row that may have moved
+    });
+    unsafe { refresh_page(hwnd) };
+}
+
+/// A thread finished: when it was the copy of an added video, plays it and lists it.
+pub(crate) unsafe fn video_copied(hwnd: HWND) {
+    let Some(done) = live::finish() else { return };
+    unsafe {
+        if let Err(e) = done {
+            APP.with_borrow_mut(|a| a.msg = Some(e));
+            SetTimer(hwnd, MSG_TIMER, MSG_MS, None);
+        }
+        personal_rows(hwnd);
+    }
+}
+
 /// What a click on an `Item` row does.
 pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
     unsafe {
@@ -133,14 +155,11 @@ pub(crate) unsafe fn run_cmd(hwnd: HWND, label: &str, cmd: Cmd) {
                             say(e);
                         }
                     }
+                    Cmd::AddVideo if live::copying() => {}
                     Cmd::AddVideo => {
                         if let Some(file) = sys::pick_file(hwnd, &live::filter()) {
                             match live::add(std::path::Path::new(&file)) {
-                                Ok(()) => {
-                                    let p = pages(); // the list has a new row
-                                    APP.with_borrow_mut(|a| a.pages = p);
-                                    refresh_page(hwnd);
-                                }
+                                Ok(()) => personal_rows(hwnd), // says that it is copying
                                 Err(e) => say(e),
                             }
                         }
