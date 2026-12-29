@@ -195,6 +195,7 @@ pub(super) fn enable() -> Result<(), String> {
         if existing.as_deref().is_none_or(|s| s.trim().is_empty() || marker_outdated(s, current())) {
             soft("version.txt", fs::write(&marker, current()).map_err(|e| e.to_string()));
         }
+        if fs::read_to_string(&marker).is_ok_and(|v| v.trim() == current()) { previous::in_place(); }
         kept.keep_if_replaced();
     }
     previous::mark_ours();

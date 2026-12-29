@@ -11,6 +11,11 @@ pub(super) fn copy() {
     files::copy(&home());
 }
 
+/// version.txt names the WinRust.exe that is in place.
+pub(super) fn in_place() {
+    files::replacing(&home(), false);
+}
+
 pub(crate) fn previous_version() -> Option<String> {
     files::kept(&home()).filter(|_| newer_official().is_none()).map(|(v, _)| v)
 }
@@ -75,6 +80,7 @@ pub(crate) fn go_back(only_from: Option<&str>) -> Result<(), String> {
     }
     files::expect(&home(), &version).map_err(|e| format!("ours.txt: {e}"))?;
     fs::write(version_file(), &version).map_err(|e| format!("version.txt: {e}"))?;
+    files::replacing(&home(), false);
     old_disk_name(); // before 1.4.3 a removal looked for that one
     let _ = fs::remove_file(home().join("plugins.txt")); // else the old copy believes its programs are in place
     sync_arp_version(&version);

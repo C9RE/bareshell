@@ -182,7 +182,7 @@ pub(crate) fn check_release(
             let b = fs::read(&tmp).map_err(|e| e.to_string())?;
             if sha256_hex(&b) == *sha { Ok(()) } else { Err(tf!("{name}: хеш не совпадает с манифестом", "{name}: hash does not match the manifest", ja: "{name}: ハッシュがマニフェストと一致しません", pt: "{name}: o hash não corresponde ao manifesto", zh: "{name}：哈希与清单不匹配", es: "{name}: el hash no coincide con el manifiesto", de: "{name}: Hash stimmt nicht mit dem Manifest überein", fr: "{name} : le hachage ne correspond pas au manifeste", tr: "{name}: hash değeri manifestoyla uyuşmuyor", tw: "{name}：雜湊值與資訊清單不符", uk: "{name}: хеш не збігається з маніфестом")) }
         });
-        let own = name == "WinRust.exe";
+        let own = name == "WinRust.exe" && !previous_files::cut_off(cfg.home); // a mark of an earlier run stays until one goes through
         match got.and_then(|_| {
             if own { previous_files::replacing(cfg.home, true); }
             apply_targets(&tmp, &stale, place_missing).inspect_err(|_| if own { previous_files::replacing(cfg.home, false) })
