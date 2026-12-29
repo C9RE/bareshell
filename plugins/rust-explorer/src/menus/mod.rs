@@ -119,7 +119,9 @@ fn script_verbs(path: &Path) -> (bool, bool) {
 }
 
 fn run_verb(h: HWND, path: &Path, verb: &str) {
-    let (f, v) = (w(&path.to_string_lossy()), w(verb));
+    let batch = if verb == "runas" { batch_args(path).zip(system32()) } else { None };
+    let (file, args) = batch.map_or((path.to_path_buf(), None), |(args, sys)| (sys.join("cmd.exe"), Some(w(&args))));
+    let (f, v) = (w(&file.to_string_lossy()), w(verb));
     let dir = path.parent().map(|d| w(&d.to_string_lossy()));
     let mut sei: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -128,6 +130,7 @@ fn run_verb(h: HWND, path: &Path, verb: &str) {
     sei.hwnd = h;
     sei.lpVerb = v.as_ptr(); sei.lpFile = f.as_ptr(); sei.nShow = SW_SHOWNORMAL;
     sei.lpDirectory = dir.as_ref().map_or(ptr::null(), |d| d.as_ptr());
+    sei.lpParameters = args.as_ref().map_or(ptr::null(), |a| a.as_ptr());
     unsafe { ShellExecuteExW(&mut sei) }; // failures and a refused UAC prompt are reported by the Shell itself
 }
 

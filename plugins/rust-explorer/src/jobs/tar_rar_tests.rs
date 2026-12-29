@@ -161,6 +161,26 @@ fn names_times_and_hard_links() {
 }
 
 #[test]
+fn files_from_a_downloaded_archive_are_marked_too() {
+    let d = dir("mark");
+    fs::write(d.join("a.tar"), tar(&[(b"setup.exe", b'0', b"", b"x"), (b"twin.exe", b'1', b"setup.exe", b"")])).unwrap();
+    fs::write(d.join("a.rar"), rar5(&[("setup.exe", b"x")])).unwrap();
+    let mark = |f: &str| fs::read_to_string(d.join(format!("{f}:Zone.Identifier"))).ok();
+    for (a, names) in [("a.tar", &["setup.exe", "twin.exe"][..]), ("a.rar", &["setup.exe"][..])] {
+        run(&d.join(a), &d.join(format!("{a}-local"))).unwrap();
+        fs::write(d.join(format!("{a}:Zone.Identifier")), "[ZoneTransfer]\r\nZoneId=3\r\n").unwrap();
+        run(&d.join(a), &d.join(format!("{a}-web"))).unwrap();
+        for n in names {
+            assert_eq!(mark(&format!("{a}-local/{n}")), None);
+            assert!(mark(&format!("{a}-web/{n}")).unwrap().contains("ZoneId=3"), "{a}: {n}");
+        }
+    }
+    let time = fs::metadata(d.join("a.tar-web/setup.exe")).unwrap().modified().unwrap();
+    assert_eq!(time.duration_since(UNIX_EPOCH).unwrap().as_secs(), 1_000_000_000);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn nothing_lands_outside_the_folder() {
     let d = dir("hostile");
     let out = d.join("in/out");
@@ -182,6 +202,28 @@ fn nothing_lands_outside_the_folder() {
 }
 
 #[test]
+fn a_cancel_in_the_middle_takes_back_only_what_was_unpacked() {
+    let d = dir("cancel");
+    let names: Vec<String> = (0..4000).map(|i| format!("sub{}/{i}.txt", i % 7)).collect();
+    let items: Vec<(&[u8], u8, &[u8], &[u8])> = names.iter().map(|n| (n.as_bytes(), b'0', &b""[..], &b"x"[..])).collect();
+    fs::write(d.join("a.tar"), tar(&items)).unwrap();
+    let out = d.join("out");
+    fs::create_dir_all(out.join("sub0")).unwrap();
+    fs::write(out.join("sub0/mine.txt"), "mine").unwrap();
+    let p = Progress::new(String::new());
+    let r = std::thread::scope(|s| {
+        let job = s.spawn(|| extract(&d.join("a.tar"), &out, &p));
+        while !out.join("sub1/1.txt").exists() && !job.is_finished() { std::thread::yield_now(); }
+        p.cancel.store(true, Relaxed);
+        job.join().unwrap()
+    });
+    assert_eq!(r.unwrap_err(), "cancelled");
+    assert_eq!(files(&out), ["sub0/mine.txt"]);
+    assert!(!out.join("sub1").exists());
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn broken_archives_and_cancel() {
     let d = dir("broken");
     fs::write(d.join("text.rar"), "not an archive ".repeat(50)).unwrap();
@@ -198,5 +240,6 @@ fn broken_archives_and_cancel() {
     assert!(p.bytes.load(Relaxed) > 300_000 && p.bytes.load(Relaxed) <= p.total_bytes.load(Relaxed));
     p.cancel.store(true, Relaxed);
     assert_eq!(extract(&d.join("good.rar"), &d.join("e"), &p).unwrap_err(), "cancelled");
+    assert!(!d.join("e").exists());
     let _ = fs::remove_dir_all(&d);
 }

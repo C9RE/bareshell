@@ -29,6 +29,7 @@ pub(super) fn choose(owner: HWND, title: &str, heading: &str, content: &str, lab
 pub(super) fn show(config: &TASKDIALOGCONFIG) -> Result<(i32, bool), String> {
     type Dialog = unsafe extern "system" fn(*const TASKDIALOGCONFIG, *mut i32, *mut i32, *mut i32) -> i32;
     unsafe {
+        // by name only: the manifest picks version 6 from WinSxS, the one in System32 has no TaskDialogIndirect
         let lib = LoadLibraryW(w("comctl32.dll").as_ptr());
         if lib.is_null() { return Err(std::io::Error::last_os_error().to_string()); }
         let (mut id, mut checked) = (0, 0);

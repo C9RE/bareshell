@@ -154,8 +154,8 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             WM_TAB => {
                 let s = wm::TAB.take(wp);
                 if let Some((dir, name)) = parse_tab(s.strip_suffix('\0').unwrap_or(&s)) {
+                    if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); } // first: minimized, there is no height to scroll the file into
                     tab_open_front(h, dir, move || if let Some(n) = name { select_row(&n) });
-                    if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
                     winrust_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
                 }
                 0

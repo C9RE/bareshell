@@ -9,8 +9,15 @@ struct TabDrop { main: isize, chrome: isize, dragged: RefCell<Vec<PathBuf>>, rig
 
 thread_local! { static OVER: std::cell::Cell<Option<(usize, std::time::Instant)>> = const { std::cell::Cell::new(None) }; }
 
+/// Whether something can be dropped into `dir` (not into an open archive). Asked with every move of the mouse: a folder of
+/// another computer is taken for one until the drop, as asking for it waits for a computer that is off.
+fn maybe_folder(dir: &std::path::Path) -> bool {
+    let archive = dir.ancestors().any(|a| a.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")));
+    (!archive && crate::remote(dir)) || dir.is_dir()
+}
+
 impl TabDrop {
-    /// The tab under the drag and its folder, when something can be dropped there (not into an open archive).
+    /// The tab under the drag and its folder.
     fn target(&self, pt: &POINTL) -> Option<(usize, PathBuf)> {
         let mut p = windows_sys::Win32::Foundation::POINT { x: pt.x, y: pt.y };
         let i = unsafe {
@@ -18,11 +25,11 @@ impl TabDrop {
             crate::ui::tab_at(self.chrome as _, p.x, p.y)?
         };
         let dir = crate::ST.with(|c| c.try_borrow().ok().and_then(|s| s.tabs.get(i).map(|t| t.dir.clone())))?;
-        dir.is_dir().then_some((i, dir))
+        Some((i, dir))
     }
 
     fn over(&self, k: MODIFIERKEYS_FLAGS, pt: &POINTL, allowed: DROPEFFECT) -> DROPEFFECT {
-        let Some((i, to)) = self.target(pt) else {
+        let Some((i, to)) = self.target(pt).filter(|(_, dir)| maybe_folder(dir)) else {
             OVER.set(None);
             return DROPEFFECT_NONE;
         };
@@ -55,7 +62,7 @@ impl IDropTarget_Impl for TabDrop_Impl {
         OVER.set(None);
         let allowed = unsafe { *e };
         unsafe { *e = DROPEFFECT_NONE };
-        let Some((_, to)) = self.target(pt) else { return Ok(()) };
+        let Some((_, to)) = self.target(pt).filter(|(_, dir)| dir.is_dir()) else { return Ok(()) };
         let paths = hdrop_paths(o.ok()?)?;
         if from_bin(&paths) { return restore_dropped(self.main, &paths, &to); } // as in the list: `e` says none, the source deletes nothing
         if self.right.get() {
@@ -94,6 +101,16 @@ pub fn register_tab_drop(chrome: *mut c_void, main: isize) -> Result<()> {
 #[cfg(test)]
 mod drop_tests {
     use std::path::PathBuf;
+
+    #[test]
+    fn a_tab_of_another_computer_is_not_asked_for_while_dragging() {
+        let start = std::time::Instant::now();
+        assert!(super::maybe_folder(&PathBuf::from(r"\\192.0.2.1\share\docs")));
+        assert!(start.elapsed().as_millis() < 500);
+        assert!(super::maybe_folder(&std::env::temp_dir()));
+        assert!(!super::maybe_folder(&std::env::temp_dir().join("rx-no-such-folder")));
+        assert!(!super::maybe_folder(&PathBuf::from(crate::THIS_PC)));
+    }
 
     #[test]
     fn only_programs_take_dropped_files() {

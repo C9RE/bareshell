@@ -60,7 +60,10 @@ impl Progress {
         }
     }
 
-    fn set_current(&self, p: &Path) {
+    /// One more of the items the progress counts is done.
+    pub(crate) fn one_more(&self) { if self.files.load(Relaxed) < self.total_files.load(Relaxed) { self.files.fetch_add(1, Relaxed); } }
+
+    pub(crate) fn set_current(&self, p: &Path) {
         if let Ok(mut s) = self.current.lock() {
             *s = p.file_name().map_or_else(|| p.to_string_lossy().into_owned(), |n| n.to_string_lossy().into_owned());
         }
@@ -627,6 +630,15 @@ mod tests {
         assert_eq!(fs::read(dst.join("src").join("a.txt")).unwrap(), b"a");
         let Ok(walk::JobProduct::Partial(crate::UndoAction::Copy(items), note, false)) = volume::copy_product(result, None) else { panic!("copied, undoable and with a note") };
         assert!(!items.is_empty() && note.contains("link"), "{note}");
+        // a packed archive tells it too, and the listing can be cancelled
+        let (zip, p) = (d.join("a.zip"), Progress::new(String::new()));
+        assert_eq!(zip_now(std::slice::from_ref(&src), &zip, &p).unwrap().as_deref(), Some(&*link));
+        assert_eq!(crate::zipx::list_dir(&zip, "src").unwrap().len(), 1);
+        fs::remove_file(&zip).unwrap();
+        p.cancel.store(true, Relaxed);
+        let mut found = vec![];
+        walk::walk_sized(&src, "src".into(), &mut found, &p.cancel, &mut None).unwrap();
+        assert!(found.is_empty() && zip_now(std::slice::from_ref(&src), &zip, &p).is_err() && !zip.exists());
         let _ = fs::remove_dir(&link);
         fs::remove_dir_all(&d).unwrap();
     }
@@ -736,22 +748,32 @@ mod tests {
         let src = d.join("src");
         fs::create_dir(&src).unwrap();
         fs::write(src.join("a.txt"), "source").unwrap();
-        for foreign in [false, true] {
-            let dst = d.join(format!("dst-{foreign}"));
+        for (case, foreign, moving) in [
+            ("empty", None, false),
+            ("different", Some("someone else's"), false),
+            ("same", Some("source"), false),
+            ("move", Some("source"), true),
+        ] {
+            let dst = d.join(case);
             fs::create_dir(&dst).unwrap();
+            let file = dst.join("src/a.txt");
             let p = Progress::new(String::new());
             std::thread::scope(|s| {
                 let hold = p.current.lock().unwrap(); // the copy thread stops here, just before its first file
-                let job = s.spawn(|| copy_now(std::slice::from_ref(&src), &dst, false, &p));
+                let job = s.spawn(|| copy_now(std::slice::from_ref(&src), &dst, moving, &p));
                 while !dst.join("src").is_dir() && !job.is_finished() { std::thread::sleep(std::time::Duration::from_millis(5)); }
-                std::thread::sleep(std::time::Duration::from_millis(200));
-                if foreign { fs::write(dst.join("src/a.txt"), "someone else's").unwrap(); }
+                // A separate copy has the same size, timestamp and bytes but does not belong to the job.
+                if let Some(text) = foreign {
+                    fs::copy(src.join("a.txt"), &file).unwrap();
+                    if text != "source" { fs::write(&file, text).unwrap(); }
+                }
                 p.cancel.store(true, Relaxed);
                 drop(hold);
                 assert!(matches!(job.join().unwrap(), Ok(Copied::Cancelled)));
             });
-            assert_eq!(dst.join("src").exists(), foreign, "nothing of the job itself is left");
-            if foreign { assert_eq!(fs::read_to_string(dst.join("src/a.txt")).unwrap(), "someone else's"); }
+            assert_eq!(dst.join("src").exists(), foreign.is_some(), "{case}");
+            if let Some(text) = foreign { assert_eq!(fs::read_to_string(&file).unwrap(), text); }
+            assert_eq!(fs::read_to_string(src.join("a.txt")).unwrap(), "source");
         }
         let _ = fs::remove_dir_all(&d);
     }

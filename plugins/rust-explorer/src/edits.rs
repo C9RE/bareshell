@@ -96,13 +96,6 @@ fn shared_edit_switches_between_query_and_address() {
     }
 }
 
-/// Trace of the icon drags (%TEMP%\rx-drag.log), to find out where one stops working. Cheap: a few lines per drag.
-pub(super) fn drag_log(s: &str) {
-    use std::io::Write;
-    let p = std::env::temp_dir().join("rx-drag.log");
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(p) { let _ = writeln!(f, "{s}"); }
-}
-
 /// Rename box subclass: Ctrl+Backspace plus layered-desktop refresh while typing.
 pub(super) unsafe extern "system" fn label_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {

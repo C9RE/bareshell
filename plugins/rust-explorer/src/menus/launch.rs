@@ -73,6 +73,18 @@ pub(crate) fn open_admin(h: HWND, dir: &Path, ps: bool) {
     unsafe { ShellExecuteExW(&mut sei) }; // "No" in the prompt: nothing opens, nothing to report
 }
 
+/// cmd's arguments to run `script` as administrator in its own folder: Windows starts it in System32, where a script that
+/// names the files beside it finds nothing. Quoted as in `cmd_args`; /S takes off the outer quotes only. None, for Windows'
+/// own way: a network folder, and a downloaded file, which Windows warns about first.
+pub(super) fn batch_args(script: &Path) -> Option<String> {
+    let (s, dir) = (script.to_str()?, script.parent()?.to_str()?);
+    if s.starts_with(r"\\") || s.contains(['"', '\r', '\n']) || !script_name(script) || zipx::mark::of(script).is_some() { return None; }
+    let quote = |s: &str| format!("\"{}\"", s.replace('%', "\"^%\""));
+    Some(format!("/V:OFF /S /C \"pushd {} & {}\"", quote(dir), quote(s)))
+}
+
+fn script_name(p: &Path) -> bool { p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd")) }
+
 pub(crate) fn cmd_admin_label() -> &'static str { t!("Открыть cmd от имени администратора", "Open cmd as administrator", ja: "管理者としてコマンド プロンプトを開く", pt: "Abrir cmd como administrador", zh: "以管理员身份打开命令提示符", es: "Abrir cmd como administrador", de: "cmd als Administrator öffnen", fr: "Ouvrir l’invite de commandes en tant qu’administrateur", tr: "cmd'yi yönetici olarak aç", tw: "以系統管理員身分開啟命令提示字元", uk: "Відкрити cmd від імені адміністратора") }
 
 pub(crate) fn ps_label() -> &'static str { t!("Открыть PowerShell здесь", "Open PowerShell here", ja: "ここで PowerShell を開く", pt: "Abrir PowerShell aqui", zh: "在此处打开 PowerShell", cs: "Otevřít PowerShell zde", es: "Abrir PowerShell aquí", de: "PowerShell hier öffnen", fr: "Ouvrir PowerShell ici", tr: "PowerShell'i burada aç", tw: "在此處開啟 PowerShell", ko: "여기에서 PowerShell 열기", uk: "Відкрити PowerShell тут") }
@@ -175,6 +187,28 @@ mod launch_tests {
         assert_eq!(super::super::script_verbs(Path::new("x.ps1")), (false, true));
         assert_eq!(super::super::script_verbs(Path::new("x.exe")), (true, false));
         assert_eq!(super::super::script_verbs(Path::new("x.txt")), (false, false));
+    }
+    #[test]
+    fn a_script_run_as_administrator_starts_in_its_folder() {
+        let args = |p: &str| batch_args(Path::new(p));
+        assert_eq!(args(r"C:\my tools\a.bat").unwrap(), r#"/V:OFF /S /C "pushd "C:\my tools" & "C:\my tools\a.bat"""#);
+        assert_eq!(args(r"C:\a&b\100%x% ^!.CMD").unwrap(), r#"/V:OFF /S /C "pushd "C:\a&b" & "C:\a&b\100"^%"x"^%" ^!.CMD"""#);
+        for other in [r"C:\a\x.exe", r"C:\a\x.lnk", r"\\nas\share\x.bat", "C:\\a\"&calc&\"\\x.bat"] { assert_eq!(args(other), None, "{other}"); }
+    }
+    /// The real cmd, with the characters that mean something to it in both names.
+    #[test]
+    fn cmd_runs_only_the_script_whatever_its_name() {
+        use std::os::windows::process::CommandExt;
+        let d = env::temp_dir().join(format!("rx-batch-{} & %OS% ^ (1)!", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let script = d.join("run & md bad & %PATH% ^!.bat");
+        fs::write(&script, "@echo off\r\necho ok> here.txt\r\n").unwrap();
+        let cmd = system32().unwrap().join("cmd.exe");
+        std::process::Command::new(cmd).raw_arg(batch_args(&script).unwrap()).creation_flags(0x0800_0000).status().unwrap();
+        let mut made: Vec<_> = fs::read_dir(&d).unwrap().flatten().map(|e| e.path()).filter(|p| *p != script).collect();
+        assert_eq!(made.pop(), Some(d.join("here.txt")));
+        assert!(made.is_empty(), "{made:?}");
+        let _ = fs::remove_dir_all(&d);
     }
     #[test]
     fn editor_gets_all_files_as_separate_arguments() {

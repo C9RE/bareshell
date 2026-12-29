@@ -101,19 +101,26 @@ pub fn is_folder_link(p: &Path) -> bool {
     fs::symlink_metadata(p).is_ok_and(|m| std::os::windows::fs::FileTypeExt::is_symlink_dir(&m.file_type()))
 }
 
-/// Everything under `src`, folders before their contents. Links and junctions to folders are not followed (no loops).
+/// Everything under `src`, folders before their contents. Links and junctions to folders are not followed (no loops): the
+/// first one goes into `skipped_link`. Stops early, with no error, once `stop` is set.
 /// The files are asked for their sizes: what a folder says can be old (hard links, files being written), and packing reads
 /// files up to a certain size into memory.
-pub(super) fn walk(src: &Path, rel: PathBuf, out: &mut Vec<Entry>) -> std::io::Result<()> {
+pub(super) fn walk_sized(src: &Path, rel: PathBuf, out: &mut Vec<Entry>, stop: &AtomicBool, skipped_link: &mut Option<PathBuf>) -> std::io::Result<()> {
     let first = out.len();
-    walk_in(src, rel, out, None, false)?;
+    walk_in_with(src, rel, out, Some(stop), false, Some(skipped_link))?;
     for (path, _, size) in &mut out[first..] {
+        if stop.load(Relaxed) { break; }
         if let Some(size) = size && let Ok(m) = fs::metadata(path) { *size = m.len(); }
     }
     Ok(())
 }
 
-/// Like `walk`, but stops early (returning no error) as soon as `stop` is set, so cancelling a huge tree is quick.
+#[cfg(test)]
+pub(super) fn walk(src: &Path, rel: PathBuf, out: &mut Vec<Entry>) -> std::io::Result<()> {
+    walk_sized(src, rel, out, &AtomicBool::new(false), &mut None)
+}
+
+/// Like `walk_sized` without asking the files, and stops early (returning no error) as soon as `stop` is set, so cancelling a huge tree is quick.
 /// `links`: folder links are listed as folders (never entered), so a delete removes the link itself.
 pub(super) fn walk_in(src: &Path, rel: PathBuf, out: &mut Vec<Entry>, stop: Option<&AtomicBool>, links: bool) -> std::io::Result<()> {
     walk_in_with(src, rel, out, stop, links, None)

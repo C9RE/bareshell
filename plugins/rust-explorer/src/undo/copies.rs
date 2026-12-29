@@ -45,6 +45,9 @@ fn entry(path: &Path, rel: &Path) -> Option<(u64, bool, i64)> {
     Some((hash.finish(), md.is_dir(), info.ChangeTime))
 }
 
+/// Tells the very file a job made from one that replaced it or was written to since. None: this disk cannot tell.
+pub(crate) fn mark(path: &Path, relative: &Path) -> Option<u64> { entry(path, relative).map(|e| e.0) }
+
 fn snapshot(root: &Path, running: &impl Fn() -> bool) -> Option<Stamp> {
     let mut stamp = Stamp::default();
     let mut pending = vec![root.to_owned()];
@@ -76,12 +79,14 @@ type Stamps = std::collections::HashMap<std::ffi::OsString, Option<Stamp>>;
 pub(crate) struct Tracker(std::sync::Arc<std::sync::Mutex<Stamps>>);
 
 impl Tracker {
-    pub(crate) fn copied(&self, relative: &Path, dst: &Path) {
-        let Some(top) = relative.iter().next() else { return };
+    /// Gives the `mark` of what was copied.
+    pub(crate) fn copied(&self, relative: &Path, dst: &Path) -> Option<u64> {
+        let top = relative.iter().next()?;
         let hash = entry(dst, relative);
         let mut stamps = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let stamp = stamps.entry(top.to_owned()).or_insert(Some(Stamp::default()));
         *stamp = stamp.zip(hash).map(|(s, (hash, _, _))| s.add(hash));
+        hash.map(|h| h.0)
     }
 
     pub(crate) fn finish(&self, pairs: Vec<(PathBuf, PathBuf)>) -> Vec<CopyRecord> {

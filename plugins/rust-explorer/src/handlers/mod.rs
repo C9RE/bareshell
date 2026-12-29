@@ -31,8 +31,10 @@ pub(super) unsafe fn look() {
     // a folded group between two open ones: the rows on screen are not in one piece
     let apart = grouped && (0..first).chain(last + 1..n).any(on_screen);
     thumbq::THUMBS.look_at(first, last, apart);
+    let dropped = thumbq::THUMBS.drop_far(wm::LISTING.current());
     ST.with_borrow_mut(|st| if st.thumbs && !viewmode::small() {
         let State { dir, rows, .. } = st;
+        for i in dropped { if let Some(r) = rows.get_mut(i).filter(|r| r.thumb == -1) { r.thumb = -2; } } // asked for again when near
         for i in thumbq::neighbours(first, last, n) { ask_picture(dir, &mut rows[i], i); }
     });
 }
@@ -158,7 +160,7 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 match wp {
                     10 | 11 if !paths.is_empty() => copy_paths(h, &paths, wp == 10),
                     12 if !this_pc(&dir) => paste_here(h, &dir),
-                    13 if !this_pc(&dir) && !in_zip() => batch_rename::start(h),
+                    13 if can_rename(&dir) => batch_rename::start(h),
                     14 if !paths.is_empty() && !in_zip() => { delete_in_background(h, &paths); }
                     _ => {}
                 }
