@@ -18,14 +18,8 @@ mod run;
 mod quick;
 #[path = "../../script.rs"]
 mod script;
-#[path = "../../signed.rs"]
-mod signed;
-#[path = "../../store_win.rs"]
-mod store_win;
 #[path = "../../issue_win.rs"]
 mod issue_win;
-#[path = "../../apps_win.rs"]
-mod apps_win;
 #[path = "../../script_host.rs"]
 mod script_host;
 #[path = "../../mods_rt.rs"]

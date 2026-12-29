@@ -28,18 +28,14 @@ fn answers_for_language(q: &str, mods: &[Mod], procs: impl FnOnce() -> Vec<(u32,
     let q = q.trim();
     let ql = q.to_lowercase();
     let mut v = vec![];
-    // the mod store: "mods", "мод", "store", "магазин"
+    // "mods", "мод": the mods folder
     let first = ql.split(' ').next().unwrap_or("");
-    if ["mod", "mods", "мод", "моды", "модов", "моди", "модів", "store", "магазин"].contains(&first) {
-        store_rows(&mut v);
+    if ["mod", "mods", "мод", "моды", "модов", "моди", "модів"].contains(&first) {
+        mod_rows(&mut v);
         return v;
     }
     if ["issue", "report", "баг", "ошибка", "проблема", "issue"].contains(&first) {
         v.push(row(t!("Сообщить о проблеме", "Report an issue", ja: "問題を報告", pt: "Reportar problema", zh: "报告问题", cs: "Nahlásit problém", es: "Informar de un problema", de: "Problem melden", fr: "Signaler un problème", tr: "Sorun bildir", tw: "回報問題", ko: "문제 신고", uk: "Повідомити про проблему"), t!("Откроет GitHub с заполненным шаблоном", "Opens GitHub with a filled-in template", ja: "テンプレート付きで GitHub を開く", pt: "Abre o GitHub com um modelo preenchido", zh: "打开 GitHub 并填写模板", cs: "Otevře GitHub s předvyplněnou šablonou", es: "Abre GitHub con una plantilla rellenada", de: "Öffnet GitHub mit einer ausgefüllten Vorlage", fr: "Ouvre GitHub avec un modèle prérempli", tr: "GitHub’ı doldurulmuş bir şablonla açar", tw: "開啟 GitHub 並填入範本", ko: "채워진 템플릿으로 GitHub를 엽니다", uk: "Відкриє GitHub із заповненим шаблоном"), "\u{E90F}", "issue"));
-        return v;
-    }
-    if ["app", "apps", "приложение", "приложения", "магазин приложений"].contains(&first) {
-        v.push(row(t!("Магазин приложений", "App store", ja: "アプリストア", pt: "Loja de apps", zh: "应用商店", cs: "Obchod s aplikacemi", es: "Tienda de apps", de: "App-Store", fr: "Boutique d’applications", tr: "Uygulama mağazası", tw: "應用程式商店", ko: "앱 스토어", uk: "Магазин застосунків"), t!("Одобренные проекты Bareshell", "Approved Bareshell projects", ja: "承認済み Bareshell プロジェクト", pt: "Projetos Bareshell aprovados", zh: "已批准的 Bareshell 项目", cs: "Schválené projekty Bareshell", es: "Proyectos aprobados de Bareshell", de: "Freigegebene Bareshell-Projekte", fr: "Projets Bareshell approuvés", tr: "Onaylanmış Bareshell projeleri", tw: "已核准的 Bareshell 專案", ko: "승인된 Bareshell 프로젝트", uk: "Схвалені проєкти Bareshell"), "\u{E719}", "apps"));
         return v;
     }
     if let Some(x) = calc(q) {
@@ -103,18 +99,10 @@ fn answers_for_language(q: &str, mods: &[Mod], procs: impl FnOnce() -> Vec<(u32,
     v
 }
 
-/// A store action: (install?, checked by a moderator?, file) from "modadd:v:file" / "moddel:u:file" (the store window).
-pub fn store_act(act: &str) -> Option<(bool, bool, &str)> {
-    let (add, rest) = act.strip_prefix("modadd:").map(|r| (true, r)).or_else(|| act.strip_prefix("moddel:").map(|r| (false, r)))?;
-    let (v, file) = rest.split_once(':')?;
-    Some((add, v == "v", file))
-}
-
-/// "mods" in the search card: the store opens in its own window; the folder and the how-to are one Enter away too.
-fn store_rows(v: &mut Vec<String>) {
-    v.push(row(t!("Открыть магазин модов", "Open the mod store", ja: "MOD ストアを開く", pt: "Abrir a loja de mods", zh: "打开模组商店", es: "Abrir la tienda de mods", de: "Mod-Store öffnen", fr: "Ouvrir la boutique de mods", tr: "Mod mağazasını aç", tw: "開啟模組商店", uk: "Відкрити магазин модів"), t!("Фишки от сообщества, проверенные модератором", "Features from the community, checked by a moderator", ja: "コミュニティ製の機能、モデレーター確認済み", pt: "Recursos da comunidade, verificados por um moderador", zh: "社区制作的功能，经审核员审核", es: "Funciones de la comunidad, revisadas por un moderador", de: "Funktionen aus der Community, von einem Moderator geprüft", fr: "Fonctionnalités proposées par la communauté et vérifiées par un modérateur", tr: "Topluluk özellikleri, moderatör kontrolünden geçmiş", tw: "社群製作的功能，經審核員審查", uk: "Фішки від спільноти, перевірені модератором"), "\u{E719}", "store"));
+/// "mods" in the search card: the folder (delete or move a file there to take a mod away) and the how-to.
+fn mod_rows(v: &mut Vec<String>) {
     v.push(row(t!("Папка модов", "Mods folder", ja: "MOD フォルダー", pt: "Pasta de mods", zh: "模组文件夹", es: "Carpeta de mods", de: "Mods-Ordner", fr: "Dossier des mods", tr: "Mod klasörü", tw: "模組資料夾", uk: "Тека модів"), r"%APPDATA%\WinRust\mods", "\u{E838}", "mods"));
-    v.push(row(t!("Сделать свой мод", "Make your own mod", ja: "自分の MOD を作る", pt: "Criar seu próprio mod", zh: "制作自己的模组", es: "Crea tu propio mod", de: "Eigenen Mod erstellen", fr: "Créez votre propre mod", tr: "Kendi modunu yap", tw: "製作自己的模組", uk: "Створити власний мод"), t!("Формат и как добавить его в магазин", "The format and how to add it to the store", ja: "形式とストアへの追加方法", pt: "O formato e como adicioná-lo à loja", zh: "格式以及如何加入商店", es: "El formato y cómo añadirlo a la tienda", de: "Das Format und wie man ihn zum Store hinzufügt", fr: "Le format et la procédure pour l’ajouter à la boutique", tr: "Biçim ve mağazaya ekleme rehberi", tw: "格式與如何新增至商店", uk: "Формат і як додати його до крамниці"), "\u{E70F}", &format!("run:{}", mods::HOWTO)));
+    v.push(row(t!("Сделать свой мод", "Make your own mod", ja: "自分の MOD を作る", pt: "Criar seu próprio mod", zh: "制作自己的模组", es: "Crea tu propio mod", de: "Eigenen Mod erstellen", fr: "Créez votre propre mod", tr: "Kendi modunu yap", tw: "製作自己的模組", uk: "Створити власний мод"), t!("Формат и примеры", "The format and examples", ja: "形式と例", pt: "O formato e exemplos", zh: "格式和示例", es: "El formato y ejemplos", de: "Das Format und Beispiele", fr: "Le format et des exemples", tr: "Biçim ve örnekler", tw: "格式與範例", uk: "Формат і приклади"), "\u{E70F}", &format!("run:{}", mods::HOWTO)));
 }
 
 /// Normalize calculator input without changing the original search query.
@@ -325,12 +313,13 @@ mod tests {
     }
 
     #[test]
-    fn store() {
+    fn mods_open_their_folder() {
         let acts = |q: &str| answers(q, &[], Vec::new).iter().filter_map(|r| split(r).map(|x| x.3.to_string())).collect::<Vec<_>>();
-        assert_eq!(acts("mods")[0], "store");
-        assert_eq!(acts("магазин")[0], "store");
-        assert!(!acts("modem").contains(&"store".to_string()), "only the whole word opens the store");
-        assert_eq!(store_act("moddel:v:a.rhai"), Some((false, true, "a.rhai")));
-        assert_eq!(store_act("run:x"), None);
+        assert_eq!(acts("mods")[0], "mods");
+        assert_eq!(acts("моды")[0], "mods");
+        assert!(!acts("modem").contains(&"mods".to_string()), "only the whole word");
+        for q in ["app", "apps", "приложения", "store", "магазин"] {
+            assert!(acts(q).iter().all(|a| a.starts_with("run:")), "{q} is an ordinary search");
+        }
     }
 }

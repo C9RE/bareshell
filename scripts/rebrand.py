@@ -16,7 +16,7 @@ KEEP = [r'^WinRust ?$', r'^✓ .*WinRust', r'uilt on WinRust', r'riginal WinRust
 WORD = re.compile(r'(?<![\w\\/.%-])WinRust(?![\w\\/]|\.\w|\s*\\\\)', re.A)  # ASCII: a Chinese or Korean letter may touch the name
 SHOWN = {  # "WinRust" alone, where it is a title on screen and not a name to look up
     "src/ui/view.rs": ['b.text("WinRust"'], "src/cli.rs": ['wide("WinRust")'], "plugins/rust-explorer/src/power.rs": ["MessageBoxW"], "plugins/rust-search/src/script/engine.rs": ["h.say("],
-    "plugins/rust-search/src/store_win/paint.rs": ["text(dc"], "plugins/rust-settings/src/rows/pages.rs": ["head("], "plugins/rust-settings/src/rows/winrust_updates.rs": ["head("],
+    "plugins/rust-settings/src/rows/pages.rs": ["head("], "plugins/rust-settings/src/rows/winrust_updates.rs": ["head("],
     "plugins/rust-settings/src/rows/winrust_apply.rs": ["MessageBoxW"], "plugins/topbar/src/apps/process.rs": ["MessageBoxW"], "plugins/topbar/src/fly/uninstall.rs": ["MessageBoxW"],
     "plugins/topbar/src/power/actions.rs": ["MessageBoxW"], "plugins/topbar/src/power/dialog.rs": ["ask_choice"], "common/src/install/mod.rs": ["_ =>"], "src/update/settings.rs": ['"DisplayName"'],
 }

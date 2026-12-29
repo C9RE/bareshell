@@ -130,13 +130,13 @@ mod tests {
         assert_eq!(value_of(text_of(&long), Array::new().into()).cast::<Array>().len(), 100_000, "the longest list a mod can make");
     }
 
-    /// Mods of the store folder that keep numbers, true / false and a list: every block runs twice, the second time from what was saved.
+    /// The example mods keep numbers, true / false and a list: every block runs twice, the second time from what was saved.
     #[test]
     fn repo_scripts_use_their_memory() {
         let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods");
         let mut errors = vec![];
         for name in ["pomodoro", "clipboard-history"] {
-            let Ok(src) = std::fs::read_to_string(d.join(format!("{name}.rhai"))) else { continue }; // no longer in the store
+            let src = std::fs::read_to_string(d.join(format!("{name}.rhai"))).unwrap();
             let s = script(name, &src);
             for _ in 0..2 {
                 let plain = s.commands.iter().map(|x| &x.1).chain(s.every.iter().map(|x| &x.1)).chain(s.widgets.iter().map(|x| &x.2));

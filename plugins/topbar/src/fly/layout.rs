@@ -196,9 +196,6 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
                 start_content_rects(w)
             };
             if style() != i18n::style::Style::Win7 {
-                if store_on() {
-                    v.push((r(20, start_top(), w - 20, start_top() + 52), Act::Store));
-                }
                 if crate::mac() {
                     v.push((r(12, h - 54, (w - 16 - power_order().len() as i32 * 44 - 12).min(12 + 220), h - 10), Act::Settings("ms-settings:yourinfo"))); // who is signed in
                 }

@@ -237,9 +237,11 @@ mod tests {
         assert_eq!(on, ["File Explorer", "Downloads", "Documents", "Settings", "Microsoft Store", "Installed apps", "Terminal", "Task Manager"]);
         // a file from before these settings existed has them as a new install does
         let old = parse_glass("liquid=0\nappearance=1\n");
-        assert_eq!((old.recent, old.links, old.store), (6, START_LINKS_DEFAULT, false));
-        let mine = GlassCfg { recent: 8, links: 0b101, store: true, ..GLASS_DEFAULT };
+        assert_eq!((old.recent, old.links), (6, START_LINKS_DEFAULT));
+        let mine = GlassCfg { recent: 8, links: 0b101, ..GLASS_DEFAULT };
         assert_eq!(parse_glass(&glass_text(&mine)), mine);
+        // a switch of an earlier version does no harm
+        assert_eq!(parse_glass(&format!("store=1\n{}", glass_text(&mine))), mine);
         // a bit past the table is dropped, the list switched off stays off
         assert_eq!(parse_glass("links=4294967295\n").links, (1 << START_LINKS.len()) - 1);
         assert_eq!(parse_glass("links=0\nrecent=99\n").links, 0);

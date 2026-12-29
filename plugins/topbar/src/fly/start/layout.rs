@@ -5,8 +5,8 @@ use super::catalog::group_of;
 use super::favorites::{FAV_ROWS, fav_show};
 
 pub(in crate::fly) fn list_y() -> i32 { fav_y() + fav_h() + cap_h() }
-/// Where the favourites row would start: under the store banner, or in its place.
-pub(in crate::fly) fn fav_y() -> i32 { start_top() + if store_on() { 62 } else { 0 } }
+/// Where the favourites row would start.
+pub(in crate::fly) fn fav_y() -> i32 { start_top() }
 
 pub(super) fn search_visible(hide_empty: bool, empty: bool, composing: bool) -> bool {
     !hide_empty || !empty || composing
@@ -18,9 +18,6 @@ pub(in crate::fly) fn show_start_search() -> bool {
 
 pub(in crate::fly) fn start_top() -> i32 { if show_start_search() { 66 } else { 14 } }
 
-pub(in crate::fly) fn store_on() -> bool {
-    if crate::mac() { i18n::style::glass_cfg().store } else { crate::opt(crate::Opt::NoStore) == 0 }
-}
 /// Height of Start's favourites row in the macOS style (0 when it is off, a search is typed, or nothing qualifies).
 pub(in crate::fly) fn fav_h() -> i32 { if fav_on() { fav_full() } else { 0 } }
 /// That height with nothing typed, whatever is typed now: Start keeps its size while a search is typed.
@@ -139,7 +136,7 @@ pub(in crate::fly) fn start_h() -> i32 {
     if crate::mac() {
         // as tall as its favourites and eight rows under their caption need (ten links fit beside those); the same
         // while a search is typed
-        let top = 66 + (if store_on() { 62 } else { 0 }) + fav_full();
+        let top = 66 + fav_full();
         return room.min(top + CAP_H + MAC_ROWS * row_h() + foot()).max(top + CAP_H + row_h() * 3 + foot());
     }
     if style() == i18n::style::Style::Win7 {

@@ -283,13 +283,6 @@ pub(super) unsafe fn run_act(a: Act, rect: RECT, x: i32) {
             link_go(i as usize);
             close();
         }
-        Act::Store => {
-            if open_store() {
-                close();
-            } else {
-                note(t!("Магазин модов работает вместе с поиском rust-search: установите его в Bareshell", "The mod store comes with rust-search: install it from Bareshell", ja: "MOD ストアは rust-search と一緒に動作します: Bareshell でインストールしてください", pt: "A loja de mods vem com o rust-search: instale-o pela Bareshell", zh: "模组商店需要 rust-search：请在 Bareshell 中安装", es: "La tienda de mods viene con rust-search: instálalo desde Bareshell", de: "Der Mod-Store gehört zu rust-search: Installieren Sie es über Bareshell", fr: "La boutique de mods est fournie avec rust-search : installez-le depuis Bareshell", tr: "Mod mağazası rust-search ile gelir; Bareshell üzerinden yükle", tw: "模組商店隨附於 rust-search：請從 Bareshell 安裝", uk: "Магазин модів працює разом із пошуком rust-search: встановіть його у Bareshell"));
-            }
-        }
         other => actions_panel::run_panel_act(other, rect, x),
     }
 }
