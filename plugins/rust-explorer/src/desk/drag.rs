@@ -56,6 +56,13 @@ pub fn drag_update_preview() {
     drag_update_preview_at((cursor.x, cursor.y));
 }
 
+/// Ctrl+drag onto an empty place of the desktop: copies beside the originals, as in Explorer. (With Shift it asks for a
+/// shortcut there, which is Alt here.)
+fn copies_here(tgt: isize) -> bool {
+    use winrust_common::shortcuts::{MOD_ALT, MOD_CONTROL, MOD_SHIFT, current_mods};
+    tgt < 0 && current_mods() & (MOD_CONTROL | MOD_ALT | MOD_SHIFT) == MOD_CONTROL
+}
+
 /// Same as above with the screen point supplied by IDropTarget::DragOver, which is the authoritative drag position.
 pub(crate) fn drag_update_preview_at(at: (i32, i32)) {
     if PREVIEW.with_borrow(|p| p.is_none()) { return; }
@@ -67,6 +74,7 @@ pub(crate) fn drag_update_preview_at(at: (i32, i32)) {
     let mut ht: LVHITTESTINFO = unsafe { std::mem::zeroed() };
     ht.pt = pt;
     let tgt = put(list, LVM_HITTEST, 0, &mut ht as *mut _ as isize);
+    if copies_here(tgt) { hide_preview_ghost(list); return; } // the icons stay where they are
     if tgt >= 0 {
         let is_selected = (put(list, LVM_GETITEMSTATE, tgt as usize, LVIS_SELECTED as isize) as u32 & LVIS_SELECTED) != 0;
         if !is_selected {
@@ -167,7 +175,7 @@ pub fn drag_end(h: HWND, list: HWND) -> bool {
         } else {
             (tgt < 0).then(|| ST.with_borrow(|st| st.dir.clone()))
         };
-        if let Some(to) = to.filter(|d| d.is_dir()) {
+        if let Some(to) = to {
             let mut made = false;
             for p in &paths {
                 match sh::create_shortcut(p, &to) {
@@ -175,10 +183,8 @@ pub fn drag_end(h: HWND, list: HWND) -> bool {
                     Err(e) => warn(h, &e),
                 }
             }
-            if made {
-                unsafe { PostMessageW(h, WM_APP, 0, 0) };
-                return true;
-            }
+            if made { unsafe { PostMessageW(h, WM_APP, 0, 0) }; }
+            return true; // no shortcut could be made: said so, and the files are not moved instead
         }
     }
     if tgt >= 0 && !sel.contains(&(tgt as usize)) {
@@ -199,6 +205,11 @@ pub fn drag_end(h: HWND, list: HWND) -> bool {
             unsafe { PostMessageW(h, WM_APP, 0, 0) }; // reload: the moved icons are gone from here
             return true;
         }
+    }
+    if copies_here(tgt) && !paths.is_empty() {
+        let to = ST.with_borrow(|st| st.dir.clone());
+        actions::start_drop(h, paths, to, false, None, actions::AfterTransfer::Refresh);
+        return true;
     }
     let before = snapshot(list).0;
     let g = Grid::of(list);
