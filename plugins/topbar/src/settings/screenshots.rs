@@ -202,7 +202,7 @@ pub(super) unsafe fn shot_rows() -> Vec<Row> {
         }),
         Row::new(t!("Папка", "Folder", ja: "フォルダー", pt: "Pasta", zh: "文件夹", es: "Carpeta", tw: "資料夾", uk: "Тека"), Kind::Action, |_| {
             if let Some(path) = pick_folder(WIN.get()) {
-                if let Some(text) = shot_text() { let _ = std::fs::write(shot::cfg_file(), shotcfg::with_line(&text, "folder", &path)); }
+                if let Some(text) = shot_text() { let _ = winrust_common::style::write_atomic_bytes(&shot::cfg_file(), shotcfg::with_line(&text, "folder", &path).as_bytes()); }
             }
         }).hint(shot::folder(&c).to_string_lossy()),
     ];

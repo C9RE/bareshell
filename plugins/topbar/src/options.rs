@@ -185,7 +185,7 @@ pub(crate) fn set_opt(o: Opt, v: u32) {
         if !bar.is_null() { unsafe { PostMessageW(bar, DIM_CHANGED, 0, 0); } }
     }
     let f = appdata_file(OPTS[o as usize].1);
-    let _ = if v == 0 { std::fs::remove_file(f) } else { std::fs::write(f, v.to_string()) };
+    let _ = if v == 0 { std::fs::remove_file(f) } else { winrust_common::style::write_atomic_bytes(&f, v.to_string().as_bytes()) };
     if matches!(o, Opt::StartProgram) {
         start_program::forget();
     }
@@ -257,7 +257,7 @@ pub(super) fn stamp(name: &str) {
         all.truncate(200);
         m.extend(all);
     }
-    let _ = std::fs::write(appdata_file("topbar-recent.txt"), m.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect::<String>());
+    let _ = winrust_common::style::write_atomic_bytes(&appdata_file("topbar-recent.txt"), m.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect::<String>().as_bytes());
     RECENT_GEN.fetch_add(1, Relaxed);
 }
 

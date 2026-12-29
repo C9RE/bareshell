@@ -73,7 +73,7 @@ pub(crate) fn change(index: usize, op: usize) {
         }
         order.swap(index, target);
     }
-    if std::fs::write(path(), encode(&order)).is_ok() {
+    if winrust_common::style::write_atomic_bytes(&path(), encode(&order).as_bytes()).is_ok() {
         *ORDER.lock().unwrap() = order;
     }
 }

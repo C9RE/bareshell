@@ -197,7 +197,7 @@ pub(crate) fn order() -> Vec<Entry> {
 }
 
 pub(crate) fn save(entries: &[Entry]) {
-    let _ = std::fs::write(file(), serialize(entries));
+    let _ = winrust_common::style::write_atomic_bytes(&file(), serialize(entries).as_bytes());
 }
 
 /// The menu as the bar shows it: each shown item with whether a divider stands above its row. The items that

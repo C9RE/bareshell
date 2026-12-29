@@ -109,7 +109,7 @@ pub(crate) fn drag_shown(key: &str, target: &str) {
     // "show every icon": what is on the bar need not be in the list yet
     let keys: Vec<String> = TAPPS.with_borrow(|t| bar_idx().into_iter().map(|i| t[i].key.clone()).collect());
     move_registered(&mut cur, keys, key, target);
-    let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
+    let _ = winrust_common::style::write_atomic_bytes(&appdata_file("topbar-tray.txt"), cur.join("\n").as_bytes());
     SHOWN.set(Some(cur));
 }
 
@@ -227,7 +227,7 @@ pub(crate) fn drag_overflow(keys: impl IntoIterator<Item = String>, key: &str, t
             let base = k.split('\0').next().unwrap_or_default();
             if !base.is_empty() && !saved.contains(&base) { saved.push(base); }
         }
-        let _ = std::fs::write(&order.file, saved.join("\n"));
+        let _ = winrust_common::style::write_atomic_bytes(&order.file, saved.join("\n").as_bytes());
     });
 }
 
@@ -263,7 +263,7 @@ pub(crate) fn reset_shown() {
 pub(crate) fn toggle_shown(key: &str) {
     let mut cur = SHOWN.with_borrow(|s| s.clone()).unwrap_or_else(|| TAPPS.with_borrow(|t| bar_idx().into_iter().map(|i| t[i].key.clone()).collect()));
     flip_shown(&mut cur, key);
-    let _ = std::fs::write(appdata_file("topbar-tray.txt"), cur.join("\n"));
+    let _ = winrust_common::style::write_atomic_bytes(&appdata_file("topbar-tray.txt"), cur.join("\n").as_bytes());
     SHOWN.set(Some(cur));
 }
 
