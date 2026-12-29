@@ -154,7 +154,7 @@ pub(crate) fn check_release(
             // A silent update can be gone back from as well. Not when the new exe is already in place, from an update cut off
             // before it wrote version.txt: it would be kept under the old version's number.
             let new = m.files.iter().find(|(_, name)| name == "WinRust.exe");
-            if new.is_some_and(|(sha, _)| fs::read(cfg.home.join("WinRust.exe")).is_ok_and(|b| sha256_hex(&b) != *sha)) {
+            if !previous_files::cut_off(cfg.home) && new.is_some_and(|(sha, _)| fs::read(cfg.home.join("WinRust.exe")).is_ok_and(|b| sha256_hex(&b) != *sha)) {
                 previous_files::copy(cfg.home);
             }
         }
@@ -182,7 +182,11 @@ pub(crate) fn check_release(
             let b = fs::read(&tmp).map_err(|e| e.to_string())?;
             if sha256_hex(&b) == *sha { Ok(()) } else { Err(tf!("{name}: хеш не совпадает с манифестом", "{name}: hash does not match the manifest", ja: "{name}: ハッシュがマニフェストと一致しません", pt: "{name}: o hash não corresponde ao manifesto", zh: "{name}：哈希与清单不匹配", es: "{name}: el hash no coincide con el manifiesto", de: "{name}: Hash stimmt nicht mit dem Manifest überein", fr: "{name} : le hachage ne correspond pas au manifeste", tr: "{name}: hash değeri manifestoyla uyuşmuyor", tw: "{name}：雜湊值與資訊清單不符", uk: "{name}: хеш не збігається з маніфестом")) }
         });
-        match got.and_then(|_| apply_targets(&tmp, &stale, place_missing)) {
+        let own = name == "WinRust.exe";
+        match got.and_then(|_| {
+            if own { previous_files::replacing(cfg.home, true); }
+            apply_targets(&tmp, &stale, place_missing).inspect_err(|_| if own { previous_files::replacing(cfg.home, false) })
+        }) {
             Ok(()) => done.push(name.as_str()),
             Err(e) => errs.push(e),
         }
@@ -200,7 +204,8 @@ pub(crate) fn check_release(
                 }
             }
         }
-        fs::write(&vfile, &m.version).map_err(|e| format!("{msg}; version.txt: {e}"))?; // failed files are retried: the version is recorded only when all went through
+        fs::write(&vfile, &m.version).map_err(|e| format!("{msg}; version.txt: {e}"))?;
+        previous_files::replacing(cfg.home, false); // failed files are retried: the version is recorded only when all went through
         Ok(msg)
     } else {
         Err(format!("{msg}; {}", errs.join("; ")))

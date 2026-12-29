@@ -58,6 +58,17 @@ pub(crate) fn set_aside(home: &Path) -> Aside {
     Aside { home: home.into(), was: recorded(home) }
 }
 
+/// From before WinRust.exe is replaced until version.txt names the new one.
+pub(crate) fn replacing(home: &Path, on: bool) {
+    let mark = home.join("replacing.txt");
+    let _ = if on { fs::write(mark, "") } else { fs::remove_file(mark) };
+}
+
+/// An update stopped between the two: which version WinRust.exe is cannot be told, so it is not one to go back to.
+pub(crate) fn cut_off(home: &Path) -> bool {
+    home.join("replacing.txt").exists()
+}
+
 /// Called when a newer version is about to replace WinRust.exe.
 pub(crate) fn copy(home: &Path) {
     let next = home.join("previous.new");
@@ -165,6 +176,17 @@ mod tests {
         install(&d, "v1.0.3");
         a.keep_if_replaced();
         assert_eq!(left(&d), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_cut_off_leaves_its_mark_until_one_goes_through() {
+        let d = home("mark", "v1.0.1");
+        assert!(!cut_off(&d));
+        replacing(&d, true);
+        assert!(cut_off(&d));
+        replacing(&d, false);
+        assert!(!cut_off(&d));
         let _ = fs::remove_dir_all(&d);
     }
 

@@ -119,6 +119,13 @@ fn a_silent_update_copies_the_version_it_replaces_and_a_check_without_news_does_
     fs::write(home.join("WinRust.exe"), b"newer").unwrap();
     assert!(!run("v1.5.1", b"newer"));
     assert!(previous_files::kept(&home).is_none());
+    // the same, and by the next check there is yet another version
+    fs::write(home.join("WinRust.exe"), b"1.5.2").unwrap();
+    previous_files::replacing(&home, true);
+    assert!(!run("v1.5.3", b"1.5.3"));
+    assert!(previous_files::kept(&home).is_none() && !previous_files::cut_off(&home));
+    assert!(run("v1.5.4", b"1.5.4"), "and from then on it is as before");
+    assert_eq!(previous_files::kept(&home).unwrap().0, "v1.5.3");
     let _ = fs::remove_dir_all(&root);
 }
 
