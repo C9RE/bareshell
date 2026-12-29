@@ -47,5 +47,5 @@ pub(crate) use settings::{
 pub(crate) use previous::{based_on, go_back, keeps_installed, newer_official, outdated_by_us, previous_version};
 pub(crate) use release_targets::{StaleCheck, missing_file};
 pub(crate) use watch::{
-    autoupdate_watch, current, internet_online, look_for_update, NOTIFY_SUPPRESSED,
+    autoupdate_watch, current, internet_online, look_for_update, metered, NOTIFY_SUPPRESSED,
 };

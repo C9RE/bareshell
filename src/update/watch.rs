@@ -30,6 +30,19 @@ pub(crate) fn internet_online() -> bool {
     }
 }
 
+/// Whether Windows counts the data of the connection used for the internet: mobile broadband, a phone's hotspot, or "Metered
+/// connection" switched on in Windows' settings. False when Windows does not tell.
+pub(crate) fn metered() -> bool {
+    use windows::Win32::Networking::NetworkListManager::{INetworkCostManager, NetworkListManager};
+    use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+    let mut cost = 0;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        CoCreateInstance::<_, INetworkCostManager>(&NetworkListManager, None, CLSCTX_ALL).and_then(|m| m.GetCost(&mut cost, null())).is_ok()
+            && schedule::is_metered(cost)
+    }
+}
+
 pub(super) fn save_state(latest: Option<&str>, note: &str) {
     let _ = i18n::install::write_update_state(now_secs(), latest, note);
 }
@@ -62,6 +75,15 @@ pub(crate) fn autoupdate_watch() -> Result<String, String> {
             }
         }
         return Ok(String::new());
+    }
+    // Where the data is counted (a phone's hotspot), ask before a release is downloaded. On another connection it installs by itself.
+    if metered() && let Some(v) = probe_latest().inspect_err(|e| log(&format!("autoupdate watch: {e}")))? {
+        if schedule::needs_download(&v, fs::read_to_string(version_file()).ok().as_deref()) {
+            if !previous::was_left(&v) {
+                remind(&v, Some(schedule::AGAIN));
+            }
+            return Ok(String::new());
+        }
     }
     // Default matches upstream behavior: silent background apply when Auto-update is on.
     let r = autoupdate(None);
