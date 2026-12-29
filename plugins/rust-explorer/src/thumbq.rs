@@ -14,6 +14,8 @@ struct Waiting { asks: Vec<Ask>, view: (usize, usize), near: bool }
 
 pub(crate) struct Queue { waiting: Mutex<Waiting>, more: Condvar }
 
+const MOST: usize = 512;
+
 pub(crate) static THUMBS: Queue = Queue::new();
 
 /// How many rows it is from the screen to `row`.
@@ -38,6 +40,21 @@ impl Queue {
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
         (waiting.view, waiting.near) = ((first, last), !all);
         self.more.notify_all(); // rows that were too far away may be near now
+    }
+
+    /// With more than `MOST` pictures waiting, those of rows far from the screen are dropped: a scroll through a huge folder
+    /// left one for every row it passed. Returns these rows.
+    pub fn drop_far(&self, era: u32) -> Vec<usize> {
+        let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        let Waiting { asks, view, near } = &mut *waiting;
+        if !*near || asks.len() <= MOST { return Vec::new(); }
+        let mut rows = Vec::new();
+        asks.retain(|a| {
+            let keep = a.era == era && away(a.row, *view) <= page(*view);
+            if !keep && a.era == era { rows.push(a.row); }
+            keep
+        });
+        rows
     }
 
     /// How far row `row` is from those on screen.
@@ -99,6 +116,20 @@ mod tests {
         q.look_at(10, 11, true);
         assert_eq!(order(&q, 93)[0].0, 11, "all of them, still the ones on screen first");
         assert_eq!(q.away(20), 9);
+    }
+
+    #[test]
+    fn a_long_scroll_does_not_pile_up_pictures() {
+        let q = Queue::new();
+        (0..MOST).for_each(|row| q.push(ask(row, false)));
+        q.look_at(50, 51, false);
+        assert!(q.drop_far(1).is_empty());
+        (MOST..MOST + 9).for_each(|row| q.push(ask(row, false)));
+        q.push(Ask { era: 0, ..ask(3, false) });
+        let far = q.drop_far(1);
+        assert_eq!(far.len(), MOST + 9 - 6);
+        assert!(!far.contains(&48) && !far.contains(&53) && far.contains(&47) && far.contains(&54));
+        assert_eq!(q.waiting.lock().unwrap().asks.len(), 6);
     }
 
     #[test]
