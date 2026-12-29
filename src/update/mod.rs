@@ -18,7 +18,7 @@ use i18n::install::{ARP_KEY as ARP, autoupdate_enabled, home, self_exe, version_
 use manifest::{marker_outdated, sha256_hex, ver};
 
 /// Our own ed25519 public key. The private half never enters the repository. `update-key.pub` stays the WinRust authors':
-/// scripts/release.sh and tools/winrust-sign still know it.
+/// scripts/release-c9re.sh compares ours with it, so that nothing is signed for the wrong key.
 const KEY: &str = include_str!("../../release-key.pub");
 pub(crate) const BASE: &str = i18n::install::RELEASE_BASE;
 const TASK: &str = "WinRust-update";
