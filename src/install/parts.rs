@@ -12,7 +12,7 @@ const PARTS: [(&str, &[&str], &[&str]); 3] = [
 ];
 
 /// The running programs of a plugin, a copy an update has renamed included. Never this process.
-pub(crate) fn part_running(id: &str) -> Vec<u32> {
+fn running(id: &str) -> Vec<u32> {
     let ours: Vec<String> = component_exe_paths(id).iter().map(|p| p.to_string_lossy().to_lowercase()).collect();
     proc::list().into_iter().map(|(pid, _)| pid)
         .filter(|&pid| pid != std::process::id() && proc::exe_path(pid).is_some_and(|e| ours.iter().any(|o| matches_exe_or_old(&e.to_lowercase(), o))))
@@ -32,8 +32,8 @@ pub(crate) fn restart_part(id: &str) -> Result<String, String> {
     });
     let there = component_exe_paths(id).iter().filter(|p| exes.iter().any(|n| p.ends_with(n))).all(|p| p.is_file());
     if there {
-        part_running(id).into_iter().for_each(proc::kill);
-        wait(30, || part_running(id).is_empty());
+        running(id).into_iter().for_each(proc::kill);
+        wait(30, || running(id).is_empty());
         for t in *tasks {
             if *t == "reshell" { // the desktop hotkeys; without a task they start from the Run key
                 let exe = bar_dir().join("reshell.exe");
@@ -58,8 +58,8 @@ pub(crate) fn windows_desktop() -> Result<String, String> {
     // the desktop's keeper first: it would start the bar again
     let keeper = component_exe_paths("rust-explorer").into_iter().find(|p| p.ends_with("rs-shell.exe"));
     keeper.iter().for_each(|p| { proc::kill_exe(p); });
-    part_running("topbar").into_iter().for_each(proc::kill);
-    wait(30, || part_running("topbar").is_empty());
+    running("topbar").into_iter().for_each(proc::kill);
+    wait(30, || running("topbar").is_empty());
     winrust_common::settings::end_desktop(); // with it up Explorer opens as a folder window and brings no taskbar
     let bar = bar_dir().join("topbar.exe");
     let restored = if bar.is_file() { run(&bar.to_string_lossy(), &["--restore"]) } else { taskbar_back(); Ok(()) };

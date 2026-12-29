@@ -223,7 +223,7 @@ pub(super) unsafe fn press(hwnd: HWND, id: Id) {
         Id::GoBack => start(hwnd, "Going back", |_| {
             WENT_BACK.store(true, Relaxed);
             JOB.lock().unwrap().done = 0.8;
-            match go_back() {
+            match go_back(None) {
                 // this window still carries the version just left: nothing in it applies any more
                 Ok(()) => { let _ = updater_ui::restart_all_stale(); Page::WentBack }
                 Err(e) => after(Err(e)),

@@ -115,6 +115,10 @@ fn a_silent_update_copies_the_version_it_replaces_and_a_check_without_news_does_
     assert!(run("v1.5.0", b"new"));
     let (version, exe) = previous_files::kept(&home).unwrap();
     assert_eq!((version.as_str(), fs::read(exe).unwrap()), ("v1.4.3", b"old".to_vec()));
+    // cut off after the exe was swapped and before version.txt was written: the new exe must not be kept as the old version
+    fs::write(home.join("WinRust.exe"), b"newer").unwrap();
+    assert!(!run("v1.5.1", b"newer"));
+    assert!(previous_files::kept(&home).is_none());
     let _ = fs::remove_dir_all(&root);
 }
 

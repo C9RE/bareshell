@@ -50,15 +50,20 @@ pub(crate) fn newer_official() -> Option<String> {
 }
 
 /// Puts the kept WinRust.exe back in place and lets it install the programs it carries, as after an update. The version just
-/// left is neither installed nor offered again.
-pub(crate) fn go_back() -> Result<(), String> {
+/// left is neither installed nor offered again. `only_from`: nothing happens unless that is the version being left, which an
+/// update may have replaced a moment ago.
+pub(crate) fn go_back(only_from: Option<&str>) -> Result<(), String> {
     if let Some(v) = newer_official() {
         return Err(format!("The original WinRust {} is on this PC and is newer. Remove it first.", v.trim_start_matches('v')));
     }
-    let (version, exe) = files::kept(&home()).ok_or("The previous version is no longer there")?;
     let lock = UpdateLock::acquire().ok_or("An update is running. Try again in a minute.")?;
+    // read under the lock: an update that has just finished keeps another version
+    let (version, exe) = files::kept(&home()).ok_or("The previous version is no longer there")?;
     // version.txt, not tracked_version(): after an update that stopped halfway the latter is still the old one
     let left = fs::read_to_string(version_file()).map(|s| s.trim().to_string()).unwrap_or_default();
+    if only_from.is_some_and(|v| left != v && left != version) { // the kept one: an earlier try stopped halfway
+        return Err(format!("{left} is installed now"));
+    }
     // before anything is swapped: the hourly check may start the moment the lock is free
     if !left.is_empty() && left != version {
         files::leave(&home(), &left).map_err(|e| format!("left.txt: {e}"))?;

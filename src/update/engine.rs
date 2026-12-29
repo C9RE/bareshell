@@ -150,7 +150,14 @@ pub(crate) fn check_release(
         VersionAction::UpToDate => {
             return Ok(winrust_common::install::up_to_date(&m.version));
         }
-        VersionAction::Proceed => previous_files::copy(cfg.home), // a silent update can be gone back from as well
+        VersionAction::Proceed => {
+            // A silent update can be gone back from as well. Not when the new exe is already in place, from an update cut off
+            // before it wrote version.txt: it would be kept under the old version's number.
+            let new = m.files.iter().find(|(_, name)| name == "WinRust.exe");
+            if new.is_some_and(|(sha, _)| fs::read(cfg.home.join("WinRust.exe")).is_ok_and(|b| sha256_hex(&b) != *sha)) {
+                previous_files::copy(cfg.home);
+            }
+        }
     }
     let (mut done, mut errs) = (vec![], vec![]);
     for (sha, name) in &m.files {

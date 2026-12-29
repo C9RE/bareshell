@@ -6,7 +6,6 @@
 //! A running exe cannot be overwritten but can be renamed: the old one becomes `<name>.exe.old` (deleted on the next run)
 //! and the new one is used from the program's next start (sign-in, reboot, or when rs-shell restarts it).
 use crate::*;
-mod crashes;
 mod engine;
 mod guard;
 mod kept_files;
@@ -32,6 +31,7 @@ mod settings;
 mod release_targets;
 mod probation;
 mod watch;
+mod watched;
 
 use apply::*;
 use locks::*;

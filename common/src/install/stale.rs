@@ -13,7 +13,7 @@ pub enum CompState {
 
 /// Returns the executable paths belonging to a component id under `%ProgramFiles%`.
 pub fn component_exe_paths(id: &str) -> Vec<PathBuf> {
-    let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+    let pf = PathBuf::from(crate::launch::program_files_dir());
     match id {
         "topbar" => vec![pf.join(r"topbar\topbar.exe"), pf.join(r"topbar\reshell.exe"), pf.join(r"topbar\oxid-settings.exe")],
         "rust-explorer" => vec![pf.join(r"rust-explorer\rs-shell.exe"), pf.join(r"rust-explorer\rust-explorer.exe")],
@@ -120,7 +120,7 @@ pub fn component_statuses(latest: Option<&str>) -> Vec<(&'static str, &'static s
 /// (legacy releases write there instead of `update-state.txt`).
 /// Only a line written at or after `since` (seconds): an old one says nothing about the update that just failed.
 pub fn read_last_install_log_autoupdate(since: u64) -> Option<String> {
-    let pd = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
+    let pd = crate::launch::program_data_dir();
     let log = fs::read_to_string(PathBuf::from(pd).join(r"plugin-launcher\install.log")).ok()?;
     last_autoupdate_note(&log, since)
 }
@@ -211,12 +211,12 @@ pub fn restart_stale_component(
     std::thread::sleep(std::time::Duration::from_millis(250));
 
     if need_overlay && !run_task("rs-overlay") {
-        let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+        let pf = PathBuf::from(crate::launch::program_files_dir());
         let sh = pf.join(r"rust-explorer\rs-shell.exe");
         // Prefer starting rs-shell directly with the desktop user's normal token: `explorer.exe <shortcut>`
         // shows error -2147219195 when Explorer is replaced by WinRust.
         if !(sh.is_file() && crate::launch::executable_args(&sh, &["--overlay"])) {
-            let pd = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
+            let pd = crate::launch::program_data_dir();
             let lnk = PathBuf::from(pd).join(r"plugin-launcher\rs-overlay.lnk");
             if lnk.is_file() {
                 let _ = std::process::Command::new("explorer.exe").arg(&lnk).spawn();
@@ -225,7 +225,7 @@ pub fn restart_stale_component(
     }
     if need_rs_search && run_task_prefix("rs-search-") == 0 {
         use std::os::windows::process::CommandExt;
-        let pf = PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()));
+        let pf = PathBuf::from(crate::launch::program_files_dir());
         let rs = pf.join(r"rs-search\rs.exe");
         if rs.is_file() {
             let _ = std::process::Command::new(rs).arg("--install").creation_flags(0x0800_0000).status();

@@ -86,6 +86,11 @@ pub fn run(name: &str) -> Result<(), String> {
     unsafe { root()?.GetTask(&BSTR::from(name)).and_then(|t| t.Run(&VARIANT::default())) }.map(|_| ()).map_err(|e| format!("task {name}: {e}"))
 }
 
+/// The exit code of the task's last run; None while there is no such task. A running one says 0x41301.
+pub fn last_result(name: &str) -> Option<u32> {
+    unsafe { root().ok()?.GetTask(&BSTR::from(name)).and_then(|t| t.LastTaskResult()) }.ok().map(|c| c as u32)
+}
+
 /// Starts every enabled root-folder task whose name starts with `prefix`. Returns how many started.
 pub fn run_prefix(prefix: &str) -> usize {
     let Ok(folder) = root() else { return 0 };

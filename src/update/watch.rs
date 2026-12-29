@@ -54,6 +54,10 @@ pub(crate) fn autoupdate_watch() -> Result<String, String> {
     if env::current_exe().and_then(|p| p.canonicalize()).ok().zip(self_exe().canonicalize().ok()).is_some_and(|(a, b)| a == b) {
         previous::mark_ours();
     }
+    // a new bar that dies while Windows loads it cannot ask for this itself
+    if probation::bar_needs_it() {
+        spawn_in_console_session(&self_exe(), "autoupdate probation");
+    }
     if !autoupdate_enabled() {
         return Ok(t!("автообновление отключено", "autoupdate: disabled", ja: "自動更新: 無効", pt: "autoupdate: desativado", zh: "自动更新：已禁用", es: "autoupdate: desactivado", de: "autoupdate: deaktiviert", fr: "autoupdate : désactivé", tr: "autoupdate: devre dışı", tw: "自動更新：已停用", ko: "자동 업데이트: 사용 안 함", uk: "автооновлення: вимкнено").into());
     }

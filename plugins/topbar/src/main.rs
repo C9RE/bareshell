@@ -208,6 +208,9 @@ const WINX_KEYS: [&str; 22] = ["b", "f", "o", "v", "y", "m", "w", "k", "g", "i",
 
 fn main() {
     winrust_common::crash::log_panics("topbar");
+    if std::env::args_os().len() == 1 {
+        winrust_common::install::probation::start(); // before anything that can crash; one look at two files, then only for a new version
+    }
     if elevate::run_child() {
         return;
     }

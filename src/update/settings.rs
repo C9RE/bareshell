@@ -184,7 +184,7 @@ pub(super) fn enable() -> Result<(), String> {
     let newer = fs::read_to_string(version_file()).ok().filter(|s| self_exe().is_file() && marker_outdated(current(), s));
     if !same && newer.is_none() {
         let kept = previous::set_aside();
-        previous::copy();
+        if fs::read(&me).ok() != fs::read(self_exe()).ok() { previous::copy(); } // else cut off last time: already the new one
         // moved in with one rename, so a power cut never leaves half a WinRust.exe
         if !self_exe().is_file() || super::swap::swap_all(&me, &[self_exe()]).is_err() {
             put(&me, &self_exe())?; // tries for longer, and tells an antivirus from other errors
