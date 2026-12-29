@@ -113,7 +113,7 @@ pub(crate) fn autoupdate(approved: Option<&str>) -> Result<String, String> {
     let work = home().join(format!("update-{}", std::process::id())); // under Program Files: a normal user cannot swap a file between check and copy
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let kept = previous::set_aside(approved.is_some());
+    let kept = previous::set_aside();
     let r = check(&work, approved);
     kept.keep_if_replaced();
     let swapped_self = r.as_ref().is_ok_and(|m| m.contains("WinRust.exe"));

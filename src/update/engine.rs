@@ -150,7 +150,7 @@ pub(crate) fn check_release(
         VersionAction::UpToDate => {
             return Ok(winrust_common::install::up_to_date(&m.version));
         }
-        VersionAction::Proceed => {}
+        VersionAction::Proceed => previous_files::copy(cfg.home), // a silent update can be gone back from as well
     }
     let (mut done, mut errs) = (vec![], vec![]);
     for (sha, name) in &m.files {

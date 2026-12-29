@@ -6,6 +6,7 @@ use std::{
 };
 
 mod close;
+pub mod probation;
 mod stale;
 mod updates;
 

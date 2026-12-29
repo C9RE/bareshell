@@ -6,6 +6,7 @@
 //! A running exe cannot be overwritten but can be renamed: the old one becomes `<name>.exe.old` (deleted on the next run)
 //! and the new one is used from the program's next start (sign-in, reboot, or when rs-shell restarts it).
 use crate::*;
+mod crashes;
 mod engine;
 mod guard;
 mod kept_files;
@@ -17,7 +18,7 @@ use i18n::install::{ARP_KEY as ARP, autoupdate_enabled, home, self_exe, version_
 use manifest::{marker_outdated, sha256_hex, ver};
 
 /// Our own ed25519 public key. The private half never enters the repository. `update-key.pub` stays the WinRust authors':
-/// it is also what the file search checks their list of reviewed mods with.
+/// scripts/release.sh and tools/winrust-sign still know it.
 const KEY: &str = include_str!("../../release-key.pub");
 pub(crate) const BASE: &str = i18n::install::RELEASE_BASE;
 const TASK: &str = "WinRust-update";
@@ -29,6 +30,7 @@ mod previous;
 mod previous_files;
 mod settings;
 mod release_targets;
+mod probation;
 mod watch;
 
 use apply::*;
@@ -45,6 +47,7 @@ pub(crate) use settings::{
     tracked_version, updater_sync,
 };
 pub(crate) use previous::{based_on, go_back, keeps_installed, newer_official, outdated_by_us, previous_version};
+pub(crate) use probation::probation;
 pub(crate) use release_targets::{StaleCheck, missing_file};
 pub(crate) use watch::{
     autoupdate_watch, current, internet_online, look_for_update, metered, NOTIFY_SUPPRESSED,

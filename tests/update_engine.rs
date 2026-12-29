@@ -91,6 +91,34 @@ fn swaps_outdated_exe_installs_companion_and_records_version() {
 }
 
 #[test]
+fn a_silent_update_copies_the_version_it_replaces_and_a_check_without_news_does_not() {
+    let root = temp_root("copy");
+    let (work, home) = (root.join("work"), root.join("home"));
+    fs::create_dir_all(&work).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("WinRust.exe"), b"old").unwrap();
+    fs::write(home.join("version.txt"), "v1.4.3").unwrap();
+    previous_files::mark_ours(&home, "v1.4.3");
+    let base = "https://example.test/releases";
+    let resolve = |name: &str| vec![home.join(name)];
+    let run = |version: &str, body: &[u8]| {
+        let (transport, pubkey) = build_release(base, version, &[("WinRust.exe", body)]);
+        let cfg = ReleaseConfig { base, work: &work, home: &home, running_own: None, key: &pubkey, left: None, approved: None };
+        let aside = previous_files::set_aside(&home);
+        check_release(&cfg, &transport, &resolve, &copy_place).unwrap();
+        let copied = home.join("previous.new").exists();
+        aside.keep_if_replaced();
+        copied
+    };
+    assert!(!run("v1.4.3", b"old"));
+    assert!(previous_files::kept(&home).is_none());
+    assert!(run("v1.5.0", b"new"));
+    let (version, exe) = previous_files::kept(&home).unwrap();
+    assert_eq!((version.as_str(), fs::read(exe).unwrap()), ("v1.4.3", b"old".to_vec()));
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn refuses_rollback_and_hash_mismatch_without_advancing_version_marker() {
     let root = temp_root("guards");
     let (work, home, bar) = (root.join("work"), root.join("home"), root.join("topbar"));

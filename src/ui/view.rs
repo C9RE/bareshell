@@ -299,7 +299,7 @@ fn installed(b: &mut Build, m: &Model) {
         Update::Looking => ("Looking for updates".to_string(), String::new(), 0),
         Update::None => ("Bareshell is up to date".into(), "There is no newer version".into(), 0),
         Update::Failed(e) => ("Couldn't look for updates".into(), e.clone(), 0),
-        Update::Online(v) => (format!("Bareshell {} is ready", bare(v)), if m.keeps && !m.silent { "Your current version is kept, so you can go back" } else { "Your settings stay as they are" }.into(), 2),
+        Update::Online(v) => (format!("Bareshell {} is ready", bare(v)), if m.keeps { "Your current version is kept, so you can go back" } else { "Your settings stay as they are" }.into(), 2),
         Update::Here => (format!("This installer has version {}", bare(&m.own)), "Your settings stay as they are".into(), 1),
     };
     let (tell, told) = if m.silent { ("Update automatically", "New versions install by themselves") } else { ("Tell me about updates", "Nothing installs until you say so") };

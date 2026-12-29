@@ -3,8 +3,12 @@ use super::*;
 
 use super::previous_files as files;
 
-pub(super) fn set_aside(wanted: bool) -> files::Aside {
-    files::set_aside(&home(), wanted)
+pub(super) fn set_aside() -> files::Aside {
+    files::set_aside(&home())
+}
+
+pub(super) fn copy() {
+    files::copy(&home());
 }
 
 pub(crate) fn previous_version() -> Option<String> {

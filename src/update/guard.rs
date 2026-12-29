@@ -24,7 +24,7 @@ pub(crate) fn forget(plugin: &str) {
     kept::forget(&home(), plugin_files(plugin).into_iter().map(|(n, _)| n));
 }
 
-fn tell(text: &str) -> Option<std::thread::JoinHandle<()>> {
+pub(super) fn tell(text: &str) -> Option<std::thread::JoinHandle<()>> {
     log(&format!("autoupdate: {text}"));
     save_state(None, text);
     let text = wide(text);

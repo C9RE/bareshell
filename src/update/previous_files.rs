@@ -49,21 +49,25 @@ pub(crate) fn leave(home: &Path, version: &str) -> std::io::Result<()> {
     fs::write(home.join("left.txt"), version)
 }
 
-/// A copy of the installed WinRust.exe made before it is replaced; it becomes the kept one only when the version did change.
-pub(crate) struct Aside { home: PathBuf, was: Option<String>, copied: bool }
+/// The installed version before an update that may come; its copy becomes the kept one only when the version did change.
+pub(crate) struct Aside { home: PathBuf, was: Option<String> }
 
-/// `copy` = false (a silent check, every hour) makes no copy: the kept one goes when the version changes under it, since it
-/// would no longer be the version before.
-pub(crate) fn set_aside(home: &Path, copy: bool) -> Aside {
-    let was = recorded(home);
+/// Before every check, the hourly ones too: nothing is copied until `copy` is called.
+pub(crate) fn set_aside(home: &Path) -> Aside {
+    let _ = fs::remove_dir_all(home.join("previous.new"));
+    Aside { home: home.into(), was: recorded(home) }
+}
+
+/// Called when a newer version is about to replace WinRust.exe.
+pub(crate) fn copy(home: &Path) {
     let next = home.join("previous.new");
+    let v = recorded(home).unwrap_or_default();
     let _ = fs::remove_dir_all(&next);
-    let v = was.as_deref().unwrap_or("");
-    let copied = copy && ours(home, v) && fs::create_dir_all(&next).and_then(|_| fs::copy(home.join(EXE), next.join(EXE)))
+    let copied = ours(home, &v) && fs::create_dir_all(&next).and_then(|_| fs::copy(home.join(EXE), next.join(EXE)))
         // on the disk for real: after a power cut an empty exe here would be what "go back" puts in place
         .and_then(|_| fs::OpenOptions::new().write(true).open(next.join(EXE))?.sync_all())
-        .and_then(|_| fs::write(next.join("version.txt"), v)).is_ok();
-    Aside { home: home.into(), was, copied }
+        .and_then(|_| fs::write(next.join("version.txt"), v)).is_ok(); // last: without it the copy does not count
+    if !copied { let _ = fs::remove_dir_all(&next); }
 }
 
 impl Aside {
@@ -72,7 +76,7 @@ impl Aside {
         if recorded(&self.home) != self.was {
             let _ = fs::remove_dir_all(dir(&self.home));
             let _ = fs::remove_file(self.home.join("left.txt"));
-            if self.copied {
+            if next.join("version.txt").is_file() {
                 let _ = fs::rename(&next, dir(&self.home));
             }
         }
@@ -100,7 +104,8 @@ mod tests {
     #[test]
     fn an_update_keeps_the_version_before_it() {
         let d = home("update", "v1.0.1");
-        let a = set_aside(&d, true);
+        let a = set_aside(&d);
+        copy(&d);
         install(&d, "v1.0.2");
         a.keep_if_replaced();
         let (v, exe) = kept(&d).unwrap();
@@ -112,26 +117,38 @@ mod tests {
     #[test]
     fn a_check_that_changes_nothing_leaves_the_kept_one_alone() {
         let d = home("same", "v1.0.1");
-        let a = set_aside(&d, true);
+        let a = set_aside(&d);
+        copy(&d);
         install(&d, "v1.0.2");
         a.keep_if_replaced();
-        set_aside(&d, true).keep_if_replaced(); // up to date, or the download failed
+        let a = set_aside(&d);
+        copy(&d); // the download failed
+        a.keep_if_replaced();
+        set_aside(&d).keep_if_replaced(); // up to date
         assert_eq!(kept(&d).unwrap().0, "v1.0.1");
         assert!(!d.join("previous.new").exists());
         let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
-    fn a_silent_update_drops_a_kept_version_that_is_no_longer_the_one_before() {
+    fn without_a_copy_a_kept_version_that_is_no_longer_the_one_before_goes() {
         let d = home("silent", "v1.0.1");
-        let a = set_aside(&d, true);
+        let a = set_aside(&d);
+        copy(&d);
         install(&d, "v1.0.2");
         a.keep_if_replaced();
-        let a = set_aside(&d, false);
-        a.keep_if_replaced(); // an hourly check without news
+        fs::write(dir(&d).join("passed"), "").unwrap();
+        set_aside(&d).keep_if_replaced(); // an hourly check without news
         assert_eq!(kept(&d).unwrap().0, "v1.0.1");
-        let a = set_aside(&d, false);
+        assert!(dir(&d).join("passed").exists());
+        let a = set_aside(&d);
+        copy(&d);
         install(&d, "v1.0.3");
+        a.keep_if_replaced();
+        assert_eq!(kept(&d).unwrap().0, "v1.0.2");
+        assert!(!dir(&d).join("passed").exists(), "every version has to pass by itself");
+        let a = set_aside(&d);
+        install(&d, "v1.0.4"); // put in some other way, or the disk was full
         a.keep_if_replaced();
         assert!(kept(&d).is_none());
         let _ = fs::remove_dir_all(&d);
@@ -141,9 +158,10 @@ mod tests {
     fn a_version_left_is_remembered_until_another_one_is_installed() {
         let d = home("left", "v1.0.1");
         leave(&d, "v1.0.2").unwrap();
-        set_aside(&d, true).keep_if_replaced();
+        set_aside(&d).keep_if_replaced();
         assert_eq!(left(&d).as_deref(), Some("v1.0.2"));
-        let a = set_aside(&d, true);
+        let a = set_aside(&d);
+        copy(&d);
         install(&d, "v1.0.3");
         a.keep_if_replaced();
         assert_eq!(left(&d), None);
@@ -154,7 +172,8 @@ mod tests {
     fn an_official_release_is_not_something_to_go_back_to() {
         let d = home("official", "v0.8.9");
         fs::remove_file(d.join("ours.txt")).unwrap();
-        let a = set_aside(&d, true);
+        let a = set_aside(&d);
+        copy(&d);
         install(&d, "v1.0.1");
         a.keep_if_replaced();
         assert!(kept(&d).is_none());

@@ -246,6 +246,7 @@ pub fn restart_stale_component(
         }
     }
     start_guard();
+    if id == "topbar" { super::probation::start(); } // also for a bar that dies before it can ask for it
     // Verify no stale process survived (e.g. access denied when terminating an elevated process).
     std::thread::sleep(std::time::Duration::from_millis(200));
     let still_procs = running_exe_snapshot();

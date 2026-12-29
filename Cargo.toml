@@ -37,6 +37,10 @@ name = "update-swap"
 path = "src/update/swap.rs"
 
 [[test]]
+name = "update-crashes"
+path = "src/update/crashes.rs"
+
+[[test]]
 name = "update-kept"
 path = "src/update/kept_files.rs"
 

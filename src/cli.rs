@@ -200,6 +200,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         ["part", "windows"] => windows_desktop(),
         ["autoupdate", "watch"] => autoupdate_watch(),
         ["autoupdate", "guard"] => guard(),
+        ["autoupdate", "probation"] => probation(),
         ["autoupdate", "notify", "on"] => set_notify_only(true),
         ["autoupdate", "notify", "off"] => set_notify_only(false),
         #[cfg(debug_assertions)]
