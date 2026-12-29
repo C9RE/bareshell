@@ -163,6 +163,20 @@ pub(crate) use shell_transfer::{AfterTransfer, DropTransfer, ShellTransferDone, 
 
 pub(super) fn in_zip() -> bool { zipx::split_zip(&cur_dir()).is_some() }
 
+/// Whether the Rename key works on what the list shows: the drives of This PC are no files, the hits of a search there are.
+pub(super) fn can_rename(dir: &Path) -> bool { (ui::searching() || !this_pc(dir)) && !in_zip() }
+
+#[cfg(test)]
+#[test]
+fn f2_renames_the_hits_of_a_search_from_this_pc() {
+    ui::set_search(None);
+    assert!(!can_rename(Path::new(THIS_PC)));
+    assert!(can_rename(Path::new(r"C:\Users")));
+    ui::set_search(Some("report".into()));
+    assert!(can_rename(Path::new(THIS_PC)));
+    ui::set_search(None);
+}
+
 pub(super) fn warn(h: HWND, text: &str) {
     unsafe { MessageBoxW(h, w(text).as_ptr(), w("Bareshell Explorer").as_ptr(), MB_ICONWARNING) };
 }
