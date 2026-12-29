@@ -55,34 +55,42 @@ fn token_elevation(tok: windows_sys::Win32::Foundation::HANDLE) -> Option<bool> 
     (ok != 0).then_some(elev.TokenIsElevated != 0)
 }
 
-/// True when this session has a non-elevated token to borrow (`sihost.exe` or Explorer not running elevated). With UAC
-/// turned off every process of an administrator is elevated, these included, so there is none to borrow.
-pub fn has_session_user_token() -> bool {
+fn pid_elevation(pid: u32) -> Option<bool> {
     use windows_sys::Win32::{
-        Foundation::CloseHandle,
         Security::TOKEN_QUERY,
         System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
     };
-    session_donors().into_iter().any(|pid| unsafe {
+    unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if p.is_null() {
-            return false;
+            return None;
         }
         let mut tok = std::ptr::null_mut();
         let got = OpenProcessToken(p, TOKEN_QUERY, &mut tok) != 0;
         CloseHandle(p);
         if !got {
-            return false;
+            return None;
         }
         let elevation = token_elevation(tok);
         CloseHandle(tok);
-        elevation == Some(false)
-    })
+        elevation
+    }
+}
+
+/// The session itself is elevated (UAC off, or the built-in Administrator): every program the user starts is, so the token of
+/// the desktop is the right one to give. One donor that is not elevated, or that Windows will not tell about, and it is not.
+fn all_elevated(donors: &[Option<bool>]) -> bool {
+    !donors.is_empty() && donors.iter().all(|e| *e == Some(true))
+}
+
+/// True when this session has a non-elevated token to borrow (`sihost.exe` or Explorer not running elevated). With UAC
+/// turned off every process of an administrator is elevated, these included, so there is none to borrow.
+pub fn has_session_user_token() -> bool {
+    session_donors().into_iter().any(|pid| pid_elevation(pid) == Some(false))
 }
 
 /// Starts `cmdline` with the token of the session's own shell host (sihost.exe, or Explorer when it is missing): the
-/// token a program started from the desktop gets. Only a token that is not elevated is borrowed (with UAC turned off
-/// there is none). Needs an elevated caller (CreateProcessWithTokenW wants SeImpersonatePrivilege). False when nothing
+/// token a program started from the desktop gets. An elevated token is borrowed only when the whole session is elevated. Needs an elevated caller (CreateProcessWithTokenW wants SeImpersonatePrivilege). False when nothing
 /// was started.
 pub(super) fn as_session_user(cmdline: &str) -> bool {
     use windows_sys::Win32::{
@@ -94,7 +102,9 @@ pub(super) fn as_session_user(cmdline: &str) -> bool {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     unsafe {
         let dir = std::env::var("USERPROFILE").map(|d| wide(&d)).unwrap_or_else(|_| vec![0]);
-        for pid in session_donors() {
+        let donors = session_donors();
+        let only_elevated = all_elevated(&donors.iter().map(|&pid| pid_elevation(pid)).collect::<Vec<_>>());
+        for pid in donors {
             let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
             if p.is_null() {
                 continue;
@@ -105,7 +115,7 @@ pub(super) fn as_session_user(cmdline: &str) -> bool {
             if !got {
                 continue;
             }
-            if token_elevation(tok) == Some(true) {
+            if token_elevation(tok) == Some(true) && !only_elevated {
                 CloseHandle(tok);
                 continue;
             }
@@ -127,5 +137,19 @@ pub(super) fn as_session_user(cmdline: &str) -> bool {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::all_elevated;
+
+    #[test]
+    fn an_elevated_token_is_lent_only_when_the_whole_session_is_elevated() {
+        assert!(all_elevated(&[Some(true)]));
+        assert!(all_elevated(&[Some(true), Some(true)]));
+        assert!(!all_elevated(&[]), "no donor");
+        assert!(!all_elevated(&[Some(true), Some(false)]));
+        assert!(!all_elevated(&[Some(true), None]), "not known: do not hand out admin rights");
     }
 }
