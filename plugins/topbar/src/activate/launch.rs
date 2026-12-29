@@ -8,7 +8,7 @@ pub(crate) unsafe fn close_window(w: HWND) {
         if pid == 0 { return; }
         // ShellExecuteW waits for the UAC prompt.
         crate::shared::spawn(move || {
-            ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide("taskkill.exe").as_ptr(), wide(&format!("/PID {pid}")).as_ptr(), null(), SW_HIDE);
+            ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&winrust_common::launch::system_program("taskkill.exe")).as_ptr(), wide(&format!("/PID {pid}")).as_ptr(), null(), SW_HIDE);
         });
     }
 }
@@ -156,6 +156,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
     {
         return;
     }
+    let explorer = winrust_common::launch::system_program("explorer.exe");
     // Store (MSIX) apps: by app id through the activation manager. A path into the protected package folder ("no app
     // associated") and shell:AppsFolder via explorer ("class not registered" when Explorer is not the shell) both fail.
     let aumid = if p.to_lowercase().starts_with(r"shell:appsfolder\") { Some(p[r"shell:appsfolder\".len()..].to_string()) } else { msix_app_id(&p) };
@@ -163,8 +164,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
     // cannot start it, and only an Explorer with the user's token opens its shell address (#1244).
     if let Some(id) = aumid {
         if !packaged(&id) {
-            let explorer = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("explorer.exe");
-            if winrust_common::launch::executable_args(&explorer, &[&p]) {
+            if winrust_common::launch::executable_args(std::path::Path::new(&explorer), &[&p]) {
                 return;
             }
         } else if activate_app(&id) {
@@ -182,7 +182,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
     // cannot receive files dragged in from normal windows (UIPI), and PrtSc / Win+Shift+S (ms-screenclip:) do not work
     // when started elevated. With an argument and no explorer shell running, explorer.exe hands the target to its COM
     // host and does not become a shell or raise a taskbar.
-    if Command::new("explorer.exe").arg(&p).spawn().is_err() {
+    if Command::new(&explorer).arg(&p).spawn().is_err() && !winrust_common::proc::elevated() {
         ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(&p).as_ptr(), null(), null(), SW_SHOWNORMAL);
     }
 }
