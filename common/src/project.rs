@@ -1,5 +1,5 @@
 //! Whose version of WinRust this is and where it lives on the web: what the About pages show and open.
-use crate::{install, launch, store, t};
+use crate::{install, issue, launch, t};
 
 /// What our version is called, and the line that goes with it.
 pub const NAME: &str = "Bareshell";
@@ -49,7 +49,7 @@ impl Link {
             Link::News => format!("{}/latest", install::RELEASE_BASE),
             Link::Report => {
                 let version = install::installed_version().unwrap_or_else(|| "unknown".into());
-                store::issue_url(REPO, "", &store::issue_tool_body("Bug", "", &version, crate::windows_build(), None))
+                issue::issue_url(REPO, "", &issue::issue_tool_body("Bug", "", &version, crate::windows_build(), None))
             }
             Link::Original => format!("https://github.com/{ORIGINAL_REPO}"),
         }

@@ -2,18 +2,19 @@
 
 Mods add your own features to WinRust: hotkeys, search commands, timers, reactions to what happens on the PC, widgets on the bar, text expansions.
 
-## The mod store
+## Adding and removing a mod
 
-Open Start: **Mod store** is pinned at the top and opens the store window (typing `mods` in the search card, Alt+Space / Win+S, opens it too). Every mod in this folder is a card, checked ones first; the tabs show all, checked or installed mods, and typing searches names, descriptions and authors:
+A mod is one file in `%APPDATA%\WinRust\mods\`. Type `mods` in the search card (Alt+Space / Win+S) and choose **Mods folder** to open it.
 
-- **✓ Checked by a moderator**: a WinRust moderator reviewed this exact file and signed it. WinRust verifies the signature and the file's hash before installing; a file changed after the review loses the mark and is refused.
-- **Not checked**: in the catalog but not reviewed yet. You are warned before installing.
+- **Add**: put the `.rhai` or `.txt` file there. Read it first, above all a `.txt` one: its commands can start any program.
+- **Turn off**: move the file out of the folder, or add `.off` to its name.
+- **Remove**: delete the file. What a script mod kept for itself is in `settings\`, `data\` and `logs\` beside it.
 
-**Install** shows what the mod is, who made it and which permissions it asks for, and asks first; **Remove** takes it away. An installed script mod has two small buttons: its **log** (what it printed, its errors) and its **settings**. Installed mods live in `%APPDATA%\WinRust\mods\`; the search card picks up changes the next time it opens.
+The search card picks up changes the next time it opens; `startup` lines run when you sign in. A program a `startup` line has started keeps running until you close it.
 
 ## Writing a mod
 
-**New mod** at the bottom of the store creates `my-mod.rhai` from a template and opens it in Notepad. Save, open the search card (Alt+Space), and the mod is loaded. Check a file from a terminal:
+Save a `.rhai` file in the mods folder, open the search card (Alt+Space), and the mod is loaded. Two examples are in this folder: [`pomodoro.rhai`](pomodoro.rhai) (a widget, commands, saved numbers) and [`clipboard-history.rhai`](clipboard-history.rhai) (search rows, the clipboard). Check a file from a terminal:
 
 ```powershell
 & "C:\Program Files\rs-search\rs-launcher.exe" --check my-mod.rhai
@@ -40,7 +41,7 @@ hotkey "Win+Shift+B" {
 }
 ```
 
-The head comment (`name`, `author`, `description`, `permissions`) is shown in the store. The top level runs once when the mod loads and registers the blocks; the blocks run later.
+The head comment (`name`, `author`, `description`, `permissions`) says what the mod is; only `permissions` changes what it may do. The top level runs once when the mod loads and registers the blocks; the blocks run later.
 
 ### Blocks
 
@@ -67,7 +68,7 @@ The head comment (`name`, `author`, `description`, `permissions`) is shown in th
 | `say(text)`, `say(title, text)` | a message box | |
 | `open(target)` | a web page (`https://...`), a Settings page (`ms-settings:...`), a shell folder (`shell:Downloads`, a name only), a folder or a safe document/media file. Never a program, installer or script: returns `false`. When a mod also declares `clipboard`, `windows`, `system` or `net:`, web URLs must be `https://` to a host listed in `net:` | |
 | `now()`, `today()`, `time()` | `"2026-11-29 12:34:56"`, `"2026-11-29"`, `"12:34"` | |
-| `setting(key, default)` | a value the user can change: the store's settings button opens the mod's settings file. It comes back as the kind of value `default` is: a number, `true` / `false`, an array or a map, else text. So compare it with `5` or `true`, not with `"5"` or `"true"`. Where a number or `true` / `false` is expected and the user wrote something else, it stays text | |
+| `setting(key, default)` | a value the user can change: they are in `settings\<mod>.ini` in the mods folder. It comes back as the kind of value `default` is: a number, `true` / `false`, an array or a map, else text. So compare it with `5` or `true`, not with `"5"` or `"true"`. Where a number or `true` / `false` is expected and the user wrote something else, it stays text | |
 | `save(key, value)`, `load(key, default)` | the mod's own memory, kept between restarts; `load` goes by the kind of `default` too | |
 | `print(x)` | a line in the mod's log | |
 | `copy(text)`, `paste()` | the clipboard | `clipboard` |
@@ -89,13 +90,13 @@ Everything else is plain Rhai: `let`, `if`, `for`, `while`, functions (`fn name(
 // permissions: clipboard, windows, system, keyboard, net:api.open-meteo.com api.github.com
 ```
 
-Without a permission its functions stop the block with a clear error. The store shows the permissions before installing, and moderators check that a mod uses them for what it says.
+Without a permission its functions stop the block with a clear error.
 
 What a script mod can never do: start programs, read or write files (beyond its own settings, memory and log), load other code, reach hosts it did not declare, run as administrator. A runaway loop is stopped.
 
 ### Errors
 
-Errors name the line and, for a typo, the function you probably meant (`line 4: unknown function cpy — did you mean copy?`). They go to the mod's log (the store's log button), a failing hotkey or command also says so on screen.
+Errors name the line and, for a typo, the function you probably meant (`line 4: unknown function cpy — did you mean copy?`). They go to the mod's log (`logs\<mod>.log` in the mods folder), a failing hotkey or command also says so on screen.
 
 ## Command mods (`.txt`)
 
@@ -107,21 +108,6 @@ command Restart Explorer = taskkill /f /im explorer.exe
 startup Clipboard tool = ditto.exe
 ```
 
-Commands run like the Run box (Win+R) with your normal rights: unlike scripts they can start any program, so they get a closer review.
+Commands run like the Run box (Win+R) with your normal rights: unlike scripts they can start any program.
 
 Key names (both formats): modifiers `Win`, `Ctrl`, `Alt`, `Shift` (at least one for a hotkey), then a letter, a digit, `F1`–`F24`, `Space`, `Enter`, `Tab`, `Esc`, arrows, `Home`, `End`, `Insert`, `Delete`. A combo another program already holds is skipped.
-
-## Publishing a mod
-
-1. Open a pull request that adds your file to this folder (`name.rhai` or `name.txt`: letters, digits, `-`, `_`) and one line to [`index.txt`](index.txt): `name.rhai | Name | What it does | your-github-name`. CI checks that the catalog and the files match and that every script loads.
-2. A moderator reviews the code. Accepted mods are merged and signed: they appear in everyone's store with **✓ Checked by a moderator**, no WinRust update needed.
-
-### For moderators
-
-After reviewing a mod (and its every later change):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\sign-mods.ps1 name.rhai
-```
-
-It writes the file's SHA-256 into `verified.txt` and signs the list into `verified.sig` with the project key (the same key as the update manifests). Commit both with the mod. Files in this folder keep LF line ends (`.gitattributes`), so the hash matches what GitHub serves.

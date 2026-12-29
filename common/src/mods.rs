@@ -1,6 +1,5 @@
 //! Mods: small text files in %APPDATA%\WinRust\mods\*.txt that add hotkeys, search-card commands and programs to start
-//! at logon. The mod store (in the search card, type `mods`) lists `mods/index.txt` of the GitHub repository and installs
-//! a mod by downloading its file into that folder; anyone can add a mod with a pull request.
+//! at logon. `mods` in the search card opens the folder; a mod is added by putting its file there and removed by deleting it.
 //!
 //! ```text
 //! # Quick terminal
@@ -17,7 +16,7 @@ pub enum Mod {
     /// RegisterHotKey modifiers (MOD_ALT 1, MOD_CONTROL 2, MOD_SHIFT 4, MOD_WIN 8), virtual key, command line.
     Hotkey { mods: u32, vk: u32, cmd: String },
     Command { name: String, cmd: String },
-    /// Started once when the search card starts (at logon), and right after the mod is installed.
+    /// Started once when the search card starts (at logon).
     Startup { name: String, cmd: String },
 }
 
@@ -59,49 +58,7 @@ pub fn combo(s: &str) -> Option<(u32, u32)> {
     (sc.mods != 0 && !sc.is_none()).then_some((sc.mods, sc.vk))
 }
 
-// ---------- the store ----------
-
-/// Where the store reads the catalog and the mod files: our own copy of WinRust's `mods/` folder, so what it offers changes
-/// only when we have looked at it. The moderators' signature is still WinRust's.
-pub const STORE: &str = "https://raw.githubusercontent.com/C9RE/bareshell/clean/mods/";
 pub const HOWTO: &str = "https://github.com/C9RE/bareshell/blob/clean/mods/README.md";
-
-/// Where the app store reads its index: our `store/` folder.
-pub const STORE_APPS: &str = "https://raw.githubusercontent.com/C9RE/bareshell/clean/store/";
-
-/// Remote deny list for the store (blocked commit/hash pairs).
-pub const DENY_LIST: &str = "https://raw.githubusercontent.com/C9RE/bareshell/clean/store/deny.txt";
-
-/// The app store's index (approved projects), downloaded on demand.
-pub fn store_apps_catalog() -> Option<Vec<crate::store::IndexEntry>> {
-    fetch(&format!("{STORE_APPS}index.txt")).map(|t| crate::store::parse_index(&t))
-}
-
-/// One line of `mods/index.txt`: `file.txt | Name | What it does | Author` (author optional).
-#[derive(Debug, PartialEq, Clone, Default)]
-pub struct Entry {
-    pub file: String,
-    pub name: String,
-    pub desc: String,
-    pub author: String,
-}
-
-pub fn parse_index(text: &str) -> Vec<Entry> {
-    text.lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .filter_map(|l| {
-            let mut p = l.splitn(4, '|').map(str::trim);
-            let (file, name, desc, author) = (p.next()?, p.next()?, p.next().unwrap_or(""), p.next().unwrap_or(""));
-            (safe_file(file) && !name.is_empty()).then(|| Entry { file: file.into(), name: name.into(), desc: desc.into(), author: author.into() })
-        })
-        .collect()
-}
-
-/// A plain `name.txt` (command mod) or `name.rhai` (script mod): the file name from the catalog becomes a path, so no
-/// folders, no `..`.
-pub fn safe_file(f: &str) -> bool {
-    f.strip_suffix(".txt").or_else(|| f.strip_suffix(".rhai")).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-}
 
 /// A text file over HTTPS with the curl.exe that ships with Windows 10 1803+ (no window, 15 s at most).
 pub fn fetch(url: &str) -> Option<String> {
@@ -110,37 +67,6 @@ pub fn fetch(url: &str) -> Option<String> {
     // -g: no {a,b} / [1-9] globbing; no redirects: both would reach hosts a mod did not declare
     let o = std::process::Command::new(curl).args(["-q", "-fsSLg", "--max-redirs", "0", "--max-time", "15", "--proto", "=https", url]).creation_flags(0x0800_0000).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
-}
-
-/// Raw bytes of a file over HTTPS (curl, no redirects, 120 s at most). None on failure.
-pub fn fetch_bytes(url: &str) -> Option<Vec<u8>> {
-    use std::os::windows::process::CommandExt;
-    let curl = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())).join(r"System32\curl.exe");
-    let o = std::process::Command::new(curl).args(["-q", "-fsSLg", "--max-redirs", "0", "--max-time", "120", "--proto", "=https", url]).creation_flags(0x0800_0000).output().ok()?;
-    o.status.success().then_some(o.stdout)
-}
-
-pub fn catalog() -> Option<Vec<Entry>> {
-    fetch(&format!("{STORE}index.txt")).map(|t| parse_index(&t))
-}
-
-/// The mod files in `folder` the catalog `known` does not list (added by hand, #808), as store rows named after the file.
-pub fn local_in(folder: &std::path::Path, known: &[Entry]) -> Vec<Entry> {
-    let mut v: Vec<Entry> = std::fs::read_dir(folder).into_iter().flatten().flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|f| safe_file(f) && !known.iter().any(|k| k.file.eq_ignore_ascii_case(f)))
-        .map(|f| Entry { name: f.rsplit_once('.').map_or(f.clone(), |(n, _)| n.to_string()), desc: crate::t!("Локальный мод", "Local mod", tw: "本機模組", zh: "本地模组", es: "Mod local", uk: "Локальний мод").to_string(), author: String::new(), file: f })
-        .collect();
-    v.sort_by(|a, b| a.file.cmp(&b.file));
-    v
-}
-
-pub fn local(known: &[Entry]) -> Vec<Entry> {
-    dir().map(|d| local_in(&d, known)).unwrap_or_default()
-}
-
-pub fn installed(file: &str) -> bool {
-    safe_file(file) && dir().is_some_and(|d| d.join(file).is_file())
 }
 
 pub const WIDGETS_FILE: &str = "widgets.txt";
@@ -177,28 +103,6 @@ pub fn write_widgets(text: &str) -> std::io::Result<()> {
     write_widgets_in(dir, text)
 }
 
-/// Saves a mod file into `dir` atomically. A command mod is refused when it has no line a mod can use (a 404 page, a typo);
-/// a script mod is checked by the caller (it compiles it) before this.
-pub fn install_in(dir: &std::path::Path, file: &str, text: &str) -> Result<Vec<Mod>, String> {
-    let mods = parse(text);
-    if !safe_file(file) || (mods.is_empty() && !file.ends_with(".rhai")) {
-        return Err(format!("{file}: not a mod"));
-    }
-    crate::style::write_atomic(dir, file, text).map_err(|e| e.to_string())?;
-    Ok(mods)
-}
-
-/// Saves a downloaded mod into `%APPDATA%\WinRust\mods`.
-pub fn install(file: &str, text: &str) -> Result<Vec<Mod>, String> {
-    let d = dir().ok_or("no APPDATA")?;
-    install_in(&d, file, text)
-}
-
-pub fn remove(file: &str) -> Result<(), String> {
-    let d = dir().filter(|_| safe_file(file)).ok_or("bad name")?;
-    std::fs::remove_file(d.join(file)).map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,44 +121,6 @@ mod tests {
     }
 
     #[test]
-    fn index_lines() {
-        let e = parse_index("# file | name | what\nterminal.txt | Terminal | Win+Shift+T | Lemxy\n../x.txt | Bad | x\nnet.txt|Net\nnoname.txt |\n");
-        let ent = |f: &str, n: &str, d: &str, a: &str| Entry { file: f.into(), name: n.into(), desc: d.into(), author: a.into() };
-        assert_eq!(e, vec![ent("terminal.txt", "Terminal", "Win+Shift+T", "Lemxy"), ent("net.txt", "Net", "", "")]);
-        assert!(!safe_file("a/b.txt") && !safe_file(".txt") && !safe_file("a.exe"));
-        assert!(safe_file("date-stamp.rhai") && !safe_file(".rhai"));
-    }
-
-    /// The repository's catalog: every mod file is listed, every listed file exists and is a real mod (checked on every PR).
-    #[test]
-    fn repo_catalog_matches_files() {
-        let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../mods");
-        let idx = parse_index(&std::fs::read_to_string(d.join("index.txt")).unwrap());
-        let mut files: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| (n.ends_with(".txt") || n.ends_with(".rhai")) && n != "index.txt" && n != "verified.txt").collect();
-        files.sort();
-        let mut listed: Vec<String> = idx.iter().map(|e| e.file.clone()).collect();
-        listed.sort();
-        assert_eq!(files, listed, "mods/index.txt must list exactly the mod files");
-        for f in files.iter().filter(|f| f.ends_with(".txt")) {
-            assert!(!parse(&std::fs::read_to_string(d.join(f)).unwrap()).is_empty(), "{f} has no hotkey / command / startup line");
-        }
-    }
-
-    #[test]
-    fn a_mod_added_by_hand_gets_a_row() {
-        let d = std::env::temp_dir().join(format!("winrust-local-mods-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        for f in ["mine.txt", "Listed.rhai", "notes.md", "bad name.txt"] {
-            std::fs::write(d.join(f), "x").unwrap();
-        }
-        let known = [Entry { file: "listed.rhai".into(), ..Default::default() }];
-        let rows = local_in(&d, &known);
-        std::fs::remove_dir_all(&d).unwrap();
-        assert_eq!(rows.iter().map(|e| (e.file.as_str(), e.name.as_str())).collect::<Vec<_>>(), [("mine.txt", "mine")]);
-    }
-
-    #[test]
     fn widgets_format_and_parse_enforce_caps_and_skip_blanks() {
         let items = ["", "   ", "\n  first  \nsecond", "  CPU 5%  ", "line1\nline2", "3", "4", "5", "6", "7"];
         let formatted = format_widgets(items);
@@ -266,18 +132,9 @@ mod tests {
     }
 
     #[test]
-    fn install_and_write_widgets_are_atomic_and_reject_bad_mods() {
-        let d = std::env::temp_dir().join(format!("winrust-mods-publish-{}", std::process::id()));
+    fn widgets_are_written_atomically() {
+        let d = std::env::temp_dir().join(format!("winrust-widgets-publish-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        assert!(install_in(&d, "../evil.txt", "command A = b.exe").is_err());
-        assert!(install_in(&d, "empty.txt", "# no commands\n").is_err());
-        let first = install_in(&d, "quick.txt", "command One = one.exe\n").unwrap();
-        assert_eq!(first.len(), 1);
-        let second = install_in(&d, "quick.txt", "command Two = two.exe\n").unwrap();
-        assert_eq!(second.len(), 1);
-        assert_eq!(std::fs::read_to_string(d.join("quick.txt")).unwrap(), "command Two = two.exe\n");
-        assert!(install_in(&d, "script.rhai", "// valid").is_ok());
-
         write_widgets_in(&d, "CPU 5%\n").unwrap();
         write_widgets_in(&d, "RAM 40%\n").unwrap();
         assert_eq!(parse_widgets(&std::fs::read_to_string(d.join(WIDGETS_FILE)).unwrap()), vec!["RAM 40%"]);

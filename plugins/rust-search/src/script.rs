@@ -236,45 +236,6 @@ pub fn header<'a>(src: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// What "New mod" in the store writes: a working mod that shows every kind of block, ready to edit.
-pub const TEMPLATE: &str = r#"// name: My mod
-// author: your-github-name
-// description: what it does, in one short line
-// permissions: clipboard
-//
-// Permissions you can add: clipboard, windows, system, keyboard, net:api.example.com
-// Docs: https://github.com/HuhDept/WinRust/blob/main/mods/README.md
-// Save the file and open the search card (Alt+Space): the mod reloads. print(...) goes to the mod's log.
-
-hotkey "Win+Shift+D" {
-    copy(now())
-    say(`Copied ${now()}`)
-}
-
-command "Hello from my mod" {
-    say("It works!")
-}
-
-// every 30.min {
-//     say("Time to stretch")
-// }
-
-// at "09:00" { open("https://calendar.google.com") }
-
-// widget "Clock" 1.min { time() }
-
-// search q {
-//     if q.starts_with("hi ") { [`Hello, ${q.sub_string(3)}!`] }
-// }
-
-// on window_opened(w) {          // needs: windows
-//     if w.app == "Telegram" { w.snap("right") }
-// }
-
-// expand ";mail" { "me@example.com" }   // needs: keyboard
-"#;
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -536,7 +497,7 @@ mod tests {
 
     #[test]
     fn open_blocks_url_exfiltration_without_net_permission() {
-        // No sensitive permissions: benign web links (like mods/rusty-lyrics.rhai) still work.
+        // No sensitive permissions: benign web links still work.
         let (s, h) = run("command \"web\" { open(\"https://github.com/Mindus1/rusty-lyrics/releases/latest\") }");
         let s = s.unwrap();
         assert!(s.call(&s.commands[0].1, ()).unwrap().as_bool().unwrap());
@@ -705,15 +666,12 @@ command "valid" {
     }
 
     #[test]
-    fn template_loads() {
-        let s = check(TEMPLATE).unwrap();
-        assert_eq!((s.hotkeys.len(), s.commands.len()), (1, 1));
-        assert_eq!(header(TEMPLATE, "name"), Some("My mod"));
+    fn a_bom_is_skipped() {
         assert_eq!(header("\u{FEFF}// name: X", "name"), Some("X"), "a BOM");
         assert!(check("\u{FEFF}// name: X\ncommand \"a\" { 1 }").is_ok());
     }
 
-    /// Every script mod in the repository's store folder loads (checked on every PR).
+    /// Every example in the repository's mods folder loads (checked on every PR).
     #[test]
     fn repo_scripts_load() {
         let d = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods");

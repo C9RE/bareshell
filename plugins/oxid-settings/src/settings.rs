@@ -194,11 +194,6 @@ impl Glass {
                             cfg.recent = [0, 4, 6, 8][pick];
                         });
                         ui.caption(if cfg.recent == 0 { t!("Список идёт по алфавиту.", "The list runs from A to Z.", zh: "按字母顺序显示应用。", es: "La lista va de la A a la Z.", tw: "清單會依字母順序排列。", uk: "Список іде за абеткою.") } else { t!("Сначала идут недавно установленные приложения (пока вы их не откроете), затем последние открытые. Остальные по алфавиту.", "Apps you just installed lead the list until you open them, then the ones you used last. The rest follows from A to Z.", zh: "尚未打开过的新安装应用排在最前，其次是最近使用的应用，其余应用按字母顺序排列。", es: "Las aplicaciones recién instaladas encabezan la lista hasta que las abre; luego, las usadas por última vez. El resto sigue de la A a la Z.", tw: "剛安裝的應用程式會排在最前面（直到開啟為止），其次是最近使用的項目，其餘則依字母順序排列。", uk: "Спочатку йдуть нещодавно встановлені програми (поки ви їх не відкриєте), далі — останні відкриті. Решта — за абеткою.") });
-                        ui.separator();
-                        SettingsRow::new(t!("Магазин модов", "Mod store", zh: "模组商店", es: "Tienda de mods", tw: "模組商店", uk: "Магазин модів")).icon(Icon::Download, Color::PURPLE).show(ui, |ui| {
-                            ui.add(Toggle::new(&mut cfg.store));
-                        });
-                        ui.caption(t!("Строка магазина модов Bareshell вверху меню Пуск. Требует поиск Bareshell.", "A row for Bareshell's mod store at the top of Start. It needs Bareshell's search.", zh: "在开始菜单顶部显示一行 Bareshell 模组商店入口。需要安装 Bareshell 搜索。", es: "Una fila para la tienda de mods de Bareshell en la parte superior de Inicio. Necesita la búsqueda de Bareshell.", tw: "在「開始」頂端顯示 Bareshell 模組商店列。需搭配 Bareshell 搜尋使用。", uk: "Рядок крамниці модів Bareshell угорі меню «Пуск». Потребує пошуку Bareshell."));
                     });
                     section(ui, t!("Боковой список", "Side list", zh: "侧边栏", es: "Lista lateral", tw: "側邊清單", uk: "Бічний список"), |ui| {
                         ui.spacing = 4.0;

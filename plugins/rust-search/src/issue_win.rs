@@ -46,7 +46,6 @@ pub unsafe fn open(main: HWND) {
     let wa = mi.rcWork;
     let sc = ss(|s| s.scale);
     let sc = if sc == 0.0 { 
-        // compute scale like store_win
         let dc = GetDC(null_mut()); let dpi = GetDeviceCaps(dc, 88 /*LOGPIXELSX*/); ReleaseDC(null_mut(), dc);
         (dpi as f32 / 96.0).max(0.5)
     } else { sc };
@@ -120,14 +119,14 @@ unsafe fn click(h: HWND, hit: Option<Hit>) {
             let title = get_edit(EDIT_TITLE.load(std::sync::atomic::Ordering::Relaxed) as HWND);
             let desc = get_edit(EDIT_DESC.load(std::sync::atomic::Ordering::Relaxed) as HWND);
             if typ == 3 {
-                let _ = winrust_common::store::open_in_browser(&winrust_common::store::advisory_url(winrust_common::project::REPO));
+                let _ = winrust_common::issue::open_in_browser(&winrust_common::issue::advisory_url(winrust_common::project::REPO));
                 let _ = DestroyWindow(h); return;
             }
             let version = winrust_common::install::installed_version().unwrap_or_else(|| "unknown".to_string());
-            let body = winrust_common::store::issue_tool_body(kind, &desc, &version, winrust_common::windows_build(), None);
+            let body = winrust_common::issue::issue_tool_body(kind, &desc, &version, winrust_common::windows_build(), None);
             let t = if title.is_empty() { tf!("{kind}: сообщение из Bareshell", "{kind} from Bareshell", ja: "Bareshell からの {kind}", pt: "{kind} da Bareshell", zh: "来自 Bareshell 的{kind}", cs: "{kind} z Bareshell", es: "{kind} de Bareshell", de: "{kind} aus Bareshell", fr: "{kind} depuis Bareshell", tr: "Bareshell’tan {kind}", tw: "來自 Bareshell 的{kind}", ko: "Bareshell에서 보낸 {kind}", uk: "{kind} з Bareshell") } else { title };
-            let url = winrust_common::store::issue_url(winrust_common::project::REPO, &t, &body);
-            let _ = winrust_common::store::open_in_browser(&url);
+            let url = winrust_common::issue::issue_url(winrust_common::project::REPO, &t, &body);
+            let _ = winrust_common::issue::open_in_browser(&url);
             let _ = DestroyWindow(h);
         }
         _ => {}
