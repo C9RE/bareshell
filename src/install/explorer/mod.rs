@@ -7,6 +7,7 @@ use windows_sys::Win32::System::Registry::{
 
 mod dword_snapshot;
 mod guests;
+mod shell_value;
 mod service_control;
 mod service_state;
 use dword_snapshot::{Dword, backup_and_set, restore};
@@ -231,9 +232,14 @@ pub(crate) fn rx_uninstall() -> Result<(), String> {
     }
     let service_restore = restore_service_trim();
     // Windows may restart its shell again; our hooks off; then the shell back, unelevated, only if none is running
-    if !AUTO_RESTART_SHELL.restore(trim_read, trim_write, remove_dword)? && rx_dir().join("rust-explorer.exe").is_file() {
-        WARN.lock().unwrap().push(MISSING_AUTO_RESTART_BACKUP.get().into());
+    match AUTO_RESTART_SHELL.restore(trim_read, trim_write, remove_dword) {
+        Ok(false) if rx_dir().join("rust-explorer.exe").is_file() => WARN.lock().unwrap().push(MISSING_AUTO_RESTART_BACKUP.get().into()),
+        Ok(_) => {}
+        // A PC that refuses this write must still get Explorer back: stopping here made the removal impossible (WinRust #4541).
+        // All it costs is that Windows does not restart a crashed Explorer by itself.
+        Err(e) => WARN.lock().unwrap().push(e),
     }
+    shell_value::clear_shell_values();
     let saved_sid = winrust_common::reg::get_text(RX_STATE, RX_USER_SID);
     let exports = export_sids();
     let mut has_backup = false;

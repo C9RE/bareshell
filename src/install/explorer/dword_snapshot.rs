@@ -49,7 +49,11 @@ impl<'a> OptionalDwordBackup<'a> {
         write: impl Fn(Dword<'a>, u32) -> Result<(), String>,
         remove: impl Fn(Dword<'a>) -> Result<(), String>,
     ) -> Result<bool, String> {
+        let now = read(self.target);
         match self.load(read)? {
+            // already as it was: some PCs refuse every write to this key
+            Some(OriginalDword::Present(old)) if now == Ok(Some(old)) => {}
+            Some(OriginalDword::Absent) if now == Ok(None) => {}
             Some(OriginalDword::Present(old)) => write(self.target, old)?,
             Some(OriginalDword::Absent) => remove(self.target)?,
             None => return Ok(false),

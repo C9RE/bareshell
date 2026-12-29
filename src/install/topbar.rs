@@ -57,7 +57,8 @@ pub(crate) fn shells_run(script: &str) -> Result<(), String> {
 }
 
 pub(crate) fn bar_install() -> Result<(), String> {
-    with_payload(&["topbar.exe", "rs-du.exe", "reshell.exe", "oxid-settings.exe"], |d| {
+    let had = bar_dir().join("topbar.exe").is_file();
+    let r = with_payload(&["topbar.exe", "rs-du.exe", "reshell.exe", "oxid-settings.exe"], |d| {
         fs::create_dir_all(bar_dir()).map_err(|e| e.to_string())?;
         let _ = run("taskkill", &["/f", "/im", "oxid-settings.exe"]);
         put(&d.join("oxid-settings.exe"), &bar_dir().join("oxid-settings.exe"))?;
@@ -88,7 +89,13 @@ pub(crate) fn bar_install() -> Result<(), String> {
         }
         soft(t!("профиль PowerShell не записан", "PowerShell profile was not written", ja: "PowerShell プロファイルを書き込めませんでした", pt: "o perfil do PowerShell não foi gravado", zh: "PowerShell 配置文件未写入", es: "no se escribió el perfil de PowerShell", de: "Das PowerShell-Profil wurde nicht geschrieben", fr: "le profil PowerShell n’a pas été écrit", tr: "PowerShell profili yazılamadı", tw: "未寫入 PowerShell 設定檔", uk: "профіль PowerShell не записано"), profile_install()); // a shell nicety, must not fail the bar install
         Ok(())
-    })
+    });
+    // An update that stopped halfway (disk full, an antivirus) has already closed the bar, and a bar closed that way does not
+    // give the Windows taskbar back: the installed one starts again, or there is no taskbar until the next sign-in.
+    if r.is_err() && had && bar_dir().join("topbar.exe").is_file() && crate::task::run("topbar").is_err() {
+        let _ = winrust_common::launch::program(&bar_dir().join("topbar.exe").to_string_lossy());
+    }
+    r
 }
 
 /// The bar hid the Windows taskbar and the mode the user had is still written down.

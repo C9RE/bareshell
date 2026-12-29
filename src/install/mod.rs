@@ -110,10 +110,25 @@ pub(crate) fn disk_payload() -> Option<PathBuf> {
 /// Set while the updater puts a component back: the files kept from before the update, instead of the ones carried here.
 pub(crate) static PAYLOAD_FROM: Mutex<Option<PathBuf>> = Mutex::new(None);
 
+const PAYLOAD_TMP: &str = "plugin-launcher-tmp-";
+
+/// The folders of installs that were cut off (a killed installer, a power failure). One still at work has its programs open or
+/// is this process: a folder is only taken when it is older than a day.
+fn sweep_payloads(dir: &Path) {
+    let old = |e: &fs::DirEntry| e.metadata().is_ok_and(|m| m.is_dir() && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() > 86400)));
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.strip_prefix(PAYLOAD_TMP).is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) && old(&e) {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 /// Unpacks the `need`ed bundled plugins, runs `f` on them, deletes them. The folder is under Program Files (admin-only writable),
 /// not %TEMP%: a user-level process must not be able to swap an exe that is about to be installed as a SYSTEM task.
 pub(crate) fn with_payload<T>(need: &[&str], f: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    let d = program_files().join(format!("plugin-launcher-tmp-{}", std::process::id()));
+    sweep_payloads(&program_files());
+    let d = program_files().join(format!("{PAYLOAD_TMP}{}", std::process::id()));
     fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let disk = PAYLOAD_FROM.lock().unwrap().clone().or_else(disk_payload);
     let unpack = |n: &&str| -> Result<(), String> {

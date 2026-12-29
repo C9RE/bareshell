@@ -50,7 +50,13 @@ impl Journal {
     fn entries(&self) -> Result<Vec<Entry>, String> {
         let path = self.0.display();
         let text = fs::read_to_string(&self.0).map_err(|e| format!("{path}: {e}"))?;
-        i18n::journal::parse_all(&text)
+        // A last line without its end was cut off while it was written, and a change is made only after its line is whole:
+        // there is nothing to undo for it. Left in, it would block every later change and the removal for good.
+        let whole = text.rfind('\n').map_or(0, |i| i + 1);
+        if whole < text.len() {
+            fs::OpenOptions::new().write(true).open(&self.0).and_then(|f| { f.set_len(whole as u64)?; f.sync_all() }).map_err(|e| format!("{path}: {e}"))?;
+        }
+        i18n::journal::parse_all(&text[..whole])
             .map_err(|line| tf!("{path}: повреждена строка журнала {line}", "{path}: invalid journal record on line {line}", ja: "{path}: {line} 行目のジャーナル レコードが無効です", pt: "{path}: registro de diário inválido na linha {line}", zh: "{path}：第 {line} 行的日志记录无效", es: "{path}: registro del diario no válido en la línea {line}", de: "{path}: ungültiger Journaleintrag in Zeile {line}", fr: "{path} : enregistrement de journal invalide à la ligne {line}", tr: "{path}: {line} satırında geçersiz günlük kaydı", tw: "{path}：第 {line} 行的異動日誌記錄無效", uk: "{path}: пошкоджений рядок журналу {line}"))
     }
 
@@ -112,5 +118,23 @@ fn restore(e: &Entry) -> Result<(), String> {
             Ok(())
         }),
         Entry::Svc { name, mode } => service::restored(name, mode, i18n::svc::set_start_err(name, mode)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_cut_off_by_a_power_failure_does_not_block_the_journal() {
+        let p = env::temp_dir().join(format!("winrust-journal-{}.txt", std::process::id()));
+        fs::write(&p, "svc|S|auto\nreg|K|V|REG_SZ|part").unwrap();
+        let j = Journal(p.clone());
+        assert_eq!(j.entries().unwrap().len(), 1);
+        j.record(Entry::Svc { name: "T".into(), mode: "auto".into() }).unwrap();
+        assert_eq!(fs::read_to_string(&p).unwrap(), "svc|S|auto\nsvc|T|auto\n");
+        fs::write(&p, "garbage\nsvc|S|auto\n").unwrap();
+        assert!(j.entries().is_err(), "a damaged whole line still stops everything");
+        fs::remove_file(&p).unwrap();
     }
 }
