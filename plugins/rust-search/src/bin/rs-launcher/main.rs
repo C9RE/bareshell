@@ -78,6 +78,7 @@ mod mods;
 mod purge;
 mod render;
 mod render_purge;
+mod start_pins;
 mod state;
 mod wndproc;
 use format::*;
@@ -91,6 +92,7 @@ use mods::*;
 use purge::*;
 use render::*;
 use render_purge::*;
+use start_pins::*;
 use state::*;
 use wndproc::*;
 
