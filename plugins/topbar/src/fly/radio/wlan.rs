@@ -115,12 +115,16 @@ pub(in crate::fly) unsafe fn apply_networks(n: NetworkSnapshot) {
             NOTE.set(String::new());
         } else if now_ms().saturating_sub(t0) > 25_000 {
             CONNECTING.set(None);
-            NOTE.set(tf!("Не удалось подключиться к «{ssid}»", "Could not connect to “{ssid}”", ja: "「{ssid}」に接続できませんでした", pt: "Não foi possível conectar a “{ssid}”", zh: "无法连接到“{ssid}”", es: "No se pudo conectar a «{ssid}»", de: "Verbindung mit „{ssid}“ nicht möglich", fr: "Impossible de se connecter à « {ssid} »", tr: "\"{ssid}\" ağına bağlanılamadı", tw: "無法連線至「{ssid}」", uk: "Не вдалося підключитися до «{ssid}»"));
+            NOTE.set(not_connected(&ssid));
         }
     }
 }
 
-pub(in crate::fly) unsafe fn start_connecting(ssid: &str, g: &windows_sys::core::GUID) {
+fn not_connected(ssid: &str) -> String {
+    tf!("Не удалось подключиться к «{ssid}»", "Could not connect to “{ssid}”", ja: "「{ssid}」に接続できませんでした", pt: "Não foi possível conectar a “{ssid}”", zh: "无法连接到“{ssid}”", es: "No se pudo conectar a «{ssid}»", de: "Verbindung mit „{ssid}“ nicht möglich", fr: "Impossible de se connecter à « {ssid} »", tr: "\"{ssid}\" ağına bağlanılamadı", tw: "無法連線至「{ssid}」", uk: "Не вдалося підключитися до «{ssid}»")
+}
+
+unsafe fn start_connecting(ssid: &str, g: &windows_sys::core::GUID) {
     CONNECTING.set(Some((ssid.to_string(), now_ms(), *g)));
     NOTE.set(String::new());
     networks_changed();
@@ -136,12 +140,21 @@ pub(in crate::fly) unsafe fn forget(ssid: &str) {
     networks_changed();
 }
 
-pub(in crate::fly) unsafe fn wifi_connect(profile: &str, g: &windows_sys::core::GUID) {
+/// Asks Windows to join `ssid` by its saved `profile`. A refusal (adapter off, profile gone) is said at once: the joining
+/// animation would only end in the same words 25 s later.
+pub(in crate::fly) unsafe fn wifi_connect(profile: &str, ssid: &str, g: &windows_sys::core::GUID) {
     let p = wide(profile);
-    with_iface(g, |h, g| {
+    let asked = with_iface(g, |h, g| {
         let params = WLAN_CONNECTION_PARAMETERS { wlanConnectionMode: wlan_connection_mode_profile, strProfile: p.as_ptr(), pDot11Ssid: null_mut(), pDesiredBssidList: null_mut(), dot11BssType: dot11_BSS_type_any, dwFlags: 0 };
-        WlanConnect(h, g, &params, null());
+        WlanConnect(h, g, &params, null()) == 0
     });
+    if asked == Some(true) {
+        start_connecting(ssid, g);
+    } else {
+        CONNECTING.set(None);
+        NOTE.set(not_connected(ssid));
+        networks_changed();
+    }
 }
 
 fn esc(s: &str) -> String {
@@ -178,8 +191,7 @@ pub(in crate::fly) unsafe fn wifi_join(n: &Net, pass: &str, g: &windows_sys::cor
     let overwrite = n.can_reenter_password(g);
     let ok = with_iface(g, |h, g| WlanSetProfile(h, g, 0, x.as_ptr(), null(), overwrite.into(), null_mut(), &mut reason) == 0).unwrap_or(false);
     if ok {
-        wifi_connect(&n.ssid, g);
-        start_connecting(&n.ssid, g);
+        wifi_connect(&n.ssid, &n.ssid, g);
     } else {
         NOTE.set(t!("Не удалось сохранить сеть (неверный формат пароля?)", "Could not save the network (wrong password format?)", ja: "ネットワークを保存できませんでした (パスワードの形式が違いませんか?)", pt: "Não foi possível salvar a rede (formato de senha errado?)", zh: "无法保存网络（密码格式有误？）", es: "No se pudo guardar la red (¿formato de contraseña incorrecto?)", de: "Das Netzwerk konnte nicht gespeichert werden (falsches Kennwortformat?)", fr: "Impossible d’enregistrer le réseau (format de mot de passe incorrect ?)", tr: "Ağ kaydedilemedi (parola biçimi yanlış olabilir mi?)", tw: "無法儲存網路（密碼格式錯誤？）", uk: "Не вдалося зберегти мережу (неправильний формат пароля?)").into());
     }
