@@ -158,22 +158,40 @@ pub(super) fn profile_on(id: Id, donors: &[u32]) -> Result<String, String> {
     Ok(tf!("остановлено служб: {stopped}, закрыто процессов: {closed}", "{stopped} services stopped, {closed} processes closed", ja: "{stopped} 個のサービスを停止、{closed} 個のプロセスを終了しました", pt: "{stopped} serviços parados, {closed} processos fechados", zh: "已停止 {stopped} 个服务，关闭 {closed} 个进程", es: "{stopped} servicios detenidos, {closed} procesos cerrados", de: "{stopped} Dienste beendet, {closed} Prozesse geschlossen", fr: "{stopped} services arrêtés, {closed} processus fermés", tr: "{stopped} hizmet durduruldu, {closed} işlem kapatıldı", tw: "已停止 {stopped} 項服務，關閉 {closed} 個處理程序", uk: "зупинено служб: {stopped}, закрито процесів: {closed}"))
 }
 
+/// The program an undo line starts: the path between its first quotes.
+fn run_exe(line: &str) -> Option<&str> { line.strip_prefix('"')?.split('"').next() }
+
 pub(super) fn profile_off(donors: &[u32]) -> Result<String, String> {
-    let f = profile_file();
-    let Some((_, svcs, runs)) = read_profile() else {
-        return Ok(t!("профиль не был включён", "no profile was on", ja: "オンのプロファイルはありませんでした", pt: "nenhum perfil estava ligado", zh: "当时没有启用任何配置", es: "no había ningún perfil activo", de: "kein Profil war aktiv", fr: "aucun profil n’était activé", tr: "açık profil yoktu", tw: "目前未啟用任何設定檔", uk: "жоден профіль не був увімкнений").into());
-    };
-    let started = svcs.iter().filter(|s| sys::service_ctl(s, true).is_ok()).count();
-    let mut launched = 0;
-    for r in &runs {
-        if sys::run_unelevated(donors, r) {
-            launched += 1;
-        } else if let Some(exe) = r.strip_prefix('"').and_then(|x| x.split('"').next()) {
-            // без донора: программа запускается с обычными правами, но без аргументов
-            launched += winrust_common::launch::program(exe) as usize;
-        }
-    }
-    fs::remove_file(&f).map_err(|e| e.to_string())?;
-    Ok(tf!("запущено служб: {started}, программ: {launched}", "{started} services and {launched} programs started again", ja: "{started} 個のサービスと {launched} 個のプログラムを再び起動しました", pt: "{started} serviços e {launched} programas iniciados de novo", zh: "已重新启动 {started} 个服务和 {launched} 个程序", es: "{started} servicios y {launched} programas iniciados de nuevo", de: "{started} Dienste und {launched} Programme wieder gestartet", fr: "{started} services et {launched} programmes redémarrés", tr: "{started} hizmet ve {launched} program yeniden başlatıldı", tw: "已重新啟動 {started} 項服務與 {launched} 個程式", uk: "запущено служб: {started}, програм: {launched}"))
+    profile_off_with(&profile_file(), read_profile(), |s| sys::service_ctl(s, true), |r| {
+        // без донора: программа запускается с обычными правами, но без аргументов
+        sys::run_unelevated(donors, r) || run_exe(r).is_some_and(winrust_common::launch::program)
+    })
 }
 
+/// What did not start stays in the undo file for the next try. A service that is removed or switched off, or a program
+/// that is gone, can never start: waiting for it would keep the profile on for good.
+pub(super) fn profile_off_with(f: &Path, saved: Option<(Id, Vec<String>, Vec<String>)>, mut service: impl FnMut(&str) -> Result<(), u32>, mut program: impl FnMut(&str) -> bool) -> Result<String, String> {
+    use windows_sys::Win32::Foundation::{ERROR_SERVICE_ALREADY_RUNNING, ERROR_SERVICE_DISABLED, ERROR_SERVICE_DOES_NOT_EXIST};
+    let Some((id, svcs, runs)) = saved else {
+        return Ok(t!("профиль не был включён", "no profile was on", ja: "オンのプロファイルはありませんでした", pt: "nenhum perfil estava ligado", zh: "当时没有启用任何配置", es: "no había ningún perfil activo", de: "kein Profil war aktiv", fr: "aucun profil n’était activé", tr: "açık profil yoktu", tw: "目前未啟用任何設定檔", uk: "жоден профіль не був увімкнений").into());
+    };
+    let (mut started, mut launched) = (0, 0);
+    let (mut services, mut programs) = (vec![], vec![]);
+    for s in &svcs {
+        match service(s) {
+            Ok(()) => started += 1,
+            Err(ERROR_SERVICE_ALREADY_RUNNING | ERROR_SERVICE_DISABLED | ERROR_SERVICE_DOES_NOT_EXIST) => {}
+            Err(_) => services.push(s.as_str()),
+        }
+    }
+    for r in runs {
+        if program(&r) { launched += 1; } else if run_exe(&r).is_some_and(|e| Path::new(e).is_file()) { programs.push(r); }
+    }
+    if !services.is_empty() || !programs.is_empty() {
+        let (fs, fa) = (services.len(), programs.len());
+        crate::store::replace(f, &profile_text(id, &services, &programs)).map_err(|e| e.to_string())?;
+        return Err(tf!("не удалось запустить служб: {fs}, программ: {fa} (оставлены для повтора)", "failed to start {fs} services and {fa} programs (kept to retry)", ja: "{fs} 個のサービスと {fa} 個のプログラムを再起動できませんでした (再試行のため保持)", pt: "falha ao iniciar {fs} serviços e {fa} programas (mantidos para tentar de novo)", zh: "{fs} 个服务和 {fa} 个程序未能重新启动（已保留以便重试）", es: "no se pudieron iniciar {fs} servicios y {fa} programas (se conservan para reintentar)", de: "{fs} Dienste und {fa} Programme konnten nicht gestartet werden (für erneuten Versuch behalten)", fr: "impossible de démarrer {fs} services et {fa} programmes (conservés pour réessayer)", tr: "{fs} hizmet ve {fa} program başlatılamadı (yeniden denemek için saklandı)", tw: "{fs} 項服務與 {fa} 個程式無法重新啟動（已保留以便重試）", uk: "не вдалося запустити служб: {fs}, програм: {fa} (залишено для повтору)"));
+    }
+    fs::remove_file(f).map_err(|e| e.to_string())?;
+    Ok(tf!("запущено служб: {started}, программ: {launched}", "{started} services and {launched} programs started again", ja: "{started} 個のサービスと {launched} 個のプログラムを再び起動しました", pt: "{started} serviços e {launched} programas iniciados de novo", zh: "已重新启动 {started} 个服务和 {launched} 个程序", es: "{started} servicios y {launched} programas iniciados de nuevo", de: "{started} Dienste und {launched} Programme wieder gestartet", fr: "{started} services et {launched} programmes redémarrés", tr: "{started} hizmet ve {launched} program yeniden başlatıldı", tw: "已重新啟動 {started} 項服務與 {launched} 個程式", uk: "запущено служб: {started}, програм: {launched}"))
+}

@@ -25,6 +25,8 @@ pub const CAP: usize = 60; // точек на графиках (≈ минута
 /// Считается по времени, а не по замерам, чтобы частота обновления не меняла окно усреднения.
 pub(super) const EMA_SECS: f64 = 15.0;
 pub const CRITICAL: [&str; 8] = ["system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe"];
+/// Not to be frozen either: without them the picture, the sign-in or half the services stand still, the task manager included.
+pub const NEVER_SUSPEND: [&str; 3] = ["dwm.exe", "svchost.exe", "lsaiso.exe"];
 
 #[derive(Clone)]
 pub struct Proc {

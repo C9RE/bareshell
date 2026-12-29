@@ -192,6 +192,16 @@ pub fn process_user(pid: u32) -> Option<String> {
     .flatten()
 }
 
+/// Windows stops with a blue screen when this process ends: it says so itself, whatever the process is called.
+pub fn is_critical(pid: u32) -> bool {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn IsProcessCritical(h: HANDLE, critical: *mut i32) -> i32;
+    }
+    let mut critical = 0;
+    with_proc(pid, PROCESS_QUERY_LIMITED_INFORMATION, |h| unsafe { IsProcessCritical(h, &mut critical) }).is_some_and(|ok| ok != 0) && critical != 0
+}
+
 /// Завершает процесс (TerminateProcess).
 pub fn kill(pid: u32) -> bool {
     use winapi::um::{processthreadsapi::TerminateProcess, winnt::PROCESS_TERMINATE};

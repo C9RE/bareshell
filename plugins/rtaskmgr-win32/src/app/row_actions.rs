@@ -12,7 +12,8 @@ impl App {
         if matches!(act, Act::EndTask | Act::EndTree | Act::Suspend(true)) {
             let d = self.data.borrow();
             let total = pids.len();
-            filter_non_critical(&d.procs, &mut pids);
+            filter_non_critical(&d.procs, &mut pids, matches!(act, Act::Suspend(_)));
+            pids.retain(|&p| !sys::is_critical(p));
             if pids.len() < total {
                 drop(d);
                 self.toast(t!("Критичные системные процессы (csrss, lsass, smss и т.п.) защищены и пропущены", "Critical system processes (csrss, lsass, smss, etc.) are protected and skipped", ja: "重要なシステム プロセス (csrss、lsass、smss など) は保護されているためスキップされます", pt: "Processos críticos do sistema (csrss, lsass, smss etc.) são protegidos e ignorados", zh: "关键系统进程（csrss、lsass、smss 等）受保护，将被跳过", es: "Los procesos críticos del sistema (csrss, lsass, smss, etc.) están protegidos y se omiten", de: "Kritische Systemprozesse (csrss, lsass, smss usw.) sind geschützt und werden übersprungen", fr: "Les processus système critiques (csrss, lsass, smss, etc.) sont protégés et ignorés", tr: "Kritik sistem işlemleri (csrss, lsass, smss vb.) korunur ve atlanır", tw: "關鍵系統處理程序（csrss、lsass、smss 等）受到保護，已予略過", uk: "Критичні системні процеси (csrss, lsass, smss тощо) захищено та пропущено"));
@@ -21,8 +22,11 @@ impl App {
                 }
             }
         }
+        // the tree as it is now: the question names every process that ends, not only the selected ones
+        let all = if act == Act::EndTree { tree_pids(&self.data.borrow().procs, &pids) } else { vec![] };
+        let all: Vec<u32> = all.into_iter().filter(|&p| !sys::is_critical(p)).collect();
         let ask = self.data.borrow().cfg.ask_end;
-        if ask && (act == Act::EndTask && pids.len() > 1 || act == Act::EndTree) && !self.confirm(&tf!("Завершить процессов: {} (для дерева — вместе с потомками)?", "End {} processes (for a tree, together with their children)?", ja: "{} 個のプロセスを終了しますか (ツリーの場合は子プロセスも含む)?", pt: "Finalizar {} processos (no caso de árvore, junto com os filhos)?", zh: "结束 {} 个进程（若是进程树，将连同子进程一起结束）？", es: "¿Finalizar {} procesos (en un árbol, junto con sus procesos hijos)?", de: "{} Prozesse beenden (bei einer Struktur zusammen mit ihren untergeordneten Prozessen)?", fr: "Terminer {} processus (avec leurs enfants pour une arborescence) ?", tr: "{} işlem sonlandırılsın mı (ağaçsa alt işlemleriyle birlikte)?", tw: "確定要結束 {} 個處理程序（若為樹狀目錄，將連同子處理程序一併結束）？", uk: "Завершити процесів: {} (для дерева — разом із дочірніми)?", pids.len())) {
+        if ask && (act == Act::EndTask && pids.len() > 1 || act == Act::EndTree) && !self.confirm(&tf!("Завершить процессов: {} (для дерева — вместе с потомками)?", "End {} processes (for a tree, together with their children)?", ja: "{} 個のプロセスを終了しますか (ツリーの場合は子プロセスも含む)?", pt: "Finalizar {} processos (no caso de árvore, junto com os filhos)?", zh: "结束 {} 个进程（若是进程树，将连同子进程一起结束）？", es: "¿Finalizar {} procesos (en un árbol, junto con sus procesos hijos)?", de: "{} Prozesse beenden (bei einer Struktur zusammen mit ihren untergeordneten Prozessen)?", fr: "Terminer {} processus (avec leurs enfants pour une arborescence) ?", tr: "{} işlem sonlandırılsın mı (ağaçsa alt işlemleriyle birlikte)?", tw: "確定要結束 {} 個處理程序（若為樹狀目錄，將連同子處理程序一併結束）？", uk: "Завершити процесів: {} (для дерева — разом із дочірніми)?", pids.len().max(all.len()))) {
             return;
         }
         let report = |what: &str, ok: usize| {
@@ -44,7 +48,6 @@ impl App {
             }
             Act::EndTree => {
                 let d = self.data.borrow();
-                let all = tree_pids(&d.procs, &pids);
                 let src = d.src();
                 let ok = all.iter().filter(|&&p| src.sys.process(sysinfo::Pid::from_u32(p)).is_some_and(|x| x.kill())).count();
                 drop(src);
@@ -192,8 +195,11 @@ impl App {
 
 }
 
-pub(super) fn filter_non_critical(procs: &[Proc], pids: &mut Vec<u32>) {
-    pids.retain(|&p| procs.iter().find(|x| x.pid == p).is_none_or(|x| !CRITICAL.contains(&x.name.to_lowercase().as_str())));
+pub(super) fn filter_non_critical(procs: &[Proc], pids: &mut Vec<u32>, suspend: bool) {
+    pids.retain(|&p| procs.iter().find(|x| x.pid == p).is_none_or(|x| {
+        let name = x.name.to_lowercase();
+        !CRITICAL.contains(&name.as_str()) && !(suspend && NEVER_SUSPEND.contains(&name.as_str()))
+    }));
 }
 
 pub(super) fn tree_pids(procs: &[Proc], roots: &[u32]) -> Vec<u32> {

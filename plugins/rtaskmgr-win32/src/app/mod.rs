@@ -390,10 +390,12 @@ mod tests {
             mem: 0, commit: 0, disk: 0.0, net: 0.0, gpu: 0.0,
             reasons: vec![], title: None, user: String::new(),
         };
-        let procs = vec![proc(1, "CSRSS.EXE"), proc(2, "lsass.exe"), proc(3, "notepad.exe")];
-        let mut pids = vec![1, 2, 3, 99];
-        row_actions::filter_non_critical(&procs, &mut pids);
-        assert_eq!(pids, vec![3, 99]);
+        let procs = vec![proc(1, "CSRSS.EXE"), proc(2, "lsass.exe"), proc(3, "notepad.exe"), proc(4, "Dwm.exe"), proc(5, "svchost.exe")];
+        let mut pids = vec![1, 2, 3, 4, 5, 99];
+        row_actions::filter_non_critical(&procs, &mut pids, false);
+        assert_eq!(pids, vec![3, 4, 5, 99]);
+        row_actions::filter_non_critical(&procs, &mut pids, true);
+        assert_eq!(pids, vec![3, 99], "a frozen dwm freezes the whole screen");
     }
 
     #[test]

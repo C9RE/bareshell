@@ -242,7 +242,7 @@ pub fn undo_all() -> Vec<String> {
 mod tests {
     use super::*;
     use std::path::Path;
-    use super::profiles::{GAME_PROCS, WORK_PROCS, admin_owned, profile_text};
+    use super::profiles::{GAME_PROCS, WORK_PROCS, admin_owned, parse_profile, profile_off_with, profile_text};
 
     #[test]
     fn profile_file_round_trip() {
@@ -273,5 +273,21 @@ mod tests {
     #[test]
     fn needs_admin_without_it() {
         assert!(matches!(state(Id::Game, false), State::Unavailable(_)));
+    }
+
+    #[test]
+    fn what_did_not_start_again_stays_for_the_next_try() {
+        let f = std::env::temp_dir().join(format!("rtaskmgr-off-{}.txt", std::process::id()));
+        let here = format!("\"{}\" -silent", std::env::current_exe().unwrap().display());
+        let runs = [here.clone(), r#""C:\gone-for-good\a.exe" /b"#.to_string()];
+        let text = profile_text(Id::Game, &["BITS", "Spooler", "WSearch"], &runs);
+        std::fs::write(&f, &text).unwrap();
+        // 1058: switched off meanwhile, 1053: too slow this time
+        let r = profile_off_with(&f, parse_profile(&text), |s| match s { "BITS" => Ok(()), "Spooler" => Err(1058), _ => Err(1053) }, |_| false);
+        assert!(r.is_err());
+        let left = std::fs::read_to_string(&f).unwrap();
+        assert_eq!(left, profile_text(Id::Game, &["WSearch"], &[here]));
+        assert!(profile_off_with(&f, parse_profile(&left), |_| Ok(()), |_| true).is_ok());
+        assert!(!f.exists());
     }
 }
