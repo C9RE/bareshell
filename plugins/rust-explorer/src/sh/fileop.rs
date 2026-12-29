@@ -38,7 +38,7 @@ pub fn paste_items(h: *mut c_void, to: &PathBuf) -> Outcome {
         match paste_data_object(HWND(h), &data, to) {
             Ok(true) => Outcome::Done,
             Ok(false) => Outcome::Cancelled,
-            Err(e) => Outcome::Failed(e.message()),
+            Err(e) => failed(e),
         }
     }
 }
@@ -51,8 +51,10 @@ pub(super) fn paste_data_object(h: HWND, data: &IDataObject, to: &PathBuf) -> Re
         fo.SetOwnerWindow(h)?;
         fo.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR)?; // a taken name is asked about, like Explorer (#433)
         if fo.CopyItems(data, &dest).is_ok() {
-            fo.PerformOperations()?;
-            return Ok(!fo.GetAnyOperationsAborted()?.as_bool());
+            let (r, aborted) = (fo.PerformOperations(), fo.GetAnyOperationsAborted());
+            if r.is_err() && aborted.as_ref().is_ok_and(|a| a.as_bool()) { return Ok(false); } // cancelled, whatever the code
+            r?;
+            return Ok(!aborted?.as_bool());
         }
         if has_virtual_files(data) {
             drop_onto_folder(h, data, &dest)?;

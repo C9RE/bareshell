@@ -52,12 +52,13 @@ pub enum Outcome { Done, Cancelled, Failed(String) }
 pub(super) fn failed(e: Error) -> Outcome {
     if matches!(e.code(), COPYENGINE_E_USER_CANCELLED | COPYENGINE_E_CANCELLED | E_ABORT)
         || e.code() == ERROR_CANCELLED.to_hresult() { Outcome::Cancelled }
-    else { Outcome::Failed(e.message()) }
+    else { Outcome::Failed(Some(e.message()).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| format!("{:#010X}", e.code().0))) } // never an empty box
 }
 
 pub(super) unsafe fn finish(fo: &IFileOperation, r: Result<()>) -> Outcome {
     match r {
-        Err(e) => failed(e),
+        // after a cancel on a phone or in a box of the provider the error can be any code
+        Err(e) => if unsafe { fo.GetAnyOperationsAborted() }.is_ok_and(|a| a.as_bool()) { Outcome::Cancelled } else { failed(e) },
         Ok(()) => match unsafe { fo.GetAnyOperationsAborted() } {
             Ok(aborted) if aborted.as_bool() => Outcome::Cancelled,
             Ok(_) => Outcome::Done,
