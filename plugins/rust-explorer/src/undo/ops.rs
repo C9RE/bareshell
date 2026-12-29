@@ -38,11 +38,15 @@ pub(crate) fn classify_shell_outcome(outcome: &sh::Outcome, cut: bool, count: us
     }
 }
 
+/// A phone or camera itself, not something on it.
+fn is_device(p: &PathBuf) -> bool { sh::is_portable(p) && p.components().count() <= 2 }
+
 /// Delete to the Recycle Bin through the shell. The progress sink reports the recycle-bin items created by this
 /// operation, so there is no full "scan every drive before and after" on the UI thread.
 /// true = all of it was deleted; false = the shell failed or the user cancelled. Blocks: only for a drop, which has to
 /// tell its source what happened; everything else uses `delete_in_background`.
 pub(crate) fn delete_to_bin(h: HWND, paths: &[PathBuf], _dir: &Path) -> bool {
+    if paths.iter().any(is_device) { return false; }
     let Some(asked) = ask_delete::confirm(h, paths) else { return false };
     let (done, history) = recycle_paths(h, paths, asked);
     match history {
@@ -70,6 +74,7 @@ fn recycle_paths(h: HWND, paths: &[PathBuf], asked: bool) -> (bool, Option<Histo
 /// Delete to the Recycle Bin on a background thread with the progress dialog: pause, resume and cancel reach the
 /// shell through the operation's progress sink; WM_JOB records the undo and reloads.
 pub(crate) fn delete_in_background(h: HWND, paths: &[PathBuf]) {
+    if paths.iter().any(is_device) { return; }
     let Some(asked) = ask_delete::confirm(h, paths) else { return };
     if !jobs::recycle_delete(h as isize, paths.to_vec(), asked) { super::run::warn_busy(h); }
 }

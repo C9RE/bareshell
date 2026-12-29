@@ -155,6 +155,7 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
         return true;
     }
     if mods == sc::MOD_SHIFT && vk == 0x2E && !paths.is_empty() && !in_zip() {
+        if let Some(e) = paths.iter().find_map(sh::portable_unclear) { warn(h, &e); return true; }
         // permanent delete: ask first (like Explorer), then background, multi-threaded, so a huge folder never freezes the UI
         let title = t!("Удаление файлов", "Delete File", ja: "ファイルの削除", pt: "Excluir arquivo", zh: "删除文件", es: "Eliminar archivo", de: "Datei löschen", fr: "Supprimer le fichier", tr: "Dosyayı sil", tw: "刪除檔案", ko: "파일 삭제", uk: "Видалення файлу");
         let prompt = if paths.len() == 1 {

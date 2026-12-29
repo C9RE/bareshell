@@ -190,6 +190,7 @@ pub(super) fn zip_open(desktop: bool, default_app: bool) -> ZipOpen {
 
 /// Enter / double click on a row.
 pub(super) unsafe fn activate(h: HWND, p: PathBuf, is_dir: bool) {
+    if let Some(e) = sh::portable_unclear(&p) { return warn(h, &e); }
     // a file inside a zip: a real copy in the temp folder first
     if !is_dir && taken_by_job(h, std::slice::from_ref(&p), true) { return; }
     let p = match zip_names(std::slice::from_ref(&p)) {

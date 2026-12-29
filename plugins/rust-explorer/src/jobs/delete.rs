@@ -94,10 +94,15 @@ impl Recycled {
     }
 }
 
+/// What is deleted from a phone is known only to the window's thread: it is taken along to the worker.
+type PhoneItems = Result<Vec<(PathBuf, crate::sh::PortablePidl)>, String>;
+fn phone_items(from: &[PathBuf]) -> PhoneItems { crate::sh::marshal_portable(from, &PathBuf::new()) }
+
 // Retry only the failed input, retaining the actual bin entries even on a later
 // cancellation. A skipped item is not a successful MOVE for an OLE drag source.
-fn recycle_queue(h: isize, from: &[PathBuf], asked: bool, p: &Arc<Progress>) -> Recycled {
+fn recycle_queue(h: isize, from: &[PathBuf], phone: PhoneItems, asked: bool, p: &Arc<Progress>) -> Recycled {
     crate::sh::init();
+    let _portable = match phone { Ok(items) => crate::sh::enter_portable(items), Err(e) => return Recycled::empty(crate::sh::Outcome::Failed(e)) };
     recycle_with(from, p, |src| crate::sh::delete_recycle(h as *mut _, src, asked, p.clone()))
 }
 
@@ -144,9 +149,10 @@ pub(super) fn recycle_with(from: &[PathBuf], p: &Progress, mut delete: impl FnMu
 
 /// `asked`: the user has agreed to this in our own box (`ask_delete`).
 pub fn recycle_delete(h: isize, from: Vec<PathBuf>, asked: bool) -> bool {
+    let phone = phone_items(&from);
     spawn(h, recycle_title(), move |p| {
         foreground_io(); // the shell moves the files: nothing here to hold back, and the dialog must not wait for an idle CPU
-        let r = recycle_queue(h, &from, asked, p);
+        let r = recycle_queue(h, &from, phone, asked, p);
         let changed = !r.deleted.is_empty() || matches!(r.outcome, crate::sh::Outcome::Done);
         match (r.fresh.is_empty(), r.outcome) {
             (false, crate::sh::Outcome::Failed(e)) => Ok(JobProduct::Partial(UndoAction::Recycle(r.fresh), e, false)),
@@ -159,7 +165,8 @@ pub fn recycle_delete(h: isize, from: Vec<PathBuf>, asked: bool) -> bool {
 }
 
 pub(crate) fn recycle_modal(h: isize, from: &[PathBuf], asked: bool) -> Recycled {
-    modal(h, |p| recycle_queue(h, from, asked, p))
+    let phone = phone_items(from);
+    modal(h, |p| recycle_queue(h, from, phone, asked, p))
 }
 
 pub(crate) fn undo_copies(h: isize, items: &[CopyRecord]) -> (Recycled, std::collections::HashSet<PathBuf>) {

@@ -107,7 +107,10 @@ pub(crate) fn start_fileop(
 ) -> bool {
     let Some((paths, clash)) = agreed(h, cut, paths, &dir) else { sh::end_async_drop(async_drop, false); return false };
     let plan = undo::paste_plan(&paths, &dir, clash);
-    let pidls = sh::marshal_portable(&paths, &dir);
+    let pidls = match sh::marshal_portable(&paths, &dir) {
+        Ok(p) => p,
+        Err(e) => { sh::end_async_drop(async_drop, false); warn(h, &e); return false; }
+    };
     let id = register(clipboard, after, async_drop);
     let hw = h as isize;
     let op = if cut { sh::Op::Move } else { sh::Op::Copy };
@@ -158,7 +161,7 @@ fn run_fileop_worker(
 /// only as data (RDP) are pasted on this thread: the shell may go on copying after its drop returns, and needs the COM
 /// apartment it was called in to stay.
 pub(crate) fn start_paste_items(h: HWND, dir: PathBuf) -> bool {
-    let pidls = sh::marshal_portable(&[], &dir);
+    let pidls = match sh::marshal_portable(&[], &dir) { Ok(p) => p, Err(e) => { warn(h, &e); return false; } };
     let id = register(0, AfterTransfer::Paste, None);
     let hw = h as isize;
     let work = move || {
