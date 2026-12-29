@@ -60,6 +60,10 @@ pub(crate) fn start() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         crate::shared::spawn(|| loop {
+            if crate::FULLSCREEN.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_secs(30)); // nobody sees the levels, and a game may be using these devices
+                continue;
+            }
             let mut v = unsafe { bluetooth() };
             let ds = v.iter().any(|d| d.name.contains("DualSense"));
             for d in unsafe { hid_devices(ds) } {

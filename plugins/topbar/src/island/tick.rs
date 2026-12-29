@@ -25,7 +25,7 @@ pub(super) unsafe fn watch(t: u64) {
         });
         return;
     }
-    // The bar reads the volume once a second and whenever it changes it itself: that copy costs nothing. Asking the
+    // The bar reads the volume every few seconds and whenever it changes it itself: that copy costs nothing. Asking the
     // sound device takes 5 ms, so it is asked only in the half second after a volume key, when the answer is news.
     if ST.with_borrow(|s| t < s.burst) {
         read_volume();

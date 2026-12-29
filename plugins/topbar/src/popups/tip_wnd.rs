@@ -5,6 +5,23 @@ use super::notice::{notice_btn_at, tip_xy};
 use super::notice_draw::paint_notice_bar;
 use super::vol_osd::paint_vol_osd;
 
+/// The size of a tooltip for `text` with `pad` around it, no higher than `cap` and its monitor: an app can give its tray
+/// icon or window a text of any length. What does not fit ends in an ellipsis.
+pub(super) fn popup_size(text: (i32, i32), pad: (i32, i32), mon_h: i32, cap: i32) -> (i32, i32) {
+    let limit = cap.min(mon_h - pad.1).max(pad.1);
+    (text.0.max(0) + pad.0, (text.1.max(0) + pad.1).min(limit))
+}
+
+#[test]
+fn a_long_tooltip_stays_below_the_cap_and_on_its_monitor() {
+    let size = |text, mon_h| popup_size(text, (16, 10), mon_h, 240);
+    assert_eq!(size((120, 18), 1080), (136, 28));
+    assert_eq!(size((260, 110), 1080), (276, 120));
+    assert_eq!(size((280, 1800), 1080), (296, 240));
+    assert_eq!(size((280, 500), 200), (296, 190));
+    assert_eq!(size((-4, -2), 0), (16, 10));
+}
+
 pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if TIP_VOL_OSD.get() {
         match msg {
@@ -103,7 +120,7 @@ pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, 
             let of = SelectObject(dc, f);
             SetBkMode(dc, TRANSPARENT as i32);
             let tr = RECT { left: sc(8), top: sc(5), right: r.right - sc(8), bottom: r.bottom - sc(5) - code_tip::room() };
-            TIP.with_borrow(|s| winrust_common::dwrite::draw_text(dc, s, tr, pal().text, DT_CENTER | DT_NOPREFIX | DT_WORDBREAK));
+            TIP.with_borrow(|s| winrust_common::dwrite::draw_text(dc, s, tr, pal().text, DT_CENTER | DT_NOPREFIX | DT_WORDBREAK | DT_END_ELLIPSIS));
             code_tip::paint(dc);
             SelectObject(dc, of);
             DeleteObject(f);
@@ -129,7 +146,7 @@ pub(crate) unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, 
         let of = SelectObject(mdc, f);
         SetBkMode(mdc, TRANSPARENT as i32);
         let tr = RECT { left: sc(8), top: sc(5), right: r.right - sc(8), bottom: r.bottom - sc(5) - code_tip::room() };
-        TIP.with_borrow(|s| winrust_common::dwrite::draw_text(mdc, s, tr, pal().text, DT_LEFT | DT_NOPREFIX | DT_WORDBREAK));
+        TIP.with_borrow(|s| winrust_common::dwrite::draw_text(mdc, s, tr, pal().text, DT_LEFT | DT_NOPREFIX | DT_WORDBREAK | DT_END_ELLIPSIS));
         code_tip::paint(mdc);
         SelectObject(mdc, of);
         DeleteObject(f);

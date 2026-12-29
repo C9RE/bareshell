@@ -39,6 +39,17 @@ pub(crate) fn announce_due(tick: u32, icons: usize) -> bool {
     matches!(tick, 2 | 6 | 14 | 26 | 42 | 58) || (tick >= 60 && icons == 0 && tick % 60 == 2)
 }
 
+/// Whether this 1 s tick asks a slow source again: every `every` ticks, each time while a panel shows it, at once when the
+/// bar comes back into sight, and not at all while nothing of it can be seen. The first tick always asks.
+fn poll_due(tick: u32, every: u32, panel: bool, hidden: bool, was_hidden: bool) -> bool {
+    tick == 0 || panel || (!hidden && (was_hidden || tick.is_multiple_of(every)))
+}
+
+/// No bar on any monitor is in sight.
+unsafe fn bars_hidden() -> bool {
+    (FULLSCREEN.load(Relaxed) || BAR_P.get() <= 0.0) && !second::bars().iter().any(|&(w, _)| IsWindowVisible(w) != 0)
+}
+
 pub(crate) fn refresh() {
     refresh_windows();
     refresh_status();
@@ -66,7 +77,11 @@ pub(crate) fn refresh_status() {
         BAT.set(if ok { (p.BatteryLifePercent as i32, p.ACLineStatus == 1) } else { (-1, false) });
         CHARGING.store(ok && p.BatteryFlag & 8 != 0, Relaxed);
         SAVER.store(quick::energy_saver(), Relaxed);
-        poll_volume();
+        thread_local!(static HIDDEN: Cell<bool> = const { Cell::new(false) });
+        let (hidden, panel) = (bars_hidden(), fly::any_open());
+        let was_hidden = HIDDEN.replace(hidden);
+        let unseen = hidden && !island::alerting(); // the island tells of a new volume, also over a game when asked to
+        if poll_due(n, 3, panel, unseen, was_hidden) { poll_volume(); }
         let up = !find_other("Shell_TrayWnd").is_null();
         // asked again only for a new shell window: it walks the process list
         thread_local!(static SHELL: Cell<usize> = const { Cell::new(usize::MAX) });
@@ -91,7 +106,7 @@ pub(crate) fn refresh_status() {
         if announce_due(n, TAPPS.with_borrow(|t| t.len())) {
             announce();
         }
-        if n.is_multiple_of(3) { read_wifi() } else { show_wifi() }
+        if poll_due(n, 6, panel && n.is_multiple_of(3), hidden, was_hidden) { read_wifi() } else { show_wifi() }
         refresh_discord();
     }
     unsafe {
@@ -180,7 +195,8 @@ fn is_hotplug_class(class: &str) -> bool {
 /// icon often lives on a long-lived hidden window: IsWindow stays true after unplugging even though Explorer never
 /// sent NIM_DELETE, so the icon lingered forever (#usb-eject). Also invoked by the bar's WM_DEVICECHANGE timer.
 pub(crate) fn prune_eject_icons() {
-    if hotplug_device_count() != Some(0) {
+    // counting walks every device of the PC: only with such an icon there
+    if !TAPPS.with_borrow(|t| t.iter().any(|x| is_hotplug_window(x.hwnd))) || hotplug_device_count() != Some(0) {
         return;
     }
     unsafe {
@@ -206,6 +222,16 @@ pub(crate) fn prune_eject_icons() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_sources_are_asked_only_while_they_are_seen() {
+        let asked = |hidden, panel| (1..=12).filter(|&n| poll_due(n, 3, panel, hidden, hidden)).collect::<Vec<_>>();
+        assert_eq!(asked(false, false), [3, 6, 9, 12]);
+        assert!(asked(true, false).is_empty());
+        assert_eq!(asked(true, true).len(), 12, "an open panel follows every second");
+        assert!(poll_due(0, 3, false, true, true), "the bar must not start with a crossed-out symbol");
+        assert!(poll_due(4, 3, false, false, true), "back in sight");
+    }
 
     #[test]
     fn only_the_hotplug_class_is_removed_not_any_tooltip_text() {

@@ -41,7 +41,7 @@ static TURN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0)
 type Answer = (u32, (i32, bool), String); // the turn it was asked in, the volume, the output device
 static ANSWER: std::sync::Mutex<Option<Answer>> = std::sync::Mutex::new(None);
 
-/// Asks the sound device once a second on a thread that stays (its endpoint is kept like the bar's own): the answer takes
+/// Asks the sound device every few seconds on a thread that stays (its endpoint is kept like the bar's own): the answer takes
 /// about 5 ms, a dropped frame, and never comes while the audio service hangs. `take_volume` takes it.
 /// The first reading is waited for: the bar must not start with a crossed-out symbol.
 pub(crate) unsafe fn poll_volume() {
@@ -102,7 +102,7 @@ pub(crate) unsafe fn set_volume(v: i32) {
 
 pub(crate) unsafe fn add_volume(delta: i32) {
     if let Some(e) = endpoint() {
-        // from the device itself, not the last poll: it may be up to a second old or from the previous device
+        // from the device itself, not the last poll: it may be a few seconds old or from the previous device
         let now = e.GetMasterVolumeLevelScalar().map(|f| (f * 100.0).round() as i32).unwrap_or(VOL.get().0);
         let v = (now.max(0) + delta).clamp(0, 100);
         let _ = e.SetMasterVolumeLevelScalar(v as f32 / 100.0, null());

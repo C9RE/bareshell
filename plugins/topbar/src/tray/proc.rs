@@ -44,7 +44,7 @@ pub(super) unsafe fn appbar_answer(d: &[u8]) -> LRESULT {
     if msg != ABM_GETTASKBARPOS || h == 0 || pid == 0 {
         return 0;
     }
-    let lib = LoadLibraryW(wide("shlwapi.dll").as_ptr());
+    let lib = crate::shared::system_dll("shlwapi.dll");
     if lib.is_null() {
         return 0;
     }

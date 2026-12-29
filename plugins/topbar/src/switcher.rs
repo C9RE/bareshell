@@ -130,7 +130,7 @@ pub(super) unsafe fn sw_layout(sw: HWND) {
 pub(super) unsafe fn alt_close(index: usize) {
     let w = SW.with_borrow(|(v, _)| v.get(index).copied());
     if let Some(w) = w {
-        PostMessageW(w, WM_CLOSE, 0, 0);
+        PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE as usize, 0); // as close_window: the app may ask first
     }
 }
 

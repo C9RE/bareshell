@@ -17,9 +17,12 @@ pub(super) struct Job {
     pub(super) light: bool,
 }
 
-pub(super) static TX: Mutex<Option<SyncSender<(Job, SyncSender<Vec<u8>>)>>> = Mutex::new(None);
+type Queue = SyncSender<(Job, SyncSender<Vec<u8>>)>;
+pub(super) static TX: Mutex<Option<Queue>> = Mutex::new(None);
 /// Which worker the statics below speak for: `stop` moves it on, so that a retiring one leaves them alone.
 static EPOCH: AtomicU32 = AtomicU32::new(0);
+/// This PC has a GPU that worked once: a device lost since then is made again instead of giving up on glass.
+static HAD_GPU: AtomicBool = AtomicBool::new(false);
 pub(super) static READY: AtomicBool = AtomicBool::new(false);
 /// 0 = not tried, 1 = starting, 2 = running, 3 = no GPU (or it stopped answering).
 pub(super) static STATE: AtomicU8 = AtomicU8::new(0);
@@ -28,7 +31,7 @@ pub(super) static PAUSED: AtomicU64 = AtomicU64::new(0); // plain surfaces until
 
 /// Starts the GPU worker in the background (it takes seconds on a cold start). Safe to call often.
 pub(crate) fn warm() {
-    if STATE.compare_exchange(0, 1, Relaxed, Relaxed).is_err() {
+    if unsafe { crate::now_ms() } < PAUSED.load(Relaxed) || STATE.compare_exchange(0, 1, Relaxed, Relaxed).is_err() {
         return;
     }
     let (tx, rx) = sync_channel::<(Job, SyncSender<Vec<u8>>)>(4);
@@ -41,9 +44,12 @@ pub(crate) fn warm() {
         struct Reset(u32);
         impl Drop for Reset {
             fn drop(&mut self) {
-                if_current(self.0, || {
+                if_current(self.0, |slot| {
+                    *slot = None; // before the queue closes: a surface that finds it closed gives up on the GPU
                     READY.store(false, Relaxed);
-                    STATE.store(3, Relaxed);
+                    let again = HAD_GPU.load(Relaxed);
+                    if again { PAUSED.store(unsafe { crate::now_ms() } + 30_000, Relaxed); }
+                    STATE.store(if again { 0 } else { 3 }, Relaxed);
                 });
             }
         }
@@ -61,7 +67,11 @@ pub(crate) fn warm() {
         let mut scene = Scene { img: None, next: None, shape: [0.0; 5], mat: Mat::Panel, tint: 0.3, clarity: 0.4, light: true };
         // one frame first: shaders and pipelines are built before the first surface needs them
         hl.step(&mut scene, 1.0 / 60.0, &[]);
-        if_current(mine, || {
+        if hl.is_lost() {
+            return;
+        }
+        HAD_GPU.store(true, Relaxed);
+        if_current(mine, |_| {
             READY.store(true, Relaxed);
             STATE.store(2, Relaxed);
         });
@@ -84,7 +94,11 @@ pub(crate) fn warm() {
             scene.clarity = job.clarity;
             scene.light = job.light;
             hl.step(&mut scene, 1.0 / 60.0, &[]);
-            let _ = reply.send(hl.pixels());
+            let px = hl.pixels();
+            if hl.is_lost() {
+                return; // `warm` starts a new worker, with a new device
+            }
+            let _ = reply.send(px);
             unsafe { invalidate_if_visible(job.hwnd as HWND) };
         }
     });
@@ -112,10 +126,10 @@ pub(crate) fn stop() {
     PAUSED.store(0, Relaxed);
 }
 
-fn if_current(mine: u32, set: impl FnOnce()) {
-    let _slot = TX.lock().unwrap_or_else(|e| e.into_inner());
+fn if_current(mine: u32, set: impl FnOnce(&mut Option<Queue>)) {
+    let mut slot = TX.lock().unwrap_or_else(|e| e.into_inner());
     if EPOCH.load(Relaxed) == mine {
-        set();
+        set(&mut slot);
     }
 }
 

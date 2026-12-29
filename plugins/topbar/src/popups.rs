@@ -189,15 +189,17 @@ pub(super) unsafe fn show_tip_at(s: String, cx: i32, buttons: bool, anchor: Opti
     SelectObject(dc, of);
     DeleteObject(f);
     ReleaseDC(tw, dc);
-    let (w, h) = (tw_px + sc(16), th_px + sc(10));
-    TIP.set(s);
-    TIP_BTNS.set(Vec::new());
-    if let Some(anchor) = anchor {
-        let pt = anchor.center();
+    let mon = anchor.map(|a| {
         let mut mi: MONITORINFO = zeroed();
         mi.cbSize = size_of::<MONITORINFO>() as _;
-        GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut mi);
-        let (x, y) = anchor.position(mi.rcMonitor, w, h);
+        GetMonitorInfoW(MonitorFromPoint(a.center(), MONITOR_DEFAULTTONEAREST), &mut mi);
+        mi.rcMonitor
+    });
+    let (w, h) = tip_wnd::popup_size((tw_px, th_px), (sc(16), sc(10)), mon.map_or(crate::barmon::height(), |m| m.bottom - m.top), sc(240));
+    TIP.set(s);
+    TIP_BTNS.set(Vec::new());
+    if let (Some(anchor), Some(mon)) = (anchor, mon) {
+        let (x, y) = anchor.position(mon, w, h);
         SetWindowRgn(tw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(8), rr(8)), 1);
         SetWindowPos(tw, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     } else { place_tip(tw, w, h, cx, 8); }

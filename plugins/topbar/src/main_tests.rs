@@ -263,7 +263,8 @@ mod bar_tests {
             };
             let dispatch_close = |target| {
                 let mut msg: MSG = zeroed();
-                assert_ne!(PeekMessageW(&mut msg, target, WM_CLOSE, WM_CLOSE, PM_REMOVE), 0);
+                assert_ne!(PeekMessageW(&mut msg, target, WM_SYSCOMMAND, WM_SYSCOMMAND, PM_REMOVE), 0);
+                assert_eq!(msg.wParam, SC_CLOSE as usize); // DefWindowProc turns it into the WM_CLOSE app_proc may veto
                 DispatchMessageW(&msg);
             };
             click_close();

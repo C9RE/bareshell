@@ -77,6 +77,9 @@ pub(super) unsafe fn run_with_key(video: bool, key: u32) {
     );
     let (o1, o2, o3, o4) = (SelectObject(mem, orig), SelectObject(dd, dim), SelectObject(ds, dim_sel), SelectObject(one, black));
     BitBlt(mem, 0, 0, w, h, scr, vx, vy, SRCCOPY | 0x4000_0000); // CAPTUREBLT: layered windows too
+    // before the two dimmed copies are made: a menu in the picture may be gone by then
+    let bounds = Rect { left: 0, top: 0, right: w, bottom: h };
+    let (windows, handles) = collect_windows(vx, vy, bounds);
     BitBlt(dd, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     PatBlt(one, 0, 0, 1, 1, BLACKNESS);
     AlphaBlend(dd, 0, 0, w, h, one, 0, 0, 1, 1, BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 120, AlphaFormat: 0 });
@@ -92,9 +95,7 @@ pub(super) unsafe fn run_with_key(video: bool, key: u32) {
     DeleteObject(black);
     ReleaseDC(null_mut(), scr);
 
-    let bounds = Rect { left: 0, top: 0, right: w, bottom: h };
     let primary = Rect { left: -vx, top: -vy, right: -vx + GetSystemMetrics(SM_CXSCREEN), bottom: -vy + GetSystemMetrics(SM_CYSCREEN) }.clamp_to(bounds);
-    let (windows, handles) = collect_windows(vx, vy, bounds);
     let top_bar = ui::top_bar_layout(primary, scale);
     let f_ui = CreateFontW(-((13.0 * scale).round() as i32), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, crate::wide(ui_face()).as_ptr());
     let f_ico = CreateFontW(-((15.0 * scale).round() as i32), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, crate::wide(icon_face()).as_ptr());

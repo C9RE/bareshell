@@ -98,7 +98,7 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             START_HW.store(0, Release); READ_TARGET.store(0, Relaxed);
             match FLY.replace(None) {
                 Some(Kind::Start) => start_changed(),
-                Some(Kind::Menu) => { MPICK.take(); }
+                Some(Kind::Menu) => { MPICK.take(); start_changed(); }
                 _ => {}
             }
             unfocused_unwatch();
@@ -196,6 +196,10 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             InvalidateRect(hw, null(), 0);
         }
         FLY_DISMISS => close(),
+        WM_ACTIVATE if wp & 0xffff != 0 && GetFocus() != hw && !PREVIEW.load(Relaxed) => {
+            unfocused_unwatch();
+            SetFocus(hw); // owner-drawn fields have no child edit control: activation may not focus them (#1744)
+        }
         WM_ACTIVATE if wp & 0xffff != 0 => unfocused_unwatch(),
         WM_ACTIVATE if wp & 0xffff == 0 && !PREVIEW.load(Relaxed) => {
             // A file drag that began elsewhere (desktop icon, folder window) deactivates this panel with the button still

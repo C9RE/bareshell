@@ -104,8 +104,8 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         START_CHANGED => {
             fs_update(hwnd);
             dim::wake(hwnd);
-            // a game can sit topmost over a bar that never hid: Start came up alone, without it. Raise the bar with Start
-            if fly::is_open(fly::Kind::Start) {
+            // a game can sit topmost over a bar that never hid: Start or a menu came up alone, without it. Raise the bar with them
+            if fullscreen::flyout_holds_bar(fly::open_kind(), fly::open_on(crate::barmon::hmon())) {
                 SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
         }
@@ -155,6 +155,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         TILE_WINDOWS => tile_windows(),
         ALT_UP if wp == 2 => alt_close(SW.with_borrow(|(_, i)| *i)),
         ALT_UP => alt_done(wp == 1),
+        VOLUME_READ if wp == 1 => poll_volume(), // a volume key went to Windows: its new level now, not at the next poll
         VOLUME_READ => {
             take_volume();
             repaint_if_changed(hwnd, false);

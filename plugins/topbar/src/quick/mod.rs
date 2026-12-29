@@ -41,7 +41,7 @@ pub use radios::{refresh, take_radio_denied, bluetooth, airplane, has_wifi, has_
 pub use system::{energy_saver, set_energy_saver, sticky_keys, filter_keys, set_keys, running, accessibility_on, hotspot, set_hotspot};
 pub use night_light::{NIGHT_STEPS, night_strengths, night_kelvin, set_night_kelvin, night_light, set_night_light};
 pub use media::{Media, wall_ms, MEDIA, media, seek};
-pub(crate) use media::{preferred_session, read_media, media_matches_app};
+pub(crate) use media::{read_media, media_matches_app};
 pub use vpn::{vpn_app, vpn_left_open, quit_vpn, vpn, has_vpn, vpn_connecting, toggle_vpn};
 #[cfg(test)]
 use night_light::{night_light_of, night_light_blob};
@@ -78,6 +78,10 @@ mod tests {
         assert_eq!(choose(Some(1), Some(2), [1, 2], |_| false), Some(2));
         assert_eq!(choose(Some(1), Some(2), [1], |_| false), Some(1));
         assert_eq!(choose(None, None, [2], |_| true), Some(2));
+        // without a current session (no Explorer): the player shown before, else the first there is
+        assert_eq!(choose(None, Some(2), [1, 2], |_| false), Some(2));
+        assert_eq!(choose(None, None, [1, 2], |_| false), Some(1));
+        assert_eq!(choose(None, None, [], |_: &i32| false), None);
     }
 
     #[test]

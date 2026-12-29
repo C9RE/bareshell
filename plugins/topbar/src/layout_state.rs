@@ -236,6 +236,12 @@ pub(crate) fn attention_mode() -> attention::Mode {
 
 pub(crate) fn flash_phase() -> bool { attention_mode().lit(FLASH_ON.get()) }
 
+/// Keep the bar up through both phases of a blink, only where the flashing button is shown.
+pub(crate) fn attention_on_bar(mon: isize) -> bool {
+    FLASH.with_borrow(|f| !f.is_empty()) && attention_mode() != attention::Mode::Off
+        && BTNS.with_borrow(|buttons| buttons.iter().any(|b| b.mon == mon && !b.wins.is_empty() && flashing_in(&b.wins)))
+}
+
 pub(crate) fn blink_pending() -> bool {
     attention_mode().needs_timer(FLASH.with_borrow(|f| !f.is_empty()))
 }

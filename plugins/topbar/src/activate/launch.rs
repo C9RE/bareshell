@@ -2,13 +2,14 @@ use super::*;
 
 pub(crate) unsafe fn close_window(w: HWND) {
     use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, GetLastError};
-    if PostMessageW(w, WM_CLOSE, 0, 0) == 0 && GetLastError() == ERROR_ACCESS_DENIED {
+    // the command of the title bar's own X: an app can ask first, which some do only for that (#4435)
+    if PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE as usize, 0) == 0 && GetLastError() == ERROR_ACCESS_DENIED {
         let mut pid = 0u32;
         GetWindowThreadProcessId(w, &mut pid);
         if pid == 0 { return; }
         // ShellExecuteW waits for the UAC prompt.
         crate::shared::spawn(move || {
-            ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide("taskkill.exe").as_ptr(), wide(&format!("/PID {pid}")).as_ptr(), null(), SW_HIDE);
+            ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&winrust_common::launch::system_program("taskkill.exe")).as_ptr(), wide(&format!("/PID {pid}")).as_ptr(), null(), SW_HIDE);
         });
     }
 }
@@ -145,17 +146,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
         target.launch(&exe, false);
         return;
     }
-    // A .lnk pointing at a real desktop exe (Helium's chrome.exe, etc.): start the target directly with the
-    // shortcut's arguments and the session user's normal token instead of routing through explorer.exe,
-    // which adds a whole extra shell process hop and drops the click's foreground handoff. A shortcut with its own
-    // Start in, Run as administrator or Run minimized / maximized keeps going through the shell, which applies them.
-    if p.to_lowercase().ends_with(".lnk")
-        && !file_manager::lnk_needs_shell(path)
-        && let Some(exe) = file_manager::link_path(path).filter(|e| direct_app(e))
-        && winrust_common::launch::executable_cmdline(std::path::Path::new(&exe), &lnk_args(path))
-    {
-        return;
-    }
+    let explorer = winrust_common::launch::system_program("explorer.exe");
     // Store (MSIX) apps: by app id through the activation manager. A path into the protected package folder ("no app
     // associated") and shell:AppsFolder via explorer ("class not registered" when Explorer is not the shell) both fail.
     let aumid = if p.to_lowercase().starts_with(r"shell:appsfolder\") { Some(p[r"shell:appsfolder\".len()..].to_string()) } else { msix_app_id(&p) };
@@ -163,8 +154,7 @@ pub(crate) unsafe fn open(path: &[u16]) {
     // cannot start it, and only an Explorer with the user's token opens its shell address (#1244).
     if let Some(id) = aumid {
         if !packaged(&id) {
-            let explorer = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("explorer.exe");
-            if winrust_common::launch::executable_args(&explorer, &[&p]) {
+            if winrust_common::launch::executable_args(std::path::Path::new(&explorer), &[&p]) {
                 return;
             }
         } else if activate_app(&id) {
@@ -182,8 +172,56 @@ pub(crate) unsafe fn open(path: &[u16]) {
     // cannot receive files dragged in from normal windows (UIPI), and PrtSc / Win+Shift+S (ms-screenclip:) do not work
     // when started elevated. With an argument and no explorer shell running, explorer.exe hands the target to its COM
     // host and does not become a shell or raise a taskbar.
-    if Command::new("explorer.exe").arg(&p).spawn().is_err() {
+    if Command::new(&explorer).arg(&p).spawn().is_err() && !winrust_common::proc::elevated() {
         ShellExecuteW(null_mut(), wide("open").as_ptr(), wide(&p).as_ptr(), null(), null(), SW_SHOWNORMAL);
     }
 }
 
+// Hidden, owned test windows only: no taskbar or real application is closed.
+#[cfg(test)]
+mod close_window_tests {
+    use super::*;
+
+    unsafe extern "system" fn test_proc(w: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if m == WM_SYSCOMMAND && wp & 0xfff0 == SC_CLOSE as usize && GetWindowLongPtrW(w, GWLP_USERDATA) == 1 {
+            // An app that intercepts its title-bar close to confirm unsaved work.
+            SetWindowLongPtrW(w, GWLP_USERDATA, 2);
+            return 0;
+        }
+        DefWindowProcW(w, m, wp, lp)
+    }
+
+    #[test]
+    fn close_window_respects_system_close_confirmation() {
+        unsafe {
+            let class = wide("WinRustCloseConfirmation4435Test");
+            let instance = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null());
+            assert_ne!(RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(test_proc), hInstance: instance, lpszClassName: class.as_ptr(), ..zeroed()
+            }), 0);
+            let create = || CreateWindowExW(WS_EX_NOACTIVATE, class.as_ptr(), null(), WS_OVERLAPPED,
+                0, 0, 100, 100, null_mut(), null_mut(), instance, null());
+            let confirm = create();
+            let ordinary = create();
+            assert!(!confirm.is_null() && !ordinary.is_null());
+            SetWindowLongPtrW(confirm, GWLP_USERDATA, 1);
+            close_window(confirm);
+            close_window(ordinary);
+            let mut message: MSG = zeroed();
+            for w in [confirm, ordinary] {
+                while IsWindow(w) != 0 && PeekMessageW(&mut message, w, 0, 0, PM_REMOVE) != 0 {
+                    DispatchMessageW(&message);
+                }
+            }
+            let stayed_open = IsWindow(confirm) != 0;
+            let confirmation_seen = stayed_open && GetWindowLongPtrW(confirm, GWLP_USERDATA) == 2;
+            let ordinary_closed = IsWindow(ordinary) == 0;
+            for w in [confirm, ordinary] {
+                if IsWindow(w) != 0 { DestroyWindow(w); }
+            }
+            UnregisterClassW(class.as_ptr(), instance);
+            assert!(stayed_open && confirmation_seen, "the application's system-close confirmation was bypassed");
+            assert!(ordinary_closed, "the default window still closes");
+        }
+    }
+}

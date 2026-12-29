@@ -52,14 +52,6 @@ pub(crate) enum Handle {
     W,
 }
 
-/// Active mouse drag state on the overlay.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum DragKind {
-    New(i32, i32),
-    Move { start: (i32, i32), orig: Rect },
-    Resize { handle: Handle, orig: Rect },
-}
-
 /// Axis-aligned pixel rectangle (right/bottom exclusive), in overlay-local coordinates.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) struct Rect {

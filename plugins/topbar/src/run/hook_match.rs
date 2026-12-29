@@ -84,7 +84,18 @@ pub(super) fn held_after(held: u32, vk: u32, down: bool) -> u32 {
 
 /// The Alt keys Windows still holds down although their release already went by.
 pub(super) fn stuck_alt(seen: u8, system: u8) -> u8 {
-    system & !seen
+    let mut stuck = system & !seen;
+    if seen != 0 { stuck &= !4; }
+    stuck
+}
+
+/// System Alt state as recovery bits: LAlt (1), RAlt (2), and generic `VK_MENU` (4) when neither L/R key reports
+/// down. Windows keeps the generic `VK_MENU` state set by injected Alt-down apart from L/R; an L/R release or
+/// L/R-only recovery never clears it, so a game that exits fullscreen mid-injection leaves every key Alt+key (#4387).
+/// Windows can set generic `VK_MENU` just before L/R for a real press, so bit 4 is only reported when L/R are up.
+pub(super) fn alt_system_bits(lmenu_down: bool, rmenu_down: bool, generic_down: bool) -> u8 {
+    let lr = lmenu_down as u8 | (rmenu_down as u8) << 1;
+    lr | ((generic_down && lr == 0) as u8) << 2
 }
 
 /// Tracks LAlt (1) and RAlt (2) from events the hook sees.
@@ -100,16 +111,49 @@ pub(super) fn win_recovery_mask(seen: u8, system: u8, remote_fg: bool) -> u8 {
 }
 
 /// Stuck Alt keys to release on a non-Alt key-down, skipping AltGr (`Ctrl+RAlt`), remote desktop, and active Alt+Tab.
+/// Generic `VK_MENU` (4) is also masked under Ctrl: Windows may set it just before RAlt for a real AltGr chord.
 pub(super) fn alt_recovery_mask(seen: u8, system: u8, ctrl_down: bool, remote_fg: bool, switching: bool) -> u8 {
     if remote_fg || switching { return 0; }
     let stuck = stuck_alt(seen, system);
-    if ctrl_down { stuck & !2 } else { stuck }
+    if ctrl_down { stuck & !(2 | 4) } else { stuck }
+}
+
+/// `(vk, extended)` releases for the bits `alt_recovery_mask` returns: LAlt (1), RAlt (2), generic Alt (4).
+pub(super) fn alt_release_targets(stuck: u8) -> impl Iterator<Item = (u16, bool)> {
+    [(1, VK_LMENU, false), (2, VK_RMENU, true), (4, VK_MENU, false)]
+        .into_iter()
+        .filter_map(move |(bit, vk, ext)| (stuck & bit != 0).then_some((vk, ext)))
+}
+
+/// Whether `RecoverRelease` should inject a release: skip when the key cleared or was re-pressed, and keep AltGr
+/// (`Ctrl+RAlt`, plus generic `VK_MENU` which Windows may report first under Ctrl) safe.
+pub(super) fn should_release_stuck_alt(vk: u16, async_down: bool, tracked_down: bool, ctrl_down: bool) -> bool {
+    async_down && !tracked_down && !(ctrl_down && matches!(vk, VK_RMENU | VK_MENU))
+}
+
+/// Whether the bar takes this event of a volume key: decided on the first press, the same for its repeats and its release, so
+/// that no program sees half a press. `held`: the decision for a key that is down.
+pub(super) fn volume_press(held: &mut Option<bool>, down: bool, ours: bool) -> bool {
+    if down { *held.get_or_insert(ours) } else { held.take().unwrap_or(false) }
+}
+
+/// Whether a Win press may still open Start by itself: no other Win key and no modifier is down (`mods` counts the new Win).
+pub(super) fn lone_win(prev_win: u8, mods: u32) -> bool {
+    prev_win == 0 && mods & !sc::MOD_WIN == 0
+}
+
+/// The lock keys: the system toggles them on the press itself, so a key the hook eats never reaches the
+/// toggle (no Caps/Num/Scroll Lock state, LED included, #2936). The generic swallow paths must let them
+/// through; an explicit configured shortcut on one still goes through `handle_shortcuts`.
+pub(super) fn is_lock_key(vk: u32) -> bool {
+    matches!(vk as u16, VK_CAPITAL | VK_NUMLOCK | VK_SCROLL)
 }
 
 /// Only swallow a key-down during stuck-modifier recovery when a synthetic release was actually queued and the key
-/// itself is not another modifier (eating a modifier desyncs its own tracked state; eating when blocked freezes input).
-pub(super) fn should_swallow_on_recovery(queued: bool, is_modifier: bool) -> bool {
-    queued && !is_modifier
+/// itself is neither a modifier nor a lock key (eating a modifier desyncs its own tracked state, eating a lock
+/// key loses the toggle; eating when blocked freezes input).
+pub(super) fn should_swallow_on_recovery(queued: bool, vk: u32) -> bool {
+    queued && !sc::is_modifier_vk(vk) && !is_lock_key(vk)
 }
 
 /// Swallow a fresh `Win` down when `SendInput` is blocked and Explorer is running (so stock Start cannot be
@@ -147,6 +191,35 @@ pub(super) fn drop_streak_blocks(still_stuck: bool, streak: u8) -> (u8, bool) {
 /// Windows UIPI blocks `SendInput` to higher-integrity targets and to UIAccess targets at the same integrity level.
 pub(super) fn uipi_blocks_send_input(my_il: u32, my_uiaccess: bool, fg_il: u32, fg_uiaccess: bool) -> bool {
     fg_il > my_il || (fg_il == my_il && fg_uiaccess && !my_uiaccess)
+}
+
+#[test]
+fn a_volume_key_goes_one_way_from_press_to_release() {
+    let mut held = None;
+    // Ctrl let go before the key itself: still the other program's
+    assert_eq!([(true, false), (true, true), (false, true)].map(|(down, ours)| volume_press(&mut held, down, ours)), [false; 3]);
+    // Ctrl pressed while the key repeats: still the bar's
+    assert_eq!([(true, true), (true, false), (false, false)].map(|(down, ours)| volume_press(&mut held, down, ours)), [true; 3]);
+    assert!(!volume_press(&mut held, false, true), "a release without its press is left alone");
+}
+
+#[test]
+fn a_modifier_held_before_win_never_opens_start() {
+    assert!(lone_win(0, sc::MOD_WIN));
+    assert!(!lone_win(1, sc::MOD_WIN));
+    for held in [sc::MOD_CONTROL, sc::MOD_SHIFT, sc::MOD_ALT] {
+        assert!(!lone_win(0, held | sc::MOD_WIN));
+    }
+}
+
+#[test]
+fn lock_keys_are_the_three_toggles_only() {
+    for vk in [VK_CAPITAL, VK_NUMLOCK, VK_SCROLL] {
+        assert!(is_lock_key(vk as u32), "vk {vk:#x}");
+    }
+    for vk in [b'A' as u16, VK_F1, VK_LWIN, VK_CAPITAL + 1, VK_SCROLL + 1] {
+        assert!(!is_lock_key(vk as u32), "vk {vk:#x}");
+    }
 }
 
 #[test]

@@ -94,10 +94,8 @@ pub(super) fn hidpp_pair(short: &str, long: &str) -> bool {
 
 unsafe fn read_dualsense(h: &Hid) -> Option<u8> {
     let mut r = [0u8; 128];
-    // Over Bluetooth the pad sends the short report 0x01 (no battery) until its calibration (feature 0x05) is read;
-    // reading it switches the pad to the full report 0x31, as Steam and games do
-    r[0] = 0x05;
-    unsafe { HidD_GetFeature(h.0, r.as_mut_ptr().cast(), 41) };
+    // Over Bluetooth the pad sends the short report 0x01 (no battery) until something reads its calibration (feature 0x05),
+    // as Steam and games do. Never read here: it switches the pad to the full report 0x31, which older games cannot use
     for _ in 0..30 {
         let n = unsafe { h.read(&mut r) }?;
         if let Some(p) = battery_of_report(&r[..n]) {

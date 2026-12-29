@@ -63,6 +63,13 @@ impl Headless {
         })
     }
 
+    /// Returns `true` when the GPU device is gone for good (a driver update or
+    /// reset, sometimes sleep): nothing is drawn any more, make a new one.
+    /// Added for WinRust.
+    pub fn is_lost(&self) -> bool {
+        self.gpu.lost.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Changes the size of the frame and the pixels per point. Added for WinRust, which renders one
     /// glass surface after another, each at its own size, with one GPU device.
     pub fn resize(&mut self, width: u32, height: u32, pixels_per_point: f32) {

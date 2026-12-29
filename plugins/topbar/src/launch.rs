@@ -5,19 +5,20 @@ use super::*;
 
 /// The junk remover (purge, installed on request): lists what it would delete and asks for YES in its own elevated console.
 pub(crate) fn purge_installed() -> bool {
-    std::env::var_os("ProgramFiles").is_some_and(|pf| PathBuf::from(pf).join(r"purge\purge.exe").is_file())
+    purge_exe().is_file()
 }
 
+fn purge_exe() -> PathBuf {
+    PathBuf::from(winrust_common::launch::program_files_dir()).join(r"purge\purge.exe")
+}
+
+// Ours and in Program Files, where only an administrator writes: the bar's own rights may start it without a prompt.
 pub(super) unsafe fn open_purge() {
-    if let Some(pf) = std::env::var_os("ProgramFiles") {
-        let exe = PathBuf::from(pf).join(r"purge\purge.exe");
-        ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&exe.to_string_lossy()).as_ptr(), wide("--ask").as_ptr(), null(), SW_SHOWNORMAL);
-    }
+    ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&purge_exe().to_string_lossy()).as_ptr(), wide("--ask").as_ptr(), null(), SW_SHOWNORMAL);
 }
 
 pub(super) unsafe fn open_cleaner() {
-    let Some(pf) = std::env::var_os("ProgramFiles") else { return };
-    let exe = PathBuf::from(pf).join(r"rtaskmgr\rs-du.exe");
+    let exe = PathBuf::from(winrust_common::launch::program_files_dir()).join(r"rtaskmgr\rs-du.exe");
     if exe.is_file() {
         ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&exe.to_string_lossy()).as_ptr(), wide("C: --clean --ask").as_ptr(), null(), SW_SHOWNORMAL);
     }
@@ -52,9 +53,7 @@ fn terminal_target() -> String {
         .filter(|p| std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_dir())); // an app alias: is_file() cannot follow it
     match wt {
         Some(p) => p.to_string_lossy().into_owned(),
-        None => std::env::var_os("SystemRoot")
-            .map(|r| PathBuf::from(r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe").to_string_lossy().into_owned())
-            .unwrap_or_else(|| "powershell.exe".into()),
+        None => winrust_common::launch::system_program("powershell.exe"),
     }
 }
 
@@ -65,8 +64,7 @@ pub(crate) unsafe fn open_terminal() {
 
 /// Opens Windows Terminal (or PowerShell) elevated via `runas`.
 pub(crate) unsafe fn open_terminal_admin() {
-    AllowSetForegroundWindow(u32::MAX);
-    ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&terminal_target()).as_ptr(), null(), null(), SW_SHOWNORMAL);
+    crate::elevate::runas(&terminal_target(), ""); // wt.exe lies in a folder the user can write
 }
 
 /// Right-click menu of the Start button (Win+X): opens at screen x `cx`.
@@ -121,6 +119,7 @@ pub(super) fn appcommand_of(lp: LPARAM) -> u32 {
 /// Dispatches shell-level media and launch `APPCOMMAND_*` keys when Explorer is not running (#572).
 pub(super) unsafe fn handle_appcommand(hwnd: HWND, cmd: u32) -> bool {
     match cmd {
+        APPCOMMAND_VOLUME_UP | APPCOMMAND_VOLUME_DOWN | APPCOMMAND_VOLUME_MUTE if crate::run::volume_key_passed() => true,
         APPCOMMAND_VOLUME_UP => { crate::popups::request_vol_osd(); PostMessageW(hwnd, VOLKEY, 0, 0); true }
         APPCOMMAND_VOLUME_DOWN => { crate::popups::request_vol_osd(); PostMessageW(hwnd, VOLKEY, 1, 0); true }
         APPCOMMAND_VOLUME_MUTE => { crate::popups::request_vol_osd(); PostMessageW(hwnd, VOLKEY, 2, 0); true }

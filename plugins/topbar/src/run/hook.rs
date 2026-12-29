@@ -2,7 +2,7 @@
 
 use super::*;
 use super::desktops::lock_pressed;
-use super::hook_match::{chord_needs_masked_release, held_after, is_win_mask_vk, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap};
+use super::hook_match::{chord_needs_masked_release, held_after, is_lock_key, is_win_mask_vk, lone_win, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap, volume_press};
 use super::hook_shortcuts::handle_shortcuts;
 use super::synth::{note_suppress, queue_mask, queue_release, remote_win, should_probe_win, track_alt_key, track_win_key};
 
@@ -17,26 +17,35 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             return 1;
         }
         // Auto-repeat must not flash a second state. Each lock is independent.
-        if matches!(k.vkCode as u16, VK_CAPITAL | VK_NUMLOCK | VK_SCROLL) {
+        if is_lock_key(k.vkCode) {
             static CAPS: AtomicBool = AtomicBool::new(false);
             static NUM: AtomicBool = AtomicBool::new(false);
             static SCROLL: AtomicBool = AtomicBool::new(false);
             let held = match k.vkCode as u16 { VK_NUMLOCK => &NUM, VK_SCROLL => &SCROLL, _ => &CAPS };
             if lock_pressed(held, down0) { island::keys(k.vkCode as usize); }
-        } else if down0 && [VK_VOLUME_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE].iter().any(|&vk| k.vkCode == vk as u32) {
-            island::keys(0);
         }
         // without explorer nobody handles the volume keys, and Surface's power + volume-up arrives as an injected Win+PrtSc
         // (the injected events are skipped below, so these two are taken before that check)
-        if !EXPLORER_UP.load(Relaxed) {
-            let vol = [(VK_VOLUME_UP, 0), (VK_VOLUME_DOWN, 1), (VK_VOLUME_MUTE, 2)].into_iter().find(|&(vk, _)| k.vkCode == vk as u32);
-            if let Some((_, v)) = vol {
+        let explorer = EXPLORER_UP.load(Relaxed);
+        if let Some(v) = [VK_VOLUME_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE].iter().position(|&vk| k.vkCode == vk as u32) {
+            // with Ctrl, Shift or Alt the key is another program's shortcut
+            let ours = VOLUME_KEYS.with_borrow_mut(|held| volume_press(&mut held[v], down0, !explorer && held_mods(k) & !sc::MOD_WIN == 0));
+            if down0 && (ours || explorer) {
+                island::keys(0);
+            }
+            if ours {
                 if down0 {
                     crate::popups::request_vol_osd();
                     PostMessageW(BAR.load(Relaxed) as HWND, VOLKEY, v, 0);
                 }
                 return 1;
             }
+            VOLUME_PASSED.store(now_ms(), Relaxed);
+            if !down0 && explorer {
+                PostMessageW(BAR.load(Relaxed) as HWND, VOLUME_READ, 1, 0);
+            }
+        }
+        if !explorer {
             if k.flags & LLKHF_INJECTED != 0 && crate::snip::owns_injected(opt(Opt::NoSnip) != 0, crate::snip::external_capture_running(), k.vkCode) {
                 static PRINT: AtomicBool = AtomicBool::new(false);
                 if lock_pressed(&PRINT, down0) {
@@ -93,6 +102,9 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 }
             }
             let win_bit = match k.vkCode as u16 { VK_LWIN => 1, VK_RWIN => 2, _ => 0 };
+            // Ctrl may already be held when Win comes (Ctrl+Win of a dictation tool). Decided on the press, before either
+            // of the two can be let go.
+            let modified_win = down0 && win_bit != 0 && prev_win != next_win && !lone_win(prev_win, held_mods(k));
             // Let remote desktop / VM clients handle Win, Win+<key>, and Alt+Tab themselves (#771). A lone Win the client does
             // not take opens our Start instead of Windows' own.
             if REMOTE_FG.load(Relaxed) && !SWITCHING.load(Relaxed) {
@@ -102,7 +114,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 }
                 let r = CallNextHookEx(null_mut(), n, w, l);
                 let (alone, start) = remote_win(r != 0, win_bit != 0, down0, next_win == prev_win, WIN_ALONE.load(Relaxed));
-                WIN_ALONE.store(alone, Relaxed);
+                WIN_ALONE.store(alone && !modified_win, Relaxed);
                 if start && queue_release(k.vkCode as u16, true) {
                     note_suppress(true);
                     PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
@@ -183,7 +195,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                     if !already_down {
                         // Clear any stale bit left behind by Win+L switching straight to the Secure Desktop.
                         SWALLOWED_WIN.fetch_and(!win_bit, Relaxed);
-                        WIN_ALONE.store(true, Relaxed);
+                        WIN_ALONE.store(!modified_win, Relaxed);
                         CHORD_NEEDS_E8.store(false, Relaxed);
                         WIN_SESSION.fetch_add(1, Relaxed);
                     }
@@ -236,7 +248,8 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 if SWALLOWED_KEYS.with_borrow(|keys| keys.contains(&k.vkCode)) {
                     return 1;
                 }
-                if SWALLOWED_WIN.load(Relaxed) != 0 && !sc::is_modifier_vk(k.vkCode) {
+                // lock keys are exempt: eaten here, Scroll/Caps/Num Lock never toggles (#2936)
+                if SWALLOWED_WIN.load(Relaxed) != 0 && !sc::is_modifier_vk(k.vkCode) && !is_lock_key(k.vkCode) {
                     SWALLOWED_KEYS.with_borrow_mut(|keys| keys.push(k.vkCode));
                     return 1; // prevent unhandled Win+key (e.g. Win+Tab, Win+G) from leaking a bare key into the game
                 }

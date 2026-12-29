@@ -71,15 +71,17 @@ pub(super) fn watch_media() {
                 unsafe { PostMessageW(h, WM_MEDIA, 0, 0) };
             }
         }
-        // the session whose events we hear, with its two tokens; swapped when another player becomes current
-        static CUR: std::sync::Mutex<Option<(Session, i64, i64)>> = std::sync::Mutex::new(None);
+        // every session we hear, with its two tokens; made anew when the list of players changes
+        static CUR: std::sync::Mutex<Vec<(Session, i64, i64)>> = std::sync::Mutex::new(Vec::new());
         fn hook(m: &Manager) {
             let mut cur = CUR.lock().unwrap();
-            if let Some((old, a, b)) = cur.take() {
+            for (old, a, b) in cur.drain(..) {
                 let _ = old.RemoveMediaPropertiesChanged(a);
                 let _ = old.RemovePlaybackInfoChanged(b);
             }
-            if let Some(s) = crate::quick::preferred_session(m) {
+            // not only the one shown: a paused player must not hide another that starts
+            let Ok(list) = m.GetSessions() else { return };
+            for s in (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok()) {
                 let a = s.MediaPropertiesChanged(&TypedEventHandler::new(|_, _| {
                     refresh();
                     Ok(())
@@ -88,15 +90,22 @@ pub(super) fn watch_media() {
                     refresh();
                     Ok(())
                 }));
-                *cur = Some((s, a.unwrap_or(0), b.unwrap_or(0)));
+                cur.push((s, a.unwrap_or(0), b.unwrap_or(0)));
             }
         }
-        hook(&mgr);
-        let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(|m: windows::core::Ref<Manager>, _| {
+        fn on_change(m: windows::core::Ref<Manager>) {
             if let Some(m) = m.as_ref() {
                 hook(m);
             }
             refresh();
+        }
+        hook(&mgr);
+        let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(|m, _| {
+            on_change(m);
+            Ok(())
+        }));
+        let _ = mgr.SessionsChanged(&TypedEventHandler::new(|m, _| {
+            on_change(m);
             Ok(())
         }));
         loop {

@@ -105,7 +105,7 @@ pub(super) unsafe fn remember_taskbar_state() -> usize {
     ab.cbSize = size_of::<APPBARDATA>() as u32;
     ab.hWnd = tb;
     let s = SHAppBarMessage(ABM_GETSTATE, &mut ab);
-    let _ = std::fs::write(taskbar_state_file(), s.to_string());
+    let _ = winrust_common::style::write_atomic_bytes(&taskbar_state_file(), s.to_string().as_bytes());
     s
 }
 
@@ -121,6 +121,16 @@ pub(super) unsafe fn show_taskbar(state: usize) {
     }
 }
 
+/// Waits up to 10 s for the taskbar of an Explorer just started. It comes up in the auto-hide our bar had set, and only then
+/// can take the user's mode. The saved mode is not kept for a later run instead: it would undo a mode picked meanwhile.
+unsafe fn taskbar_came_up() -> bool {
+    (0..50).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let tb = tray()[0];
+        !tb.is_null() && IsWindowVisible(tb) != 0
+    })
+}
+
 /// `--restore`: what a killed bar left behind. Its strips go first, as when the bar closes: Explorer reserves the room of
 /// its own taskbars when they leave auto-hide, and the whole screen set after that let maximized windows cover them
 /// (#2244). A bar that closed by itself left no file and has given the room back already.
@@ -131,7 +141,11 @@ pub(super) unsafe fn restore_taskbar() {
         set_work_area(RECT { left: l, top: t, right: r, bottom: b });
         second::restore_work_areas();
     }
+    let missing = tray()[0].is_null();
     show_taskbar(saved.unwrap_or(ABS_ALWAYSONTOP as usize));
+    if missing && let Some(state) = saved && taskbar_came_up() {
+        show_taskbar(state);
+    }
     forget_taskbar_state();
 }
 

@@ -151,7 +151,7 @@ pub(super) unsafe fn choose(hwnd: HWND) {
     fly::menu((b.left + b.right) / 2, Some(head), items, move |i| {
         if let Some((key, _)) = all.get(i) {
             let new = flipped(&kept_file(), monitor, key);
-            let _ = std::fs::write(tray_file(), &new);
+            let _ = winrust_common::style::write_atomic_bytes(&tray_file(), new.as_bytes());
             KEPT.set(Some(new));
             invalidate();
         }

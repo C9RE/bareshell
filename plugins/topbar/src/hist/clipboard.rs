@@ -57,18 +57,19 @@ pub unsafe fn read_done() {
 
 /// The new text or image, unless the copying app asked clipboard history not to keep it.
 pub(super) unsafe fn read() -> Option<Content> {
-    let excluded = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"].iter().any(|f| IsClipboardFormatAvailable(format(f)) != 0);
+    let excluded = || ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"].iter().any(|f| IsClipboardFormatAvailable(format(f)) != 0);
     let has_text = IsClipboardFormatAvailable(CF_UNICODETEXT) != 0;
     let has_dib = IsClipboardFormatAvailable(CF_DIB) != 0;
-    if excluded || (!has_text && !has_dib) {
+    if excluded() || (!has_text && !has_dib) {
         return None;
     }
     if !open(null_mut()) {
         return None;
     }
     let can_include_fmt = format("CanIncludeInClipboardHistory");
-    let mut allowed = true;
-    if IsClipboardFormatAvailable(can_include_fmt) != 0 {
+    // asked again now that nobody can change it: a password copied since the first look must not be kept
+    let mut allowed = !excluded();
+    if allowed && IsClipboardFormatAvailable(can_include_fmt) != 0 {
         let h = GetClipboardData(can_include_fmt);
         if !h.is_null() {
             let len = GlobalSize(h as _);

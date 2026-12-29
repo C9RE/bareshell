@@ -73,7 +73,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool 
     }
     let capture = crate::snip::owned(
         opt(Opt::NoSnip) != 0,
-        crate::snip::external_capture_running(),
+        crate::snip::external_capture_running(), // ShareX owns PrtSc while it runs (#1079)
         EXPLORER_UP.load(Relaxed),
         opt(Opt::ShotAlways) != 0,
         sc::cached(Action::BarScreenshot),
@@ -82,12 +82,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool 
         k.vkCode,
         down0,
     );
-    // ShareX owns PrtSc while it runs (#1079); the process list is read once per press, not for its repeats and release
-    static SHAREX: AtomicBool = AtomicBool::new(false);
-    if capture.is_some() && k.vkCode == VK_SNAPSHOT as u32 && down0 && WIN_HELD.load(Relaxed) != k.vkCode {
-        SHAREX.store(winrust_common::proc::list().iter().any(|(_, n)| n.eq_ignore_ascii_case("ShareX.exe")), Relaxed);
-    }
-    if let Some(capture) = capture.filter(|_| k.vkCode != VK_SNAPSHOT as u32 || !SHAREX.load(Relaxed)) {
+    if let Some(capture) = capture {
         if down0 && WIN_HELD.swap(k.vkCode, Relaxed) != k.vkCode {
             if cur & sc::MOD_WIN != 0 {
                 // a key between Win down and up, so Windows does not open Start on release (the same key keeps a
