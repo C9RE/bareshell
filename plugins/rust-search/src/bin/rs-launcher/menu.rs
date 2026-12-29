@@ -17,27 +17,6 @@ pub(crate) fn menu_labels() -> [&'static str; 9] {
     ]
 }
 
-/// topbar's Start list: one path per line (the same file topbar reads when its Start panel opens).
-pub(crate) fn start_file() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("topbar-start.txt")
-}
-
-pub(crate) fn start_pins() -> Vec<String> {
-    fs::read_to_string(start_file()).map(|s| s.lines().filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default()
-}
-
-pub(crate) fn start_pinned(p: &str) -> bool {
-    start_pins().iter().any(|x| x.eq_ignore_ascii_case(p))
-}
-
-pub(crate) fn start_toggle(p: &str) {
-    let mut v = start_pins();
-    match v.iter().position(|x| x.eq_ignore_ascii_case(p)) {
-        Some(i) => drop(v.remove(i)),
-        None => v.push(p.to_string()),
-    }
-    let _ = fs::write(start_file(), v.join("\n"));
-}
 pub(crate) const MENU_W: i32 = 270;
 pub(crate) const MENU_ITEM_H: i32 = 32;
 pub(crate) const MENU_PAD: i32 = 6;
@@ -290,4 +269,3 @@ pub(crate) unsafe fn remove(h: HWND, p: &str, purge: bool) {
         }
     });
 }
-

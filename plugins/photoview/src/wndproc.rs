@@ -1,6 +1,6 @@
 use crate::{
     APP, DECODING, GEN, SCALE_GEN, TIMER_HQ, WM_IMG, WM_SCALED, start_decode,
-    buttons, cache, decode, frame, go, load, open, title, view, wide,
+    album, buttons, cache, decode, frame, go, load, open, title, view, wide,
 };
 use crate::render::{cancel_hq, paint, spawn_hq_scale, wanted_scale, wheel_zoom_factor, zoomed};
 use std::{
@@ -22,7 +22,10 @@ use windows_sys::Win32::{
 /// Moves the current file to the Recycle Bin (Explorer asks first) and shows the next picture.
 fn delete_current(hwnd: HWND) {
     // the previous picture stays on screen while the next one decodes: never delete what was not shown yet
-    let Some(p) = APP.with_borrow(|a| a.files.get(a.idx).filter(|_| a.note != "...").cloned()) else { return };
+    let Some((p, shown)) = APP.with_borrow(|a| a.files.get(a.idx).filter(|_| a.note != "...").map(|p| (p.clone(), a.stamp))) else { return };
+    if album::stamp(&p) != shown {
+        return load(hwnd); // another file took its place: show that one, it was never looked at
+    }
     let mut from = wide(&p.to_string_lossy());
     from.push(0); // the list ends with a double NUL
     let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
@@ -121,12 +124,13 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
                 0
             }
             WM_IMG => {
-                let (g, r) = *Box::from_raw(lp as *mut (u32, Result<decode::Img, String>));
+                let (g, stamp, r) = *Box::from_raw(lp as *mut (u32, Option<album::Stamp>, Result<decode::Img, String>));
                 DECODING.fetch_sub(1, Relaxed);
                 if g != GEN.load(Relaxed) {
                     start_decode(hwnd); // skipped while the decoders were busy
                 } else {
                     cancel_hq(hwnd);
+                    APP.with_borrow_mut(|a| a.stamp = stamp);
                     APP.with_borrow_mut(|a| match r {
                         Ok(i) => {
                             a.img_gen = a.img_gen.wrapping_add(1); // new pixels: the scaled copy is stale even at the same size (#510)

@@ -26,7 +26,7 @@ use windows_sys::Win32::{
 };
 
 pub const EXTS: [&str; 11] = winrust_common::assoc::PV_EXTS;
-pub(crate) const WM_IMG: u32 = WM_APP + 1; // lparam = Box<(u32, Result<Img, String>)>
+pub(crate) const WM_IMG: u32 = WM_APP + 1; // lparam = Box<(u32, Option<Stamp>, Result<Img, String>)>
 pub(crate) const WM_SCALED: u32 = WM_APP + 2; // lparam = Box<(u32, cache::ScaleKey, Vec<u8>)>
 pub(crate) const TIMER_HQ: usize = 1;
 pub(crate) const HQ_DELAY_MS: u32 = 80;
@@ -54,6 +54,7 @@ pub(crate) struct App {
     pub(crate) immediate_hq: bool, // refine right away on open/fit/rotate instead of waiting for zoom/pan settle
     pub(crate) scratch: Vec<u8>,   // reused buffer for cropped DIB blits and fast downsampled previews
     pub(crate) last_title: String,
+    pub(crate) stamp: Option<album::Stamp>, // of the file the picture (or the error) came from
 }
 thread_local! { pub(crate) static APP: RefCell<App> = RefCell::new(App::default()) }
 
@@ -66,6 +67,8 @@ pub(crate) fn is_pic(p: &Path) -> bool {
 }
 
 pub(crate) fn open(hwnd: HWND, path: &Path) {
+    // a relative path would miss the folder's other pictures, and Windows deletes one for good instead of using the bin
+    let path = &std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let Some(dir) = path.parent() else { return };
     let mut files = album::sorted(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| is_pic(p)));
     let idx = album::index_of(&files, path.as_os_str()).unwrap_or_else(|| {
@@ -105,8 +108,9 @@ pub(crate) fn start_decode(hwnd: HWND) {
     let h = hwnd as isize;
     std::thread::spawn(move || {
         decode::com_init();
+        let stamp = album::stamp(&path); // before the pixels: a file replaced meanwhile counts as another one
         let r = decode::decode(&path.to_string_lossy(), BG).map_err(|e| e.message());
-        unsafe { PostMessageW(h as HWND, WM_IMG, 0, Box::into_raw(Box::new((g, r))) as isize) };
+        unsafe { PostMessageW(h as HWND, WM_IMG, 0, Box::into_raw(Box::new((g, stamp, r))) as isize) };
     });
 }
 

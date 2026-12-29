@@ -25,6 +25,7 @@ mod audio;
 mod bright;
 mod bt;
 mod chrome;
+mod com;
 mod default_apps;
 mod disk;
 mod display;

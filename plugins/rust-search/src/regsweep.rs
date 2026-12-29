@@ -169,6 +169,10 @@ fn owns(vals: &[Val], needle: &str) -> bool {
     vals.iter().any(|v| OWNER_VALUES.contains(&v.name.to_lowercase().as_str()) && v.text().is_some_and(|t| !t.is_empty() && under(&t, needle)))
 }
 
+fn known_folders(key: &str) -> bool { // the places of Documents, Desktop, AppData: still needed when the folder is gone
+    [r"\explorer\user shell folders", r"\explorer\shell folders"].iter().any(|k| key.to_lowercase().ends_with(k))
+}
+
 unsafe fn walk(root: Root, key: HKEY, path: &str, needle: &str, depth: u32, hits: &mut Vec<Hit>, scratch: &mut Scratch) {
     for v in read_values(key, scratch) {
         if refs(&v.name, needle) || v.text().is_some_and(|t| only_refs(&t, needle)) {
@@ -182,7 +186,7 @@ unsafe fn walk(root: Root, key: HKEY, path: &str, needle: &str, depth: u32, hits
         let child_path = format!("{path}\\{s}");
         if container && owns(&read_values(child, scratch), needle) {
             hits.push(Hit { root, key: child_path, value: None }); // a program that lived there: the whole entry
-        } else if depth < 40 {
+        } else if depth < 40 && !known_folders(&child_path) {
             walk(root, child, &child_path, needle, depth + 1, hits, scratch);
         }
         RegCloseKey(child);
@@ -357,6 +361,13 @@ mod tests {
         for kept in ["", r"C:\A;C:\Foo;C:\B", r"%ProgramFiles%\A;C:\Foo", "C:\\Foo\nC:\\A", "C:\\Foo\nsetting", r"C:\Foobar"] {
             assert!(!only_refs(kept, n), "{kept}");
         }
+    }
+
+    #[test]
+    fn the_places_of_documents_and_desktop_are_never_offered() {
+        let at = |k: &str| known_folders(&format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\{k}"));
+        assert!(at("User Shell Folders") && at("Shell Folders") && at("USER SHELL FOLDERS"));
+        assert!(!at("RunMRU") && !at("My Shell Folders") && !known_folders(r"Software\Foo\Shell Folders"));
     }
 
     #[test]

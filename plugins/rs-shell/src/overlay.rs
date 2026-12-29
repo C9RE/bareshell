@@ -5,9 +5,9 @@ use crate::autostart::{
     startup_run,
 };
 use crate::leftovers::Leftovers;
-use crate::restarts::{PAUSE, Restarts};
+use crate::restarts::{PAUSE, Restarts, still_starting};
 use crate::schedule;
-use crate::shell::{bar_up, dir, find_exe, find_explorer_exe, hotkey_loop, log, watch_stray_windows, wide};
+use crate::shell::{bar_running, bar_up, dir, find_exe, find_explorer_exe, hotkey_loop, log, watch_stray_windows, wide};
 use crate::{NO_WINDOW, quiet};
 use std::{
     os::windows::process::CommandExt,
@@ -156,6 +156,7 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
     let replace = policy.replace;
     let mut native_retry = Instant::now();
     let (mut misses, mut dmiss, mut stable, mut killed) = (0, 0, 0, false);
+    let mut missing = None; // since when the bar has no window
     let mut runtime_check: Option<Instant> = None;
     let began = Instant::now();
     let (mut bar, mut desk, mut desk_rest) = (Restarts::new(began), Restarts::new(began), began); // desk_rest: no desktop is started before
@@ -240,9 +241,9 @@ fn overlay_watch(policy: DesktopPolicy, desktop: PathBuf, up: impl Fn() -> bool)
             let n = leftovers.tick(Instant::now());
             if n > 0 { log(&format!("idle Explorer processes ended: {n}")); }
         }
-        if bar_up() { misses = 0; continue; }
+        if bar_up() { (misses, missing) = (0, None); continue; }
         misses += 1;
-        if misses < 2 { continue; }
+        if misses < 2 || still_starting(*missing.get_or_insert_with(Instant::now), Instant::now(), bar_running) { continue; }
         if !bar.allow(Instant::now()) {
             // the bar will not stay up: give the system's taskbar (and, if we ended it, Explorer) back and stop
             if replace { give_back_shell(); } else { restore_taskbar(); }

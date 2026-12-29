@@ -8,8 +8,10 @@ use std::{cell::Cell, io::Read, path::Path, path::PathBuf};
 use winrust_common::live_wallpaper::{Live, displays};
 
 
+mod add;
 mod engine;
 mod remove;
+pub use add::{add, copying, finish};
 pub use engine::{engine, open_engine};
 use engine::{engine_play, engine_preview, engine_rows, engine_shown, same};
 pub use remove::remove;
@@ -21,6 +23,8 @@ const VOLUMES: [u32; 5] = [0, 25, 50, 75, 100];
 const SPEEDS: [u32; 6] = [50, 75, 100, 125, 150, 200];
 /// What Media Foundation plays without extra codecs.
 const EXTS: [&str; 4] = ["mp4", "m4v", "mov", "wmv"];
+/// The ending of a video that is still being copied.
+const PART: &str = ".bareshell-part";
 pub fn filter() -> String {
     format!("{}\0*.mp4;*.m4v;*.mov;*.wmv", winrust_common::t!("Видео", "Video", zh: "视频", tw: "影片", ja: "動画", pt: "Vídeo", cs: "Video", es: "Vídeo", de: "Videos", fr: "Vidéos", tr: "Video", ko: "비디오", uk: "Відео"))
 }
@@ -104,13 +108,17 @@ fn same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
 /// same, else the copy gets a number.
 fn keep(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
+    // what an ended copy left behind; one that still runs in another window is in use and stays
+    let left = std::fs::read_dir(dir)?.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(PART));
+    left.for_each(|e| { let _ = std::fs::remove_file(e.path()); });
     let (stem, ext) = (src.file_stem().unwrap_or_default().to_string_lossy(), src.extension().unwrap_or_default().to_string_lossy());
     let mut n = 1;
     loop {
         let dst = dir.join(if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") });
         if !dst.exists() {
-            // shortcut: copied on the UI thread; wallpaper videos are tens of MB, a progress window when someone adds GBs
-            std::fs::copy(src, &dst).inspect_err(|_| { let _ = std::fs::remove_file(&dst); })?;
+            // under another ending until it is whole: closing the window ends the copy half way
+            let part = dir.join(format!("{stem}.{ext}{PART}"));
+            std::fs::copy(src, &part).and_then(|_| std::fs::rename(&part, &dst)).inspect_err(|_| { let _ = std::fs::remove_file(&part); })?;
             return Ok(dst);
         }
         if same_file(&dst, src)? {
@@ -118,16 +126,6 @@ fn keep(src: &Path, dir: &Path) -> std::io::Result<PathBuf> {
         }
         n += 1;
     }
-}
-
-/// Keeps a copy of the user's video and plays it.
-pub fn add(src: &Path) -> Result<(), String> {
-    if !is_video(src) {
-        return Err(t!("Нужно видео: mp4, m4v, mov или wmv", "A video is needed: mp4, m4v, mov or wmv", ja: "動画が必要です: mp4、m4v、mov、wmv", pt: "É preciso um vídeo: mp4, m4v, mov ou wmv", zh: "需要视频文件：mp4、m4v、mov 或 wmv", es: "Se necesita un vídeo: mp4, m4v, mov o wmv", de: "Ein Video wird benötigt: mp4, m4v, mov oder wmv", fr: "Il faut une vidéo : mp4, m4v, mov ou wmv", tr: "Video gerekli: mp4, m4v, mov veya wmv", tw: "需要影片：mp4、m4v、mov 或 wmv", ko: "동영상이 필요합니다: mp4, m4v, mov, wmv", uk: "Потрібне відео: mp4, m4v, mov або wmv").into());
-    }
-    let dir = own_dir().ok_or_else(|| "Videos?".to_string())?;
-    let dst = keep(src, &dir).map_err(|e| e.to_string())?;
-    play(Some(&dst.to_string_lossy()))
 }
 
 /// The frame Windows shows for a video in a folder.
@@ -252,7 +250,7 @@ fn pause_on() -> Option<bool> { Some(Live::load().pause) }
 pub(super) fn rows() -> Vec<Row> {
     let mut rows = vec![
         Row::Header(t!("Живые обои", "Live wallpapers", ja: "ライブ壁紙", pt: "Planos de fundo animados", zh: "动态壁纸", es: "Fondos animados", de: "Live-Hintergründe", fr: "Fonds animés", tr: "Canlı duvar kâğıtları", tw: "動態桌布", ko: "라이브 배경 화면", uk: "Живі шпалери").into()),
-        Row::Item(t!("Добавить видео…", "Add a video…", ja: "動画を追加…", pt: "Adicionar vídeo…", zh: "添加视频…", es: "Añadir un vídeo…", de: "Video hinzufügen …", fr: "Ajouter une vidéo…", tr: "Video ekle…", tw: "新增影片…", ko: "동영상 추가…", uk: "Додати відео…").into(), String::new(), Cmd::AddVideo),
+        Row::Item(t!("Добавить видео…", "Add a video…", ja: "動画を追加…", pt: "Adicionar vídeo…", zh: "添加视频…", es: "Añadir un vídeo…", de: "Video hinzufügen …", fr: "Ajouter une vidéo…", tr: "Video ekle…", tw: "新增影片…", ko: "동영상 추가…", uk: "Додати відео…").into(), add::status(), Cmd::AddVideo),
     ];
     if let Some(exe) = engine() {
         return engine_rows(rows, &exe);
@@ -354,7 +352,10 @@ mod tests {
         std::fs::write(from.join("Rain.MP4"), b"b").unwrap();
         assert!(super::keep(&from.join("Rain.MP4"), &to).unwrap().ends_with("Rain (2).MP4"));
         std::fs::write(to.join("note.txt"), b"x").unwrap();
+        std::fs::write(to.join("Half.mp4.bareshell-part"), b"x").unwrap(); // the window was closed during a copy
         assert_eq!(super::own(&to).iter().map(|v| v.title.as_str()).collect::<Vec<_>>(), ["Rain", "Rain (2)"]);
+        super::keep(&from.join("Rain.MP4"), &to).unwrap();
+        assert!(!to.join("Half.mp4.bareshell-part").exists());
         let _ = std::fs::remove_dir_all(base);
     }
 

@@ -9,10 +9,10 @@ fn installed(rel: &str) -> bool {
     std::path::PathBuf::from(std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into())).join(rel).is_file()
 }
 
-/// The ProgId the user picked for a type: UserChoiceLatest on newer Windows 11, else UserChoice.
+/// The ProgId the user picked for a type: UserChoiceLatest\ProgId on Windows 11 24H2 and newer, else UserChoiceLatest or UserChoice.
 fn choice(ext: &str) -> Option<String> {
     let base = format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.{ext}");
-    sys::string(HKEY_CURRENT_USER, &format!(r"{base}\UserChoiceLatest"), "ProgId").or_else(|| sys::string(HKEY_CURRENT_USER, &format!(r"{base}\UserChoice"), "ProgId"))
+    [r"UserChoiceLatest\ProgId", "UserChoiceLatest", "UserChoice"].iter().find_map(|k| sys::string(HKEY_CURRENT_USER, &format!(r"{base}\{k}"), "ProgId"))
 }
 
 /// The user's handler for `ext` is `prog`.
