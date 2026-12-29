@@ -231,7 +231,7 @@ pub fn check_latest_unelevated(installed_ver: &str) -> Result<Option<String>, St
     let url = format!("{RELEASE_BASE}/latest/download/manifest.txt");
     let curl = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())).join(r"System32\curl.exe");
     let out = std::process::Command::new(curl)
-        .args(["-sSL", "--retry", "1", "--max-time", "15", "-w", "\n__HTTP__%{http_code}", &url])
+        .args(["-q", "-sSL", "--retry", "1", "--max-time", "15", "-w", "\n__HTTP__%{http_code}", &url])
         .creation_flags(0x0800_0000)
         .output()
         .map_err(|e| friendly_update_error(&e.to_string()))?;

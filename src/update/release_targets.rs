@@ -102,7 +102,8 @@ pub(super) struct CurlTransport;
 impl ReleaseTransport for CurlTransport {
     fn fetch(&self, url: &str, dst: &Path) -> Result<(), String> {
         let o = Command::new(i18n::launch::system_program("curl.exe"))
-            .args(["-sSL", "--retry", "2", "--max-time", "600", "-w", "%{http_code}", "-o", &dst.to_string_lossy(), url])
+            // -q comes first: without it curl reads the user's .curlrc, which could send the file elsewhere
+            .args(["-q", "-sSL", "--retry", "2", "--max-time", "600", "-w", "%{http_code}", "-o", &dst.to_string_lossy(), url])
             .creation_flags(0x0800_0000)
             .output()
             .map_err(|e| i18n::install::friendly_update_error(&e.to_string()))?;
