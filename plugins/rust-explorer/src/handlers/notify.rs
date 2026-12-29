@@ -125,7 +125,6 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                 let (_, _, paths) = selected();
                 if drag_taken_by_job(h, &paths) { return 0; }
                 let paths = match real_paths(&paths) { Ok(p) => p, Err(e) => { warn(h, &e); return 0; } }; // out of a zip: real files first
-                drag_log(&format!("BEGINDRAG desk={} selected={}", desk(), paths.len()));
                 if desk() && paths.is_empty() { // only the Recycle Bin: no file for OLE (#261)
                     let p = (*(lp as *const NMLISTVIEW)).ptAction;
                     desk::drag_start((p.x, p.y));
@@ -139,12 +138,10 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
                         desk::drag_preview_begin(list);
                     }
                     // Desktop drags draw their own snapped target preview; the OLE drag gets no separate floating image.
-                    let r = if is_desk { sh::drag(h, std::ptr::null_mut(), &paths) } else { sh::drag(h, list as _, &paths) };
-                    drag_log(&format!("drag finished: {r:?}"));
+                    let _ = if is_desk { sh::drag(h, std::ptr::null_mut(), &paths) } else { sh::drag(h, list as _, &paths) };
                     if desk() { desk::forget_if_cancelled(); }
                     // dropped on the desktop itself: the icons were moved (or went into a folder icon), no reload needed
                     let handled = is_desk && desk::drag_end(h, list);
-                    drag_log(&format!("moved on the desktop: {handled}"));
                     if !handled { after_job(h); }
                 }
             }
