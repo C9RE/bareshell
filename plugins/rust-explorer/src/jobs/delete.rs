@@ -317,6 +317,19 @@ mod copy_tests {
     }
 
     #[test]
+    fn a_file_gone_meanwhile_does_not_hold_up_the_others() {
+        let dir = temp("gone");
+        let files: Vec<PathBuf> = ["a.txt", "gone.txt", "b.txt"].iter().map(|n| dir.join(n)).collect();
+        for f in [&files[0], &files[2]] { fs::write(f, "x").unwrap(); }
+        crate::sh::init();
+        let (r, bad) = crate::sh::delete_all(std::ptr::null_mut(), &files, true, Progress::new(String::new()));
+        assert!(!files[0].exists() && !files[2].exists());
+        assert!(matches!(r.outcome, Outcome::Failed(_)) && r.locked.is_none());
+        assert_eq!((r.deleted.len(), bad.as_ref()), (2, Some(&files[1])));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn undo_copy_keeps_changed_replaced_and_extended_items_in_a_mixed_batch() {
         let root = temp("mixed");
         let src = root.join("src");

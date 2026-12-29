@@ -37,7 +37,7 @@ thread_local! {
     static VOLUME_KEYS: RefCell<[Option<bool>; 3]> = const { RefCell::new([None; 3]) }; // up, down, mute: see `volume_press`
 }
 
-pub(crate) use desktops::run_box;
+pub(crate) use desktops::{run_box, show_run_dialog};
 pub(crate) use synth::{allow_fg, is_stock_start, keys_released_while_locked, launcher_hwnd, suppressing_stock_start, update_remote_fg};
 pub(crate) use desktops::{desktops_menu, step_desktops};
 pub(crate) use hook::kb_hook;

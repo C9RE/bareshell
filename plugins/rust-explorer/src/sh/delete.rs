@@ -10,14 +10,15 @@ pub fn delete_recycle(h: *mut c_void, from: &PathBuf, asked: bool, job: Arc<crat
 }
 
 /// All of `from` in one operation, so that Windows asks once about what a drive without a bin deletes for good. It stops at
-/// the first failure; also returns the item that failed, when it is known.
+/// the first failure; also returns the item that failed, when it is known. An item the shell does not find (gone since, or a
+/// name it cannot take) does not hold up the others: it is the failure once they are deleted.
 pub fn delete_all(h: *mut c_void, from: &[PathBuf], asked: bool, job: Arc<crate::jobs::Progress>) -> (DeleteResult, Option<PathBuf>) {
     delete(h, from, asked, job, true)
 }
 
 fn delete(h: *mut c_void, from: &[PathBuf], asked: bool, job: Arc<crate::jobs::Progress>, many: bool) -> (DeleteResult, Option<PathBuf>) {
     let items = Arc::new(Mutex::new(Deleted::default()));
-    let mut bad = None;
+    let mut lost: Option<(Error, PathBuf)> = None;
     unsafe {
         let run = || -> Result<IFileOperation> {
             let fo: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
@@ -26,7 +27,14 @@ fn delete(h: *mut c_void, from: &[PathBuf], asked: bool, job: Arc<crate::jobs::P
             // After our own question the shell keeps only its warning about what cannot be recycled.
             let quiet = if asked { FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING } else { FILEOPERATION_FLAGS(0) };
             fo.SetOperationFlags(FOF_ALLOWUNDO | FOF_SILENT | FOF_NOERRORUI | FOFX_EARLYFAILURE | FOFX_SHOWELEVATIONPROMPT | quiet)?;
-            for p in from { item(p).and_then(|it| fo.DeleteItem(&it, None)).inspect_err(|_| bad = Some(p.clone()))?; }
+            let mut queued = false;
+            for p in from {
+                match item(p).and_then(|it| fo.DeleteItem(&it, None)) {
+                    Ok(()) => queued = true,
+                    Err(e) => { lost.get_or_insert((e, p.clone())); }
+                }
+            }
+            if !queued && let Some((e, _)) = &lost { return Err(e.clone()); }
             let sink: IFileOperationProgressSink = DeleteSink { items: items.clone(), job, many }.into();
             let cookie = fo.Advise(&sink)?;
             let result = fo.PerformOperations();
@@ -36,7 +44,7 @@ fn delete(h: *mut c_void, from: &[PathBuf], asked: bool, job: Arc<crate::jobs::P
         };
         let result = run();
         let Deleted { deleted, new_paths, failure } = std::mem::take(&mut *items.lock().unwrap());
-        let bad = bad.or_else(|| failure.as_ref().and_then(|f| f.1.clone()));
+        let bad = failure.as_ref().map_or_else(|| lost.as_ref().map(|l| l.1.clone()), |f| f.1.clone());
         let at = || bad.clone().or_else(|| from.first().cloned());
         // PerformOperations may return S_OK despite a failing PostDeleteItem.
         let (outcome, locked) = match (failure, result) {
@@ -44,7 +52,10 @@ fn delete(h: *mut c_void, from: &[PathBuf], asked: bool, job: Arc<crate::jobs::P
             (_, Err(e)) if crate::in_use::locked(e.code().0) => (failed(e), at()),
             (Some((hr, _)), _) => (failed(Error::from_hresult(hr)), None),
             (_, Err(e)) => (failed(e), None),
-            (_, Ok(fo)) => (finish(&fo, Ok(())), None),
+            (_, Ok(fo)) => match (finish(&fo, Ok(())), lost) {
+                (Outcome::Done, Some((e, _))) => { let locked = crate::in_use::locked(e.code().0); (failed(e), locked.then(at).flatten()) }
+                (outcome, _) => (outcome, None),
+            },
         };
         (DeleteResult { outcome, new_paths, deleted, locked }, bad)
     }

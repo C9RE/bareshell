@@ -115,39 +115,43 @@ unsafe extern "system" fn run_cbt_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRE
 /// The Windows "Run" box. `rundll32 shell32.dll,#61` cannot do it: ordinal 61 is RunFileDlg(hwnd, icon, dir, title,
 /// prompt, flags) and rundll32 passes other arguments. Its own thread: the box runs a modal loop until closed.
 fn run_dialog() {
+    crate::shared::spawn(|| unsafe { show_run_dialog() });
+}
+
+/// The box itself, until it is closed.
+pub(crate) unsafe fn show_run_dialog() {
     use windows_sys::Win32::{
         System::Threading::GetCurrentThreadId,
         UI::WindowsAndMessaging::WH_CBT,
     };
-    crate::shared::spawn(|| unsafe {
-        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        AllowSetForegroundWindow(u32::MAX);
-        let hook = SetWindowsHookExW(WH_CBT, Some(run_cbt_hook), null_mut(), GetCurrentThreadId());
-        RUN_CBT.set(hook);
-        let sh = crate::shared::system_dll("shell32.dll");
-        if !sh.is_null() {
-            if let Some(f) = GetProcAddress(sh, 61 as *const u8) {
-                type RunFileDlg = unsafe extern "system" fn(HWND, HICON, *const u16, *const u16, *const u16, u32);
-                std::mem::transmute::<_, RunFileDlg>(f)(null_mut(), null_mut(), null(), null(), null(), 0);
-            }
-            FreeLibrary(sh);
+    let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+    AllowSetForegroundWindow(u32::MAX);
+    let hook = SetWindowsHookExW(WH_CBT, Some(run_cbt_hook), null_mut(), GetCurrentThreadId());
+    RUN_CBT.set(hook);
+    let sh = crate::shared::system_dll("shell32.dll");
+    if !sh.is_null() {
+        if let Some(f) = GetProcAddress(sh, 61 as *const u8) {
+            type RunFileDlg = unsafe extern "system" fn(HWND, HICON, *const u16, *const u16, *const u16, u32);
+            std::mem::transmute::<_, RunFileDlg>(f)(null_mut(), null_mut(), null(), null(), null(), 0);
         }
-        let hook = RUN_CBT.replace(null_mut());
-        if !hook.is_null() {
-            UnhookWindowsHookEx(hook);
-        }
-        if com {
-            windows::Win32::System::Com::CoUninitialize();
-        }
-    });
+        FreeLibrary(sh);
+    }
+    let hook = RUN_CBT.replace(null_mut());
+    if !hook.is_null() {
+        UnhookWindowsHookEx(hook);
+    }
+    if com {
+        windows::Win32::System::Com::CoUninitialize();
+    }
 }
 
 /// Win+R and the Start menu's "Run": rs-launcher's own Run mode when it runs (history, folder completion, the WinRust
-/// look), else the Windows box.
+/// look), else the Windows box, with the user's own rights: what is typed there must not start as administrator unasked.
 pub(crate) unsafe fn run_box() {
     let h = launcher_hwnd();
     if h.is_null() {
-        return run_dialog();
+        if !crate::elevate::run_box() { run_dialog(); }
+        return;
     }
     allow_fg(h); // the card must take the keyboard, or the typing goes to the window below
     PostMessageW(h, WM_HOTKEY, 2, 0); // id 2: Run mode (1 is its Alt+Space)

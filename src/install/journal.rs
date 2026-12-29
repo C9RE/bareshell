@@ -49,14 +49,16 @@ impl Journal {
 
     fn entries(&self) -> Result<Vec<Entry>, String> {
         let path = self.0.display();
-        let text = fs::read_to_string(&self.0).map_err(|e| format!("{path}: {e}"))?;
+        let data = fs::read(&self.0).map_err(|e| format!("{path}: {e}"))?;
         // A last line without its end was cut off while it was written, and a change is made only after its line is whole:
-        // there is nothing to undo for it. Left in, it would block every later change and the removal for good.
-        let whole = text.rfind('\n').map_or(0, |i| i + 1);
-        if whole < text.len() {
+        // there is nothing to undo for it. Left in, it would block every later change and the removal for good. Looked for
+        // in the bytes: the cut can be in the middle of a letter.
+        let whole = data.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        if whole < data.len() {
             fs::OpenOptions::new().write(true).open(&self.0).and_then(|f| { f.set_len(whole as u64)?; f.sync_all() }).map_err(|e| format!("{path}: {e}"))?;
         }
-        i18n::journal::parse_all(&text[..whole])
+        let text = std::str::from_utf8(&data[..whole]).map_err(|e| format!("{path}: {e}"))?;
+        i18n::journal::parse_all(text)
             .map_err(|line| tf!("{path}: повреждена строка журнала {line}", "{path}: invalid journal record on line {line}", ja: "{path}: {line} 行目のジャーナル レコードが無効です", pt: "{path}: registro de diário inválido na linha {line}", zh: "{path}：第 {line} 行的日志记录无效", es: "{path}: registro del diario no válido en la línea {line}", de: "{path}: ungültiger Journaleintrag in Zeile {line}", fr: "{path} : enregistrement de journal invalide à la ligne {line}", tr: "{path}: {line} satırında geçersiz günlük kaydı", tw: "{path}：第 {line} 行的異動日誌記錄無效", uk: "{path}: пошкоджений рядок журналу {line}"))
     }
 
@@ -133,6 +135,8 @@ mod tests {
         assert_eq!(j.entries().unwrap().len(), 1);
         j.record(Entry::Svc { name: "T".into(), mode: "auto".into() }).unwrap();
         assert_eq!(fs::read_to_string(&p).unwrap(), "svc|S|auto\nsvc|T|auto\n");
+        fs::write(&p, [&b"svc|S|auto\nreg|K|V|REG_SZ|"[..], &"д".as_bytes()[..1]].concat()).unwrap();
+        assert_eq!(j.entries().unwrap().len(), 1, "cut in the middle of a letter");
         fs::write(&p, "garbage\nsvc|S|auto\n").unwrap();
         assert!(j.entries().is_err(), "a damaged whole line still stops everything");
         fs::remove_file(&p).unwrap();

@@ -1,9 +1,10 @@
 //! "Run as administrator" from the bar. The bar runs elevated, so its own `runas` shows no UAC prompt, and a program planted
 //! behind a user-writable shortcut would get admin rights silently. A copy of the bar with the desktop user's token asks
-//! instead (`topbar --runas <file> <args>`): Windows then always shows the prompt.
+//! instead (`topbar --runas <file> <args>`): Windows then always shows the prompt. The "Run" box works the same way.
 use super::*;
 
 const FLAG: &str = "--runas";
+const RUN_BOX: &str = "--runbox";
 
 /// Runs `file` (a path, or the `shell:` address of a Store app) with the command line `args` as administrator, after the UAC
 /// prompt.
@@ -17,6 +18,19 @@ pub(crate) unsafe fn runas(file: &str, args: &str) {
     if winrust_common::launch::has_session_user_token() && let Ok(me) = std::env::current_exe() {
         winrust_common::launch::executable_args(&me, &[FLAG, file, args]);
     }
+}
+
+/// The Windows "Run" box in a copy with the desktop user's rights: what is typed into the bar's own box would start as
+/// administrator without a prompt. false = the bar may show it itself, as it has no more rights than the user's programs.
+pub(crate) unsafe fn run_box() -> bool {
+    if !winrust_common::proc::elevated() || no_uac() {
+        return false;
+    }
+    AllowSetForegroundWindow(u32::MAX);
+    if winrust_common::launch::has_session_user_token() && let Ok(me) = std::env::current_exe() {
+        winrust_common::launch::executable_args(&me, &[RUN_BOX]);
+    }
+    true
 }
 
 /// UAC is off, or this is the built-in Administrator: every program of the user has admin rights and nothing ever asks.
@@ -61,6 +75,17 @@ fn parse(mut argv: impl Iterator<Item = std::ffi::OsString>) -> Option<(String, 
 
 /// The copy's side: false when this process was not started for it.
 pub(crate) fn run_child() -> bool {
+    if std::env::args_os().nth(1).is_some_and(|a| a == RUN_BOX) {
+        if !winrust_common::proc::elevated() {
+            use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+            unsafe {
+                SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+                crate::run::show_run_dialog();
+            }
+            thread::sleep(std::time::Duration::from_secs(2)); // the shell may still be starting the program on its own thread
+        }
+        return true;
+    }
     if std::env::args_os().nth(1).is_none_or(|a| a != FLAG) {
         return false;
     }

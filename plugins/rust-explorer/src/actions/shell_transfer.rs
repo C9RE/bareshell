@@ -94,16 +94,17 @@ fn agreed(h: HWND, cut: bool, paths: Vec<PathBuf>, dir: &PathBuf) -> Option<(Vec
 }
 
 /// Windows asks about every name that is taken, except for the files in `replace`, and those only while the target is still
-/// the file the person was asked about. Two operations: nothing else can slip in under the answer already given.
+/// the file the person was asked about. Two operations: nothing else can slip in under the answer already given. The
+/// answered ones go first: after a long copy the target could be a newer file than the one asked about.
 fn transfer(h: HWND, op: sh::Op, paths: &[PathBuf], replace: &Replace, dir: &PathBuf, tracker: Option<&undo::copies::Tracker>) -> sh::Outcome {
     let (answered, open): (Vec<PathBuf>, Vec<PathBuf>) = paths.iter().cloned().partition(|p| {
         replace.get(p).zip(p.file_name()).is_some_and(|(was, name)| file_state(&dir.join(name)).as_ref() == Some(was))
     });
-    if !open.is_empty() {
-        let outcome = sh::tracked_fileop(h, op, &open, dir, tracker, false);
-        if answered.is_empty() || !matches!(outcome, sh::Outcome::Done) { return outcome; }
+    if !answered.is_empty() {
+        let outcome = sh::tracked_fileop(h, op, &answered, dir, tracker, true);
+        if open.is_empty() || !matches!(outcome, sh::Outcome::Done) { return outcome; }
     }
-    sh::tracked_fileop(h, op, &answered, dir, tracker, true)
+    sh::tracked_fileop(h, op, &open, dir, tracker, false)
 }
 
 /// Copies or moves before it returns: for a drag source that takes its files away as soon as the drop is over (see
