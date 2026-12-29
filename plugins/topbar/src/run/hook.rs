@@ -2,7 +2,7 @@
 
 use super::*;
 use super::desktops::lock_pressed;
-use super::hook_match::{chord_needs_masked_release, held_after, is_lock_key, is_win_mask_vk, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap};
+use super::hook_match::{chord_needs_masked_release, held_after, is_lock_key, is_win_mask_vk, lone_win, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap};
 use super::hook_shortcuts::handle_shortcuts;
 use super::synth::{note_suppress, queue_mask, queue_release, remote_win, should_probe_win, track_alt_key, track_win_key};
 
@@ -93,6 +93,9 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 }
             }
             let win_bit = match k.vkCode as u16 { VK_LWIN => 1, VK_RWIN => 2, _ => 0 };
+            // Ctrl may already be held when Win comes (Ctrl+Win of a dictation tool). Decided on the press, before either
+            // of the two can be let go.
+            let modified_win = down0 && win_bit != 0 && prev_win != next_win && !lone_win(prev_win, held_mods(k));
             // Let remote desktop / VM clients handle Win, Win+<key>, and Alt+Tab themselves (#771). A lone Win the client does
             // not take opens our Start instead of Windows' own.
             if REMOTE_FG.load(Relaxed) && !SWITCHING.load(Relaxed) {
@@ -102,7 +105,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 }
                 let r = CallNextHookEx(null_mut(), n, w, l);
                 let (alone, start) = remote_win(r != 0, win_bit != 0, down0, next_win == prev_win, WIN_ALONE.load(Relaxed));
-                WIN_ALONE.store(alone, Relaxed);
+                WIN_ALONE.store(alone && !modified_win, Relaxed);
                 if start && queue_release(k.vkCode as u16, true) {
                     note_suppress(true);
                     PostMessageW(BAR.load(Relaxed) as HWND, WIN_START, 0, 0);
@@ -183,7 +186,7 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                     if !already_down {
                         // Clear any stale bit left behind by Win+L switching straight to the Secure Desktop.
                         SWALLOWED_WIN.fetch_and(!win_bit, Relaxed);
-                        WIN_ALONE.store(true, Relaxed);
+                        WIN_ALONE.store(!modified_win, Relaxed);
                         CHORD_NEEDS_E8.store(false, Relaxed);
                         WIN_SESSION.fetch_add(1, Relaxed);
                     }

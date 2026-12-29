@@ -125,6 +125,11 @@ pub(super) fn alt_release_targets(stuck: u8) -> impl Iterator<Item = (u16, bool)
         .filter_map(move |(bit, vk, ext)| (stuck & bit != 0).then_some((vk, ext)))
 }
 
+/// Whether a Win press may still open Start by itself: no other Win key and no modifier is down (`mods` counts the new Win).
+pub(super) fn lone_win(prev_win: u8, mods: u32) -> bool {
+    prev_win == 0 && mods & !sc::MOD_WIN == 0
+}
+
 /// The lock keys: the system toggles them on the press itself, so a key the hook eats never reaches the
 /// toggle (no Caps/Num/Scroll Lock state, LED included, #2936). The generic swallow paths must let them
 /// through; an explicit configured shortcut on one still goes through `handle_shortcuts`.
@@ -174,6 +179,15 @@ pub(super) fn drop_streak_blocks(still_stuck: bool, streak: u8) -> (u8, bool) {
 /// Windows UIPI blocks `SendInput` to higher-integrity targets and to UIAccess targets at the same integrity level.
 pub(super) fn uipi_blocks_send_input(my_il: u32, my_uiaccess: bool, fg_il: u32, fg_uiaccess: bool) -> bool {
     fg_il > my_il || (fg_il == my_il && fg_uiaccess && !my_uiaccess)
+}
+
+#[test]
+fn a_modifier_held_before_win_never_opens_start() {
+    assert!(lone_win(0, sc::MOD_WIN));
+    assert!(!lone_win(1, sc::MOD_WIN));
+    for held in [sc::MOD_CONTROL, sc::MOD_SHIFT, sc::MOD_ALT] {
+        assert!(!lone_win(0, held | sc::MOD_WIN));
+    }
 }
 
 #[test]
