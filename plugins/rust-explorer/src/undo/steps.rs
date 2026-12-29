@@ -14,6 +14,13 @@ pub(super) fn moved_missing_text(path: &Path) -> String {
     tf!("Перемещённый объект не найден: {}", "The moved item is no longer there: {}", ja: "移動した項目はもうありません: {}", pt: "O item movido não está mais lá: {}", zh: "找不到被移动的项目：{}", es: "El elemento movido ya no está ahí: {}", de: "Das verschobene Element ist nicht mehr vorhanden: {}", fr: "L’élément déplacé n’est plus là : {}", tr: "Taşınan öğe artık orada değil: {}", tw: "找不到被移動的項目：{}", ko: "이동한 항목이 더 이상 없습니다: {}", uk: "Переміщений елемент не знайдено: {}", path.display())
 }
 
+/// `path` certainly no longer exists, so no later try can work. Not when it cannot be looked at, nor when its drive, its
+/// share or a disk mounted in a folder above it is away: those can come back.
+pub(super) fn gone(path: &Path) -> bool {
+    let missing = |p: &Path| fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    missing(path) && path.ancestors().skip(1).find(|p| !missing(p)).is_some_and(fs::is_dir)
+}
+
 /// Removes a folder / file made by New folder / New text document, never anything that has been filled in, changed
 /// since it was `made` or replaced by a link.
 pub(super) fn remove_created(path: &Path, made: super::Made) -> Result<(), String> {
@@ -51,11 +58,14 @@ enum Step {
     Done,
     Cancelled,
     Failed(String),
+    Gone(String), // the item no longer exists: there is nothing to try again
 }
+
+fn lost(item: &Path, text: String) -> Step { if gone(item) { Step::Gone(text) } else { Step::Failed(text) } }
 
 fn move_back_one(h: HWND, orig: &Path, cur: &Path) -> Step {
     if fs::symlink_metadata(orig).is_ok() { return Step::Failed(already_exists_text(orig)); }
-    if fs::symlink_metadata(cur).is_err() { return Step::Failed(moved_missing_text(cur)); }
+    if fs::symlink_metadata(cur).is_err() { return lost(cur, moved_missing_text(cur)); }
     let Some(parent) = orig.parent() else { return Step::Failed(orig.display().to_string()); };
     if let Err(e) = fs::create_dir_all(parent) { return Step::Failed(format!("{}: {e}", parent.display())); }
     if jobs::same_volume(cur, orig) {
@@ -75,7 +85,7 @@ fn move_back_one(h: HWND, orig: &Path, cur: &Path) -> Step {
 }
 
 fn move_forward_one(h: HWND, orig: &Path, cur: &Path) -> Step {
-    if fs::symlink_metadata(orig).is_err() { return Step::Failed(not_found_text(orig)); }
+    if fs::symlink_metadata(orig).is_err() { return lost(orig, not_found_text(orig)); }
     if fs::symlink_metadata(cur).is_ok() { return Step::Failed(already_exists_text(cur)); }
     let Some(parent) = cur.parent() else { return Step::Failed(cur.display().to_string()); };
     if fs::symlink_metadata(parent).is_err() { return Step::Failed(not_found_text(parent)); }
@@ -106,6 +116,7 @@ pub(super) fn move_back(h: HWND, pairs: &[(PathBuf, PathBuf)]) -> UndoOutcome {
                 remaining.extend_from_slice(&pairs[i..]);
                 return UndoOutcome { remaining: Some(UndoAction::Move(remaining)), completed: (!completed.is_empty()).then_some(UndoAction::Move(completed)), error: None };
             }
+            Step::Gone(e) => errors.push(e),
             Step::Failed(e) => {
                 errors.push(e);
                 remaining.push(pair.clone());
@@ -131,6 +142,7 @@ pub(super) fn move_forward(h: HWND, pairs: &[(PathBuf, PathBuf)]) -> UndoOutcome
                 remaining.extend_from_slice(&pairs[i..]);
                 return UndoOutcome { remaining: Some(UndoAction::Move(remaining)), completed: (!completed.is_empty()).then_some(UndoAction::Move(completed)), error: None };
             }
+            Step::Gone(e) => errors.push(e),
             Step::Failed(e) => {
                 errors.push(e);
                 remaining.push(pair.clone());
@@ -144,11 +156,12 @@ pub(super) fn move_forward(h: HWND, pairs: &[(PathBuf, PathBuf)]) -> UndoOutcome
     }
 }
 
-/// Several renamed at once go back (`undo`) or forward again; one that cannot stays for the next try.
+/// Several renamed at once go back (`undo`) or forward again; one that cannot stays for the next try, while it exists.
 pub(super) fn rename_many(h: HWND, pairs: &[(PathBuf, PathBuf)], undo: bool) -> UndoOutcome {
     let way: Vec<(PathBuf, PathBuf)> = pairs.iter().map(|(orig, now)| if undo { (now.clone(), orig.clone()) } else { (orig.clone(), now.clone()) }).collect();
     let (at, error) = batch_rename::run(h, &way, false);
-    let (completed, remaining) = sort_renamed(pairs, at, undo);
+    let (completed, mut remaining) = sort_renamed(pairs, at, undo);
+    remaining.retain(|(orig, now)| !gone(if undo { now } else { orig }));
     let action = |v: Vec<_>| (!v.is_empty()).then_some(UndoAction::Renames(v));
     UndoOutcome { remaining: action(remaining), completed: action(completed), error }
 }
@@ -167,7 +180,7 @@ fn sort_renamed(pairs: &[(PathBuf, PathBuf)], at: Vec<PathBuf>, undo: bool) -> (
 }
 
 fn copy_forward_one(h: HWND, src: &Path, dst: &Path, tracker: &super::copies::Tracker) -> Step {
-    if fs::symlink_metadata(src).is_err() { return Step::Failed(not_found_text(src)); }
+    if fs::symlink_metadata(src).is_err() { return lost(src, not_found_text(src)); }
     if fs::symlink_metadata(dst).is_ok() { return Step::Failed(already_exists_text(dst)); }
     let Some(parent) = dst.parent() else { return Step::Failed(dst.display().to_string()); };
     if fs::symlink_metadata(parent).is_err() { return Step::Failed(not_found_text(parent)); }
@@ -190,6 +203,7 @@ pub(super) fn copy_forward(h: HWND, items: &[super::copies::CopyRecord]) -> Undo
                 remaining.extend_from_slice(&items[i..]);
                 break;
             }
+            Step::Gone(e) => errors.push(e),
             Step::Failed(e) => {
                 errors.push(e);
                 remaining.push(item.clone());

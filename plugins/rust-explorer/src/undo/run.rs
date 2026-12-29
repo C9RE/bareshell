@@ -1,6 +1,6 @@
 use crate::*;
 use crate::exact as fs;
-use super::{OPERATING, STACK, UndoAction, Take, drain_pending, steps::{copy_forward, move_back, move_forward, rename_many, not_found_text, recreate_created, remove_created}};
+use super::{OPERATING, STACK, UndoAction, Take, drain_pending, steps::{copy_forward, gone, move_back, move_forward, rename_many, not_found_text, recreate_created, remove_created}};
 
 pub(super) struct UndoOutcome {
     pub(super) remaining: Option<UndoAction>,
@@ -12,6 +12,18 @@ pub(super) fn done(completed: UndoAction) -> UndoOutcome { UndoOutcome { remaini
 pub(super) fn noop() -> UndoOutcome { UndoOutcome { remaining: None, completed: None, error: None } }
 pub(super) fn cancelled(remaining: UndoAction) -> UndoOutcome { UndoOutcome { remaining: Some(remaining), completed: None, error: None } }
 pub(super) fn failed(remaining: UndoAction, error: String) -> UndoOutcome { UndoOutcome { remaining: Some(remaining), completed: None, error: Some(error) } }
+
+/// The bin does not hold the item any more: emptied, or deleted from it. A bin that cannot be reached (the drive is
+/// unplugged) may still hold it.
+fn left_the_bin(it: &recycle::Item) -> bool {
+    fs::symlink_metadata(&it.data).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) && it.data.parent().is_some_and(|bin| fs::symlink_metadata(bin).is_ok())
+}
+
+/// `item` cannot be seen: said once and forgotten when it no longer exists, else kept for another try.
+fn not_found(action: &UndoAction, item: &Path) -> UndoOutcome {
+    let error = Some(not_found_text(item));
+    UndoOutcome { remaining: (!gone(item)).then(|| action.clone()), completed: None, error }
+}
 
 /// The old name may be taken by now: the next step has to use the name the item really got.
 fn rename_done(name: Option<String>, action: impl FnOnce(String) -> UndoAction) -> UndoOutcome {
@@ -26,7 +38,7 @@ fn perform_undo(h: HWND, action: &UndoAction) -> UndoOutcome {
                 Some(n) => n.to_string_lossy().into_owned(),
                 None => return failed(action.clone(), from.display().to_string()),
             };
-            if fs::symlink_metadata(to).is_err() { return failed(action.clone(), not_found_text(to)); }
+            if fs::symlink_metadata(to).is_err() { return not_found(action, to); }
             match desk::rename_file(h, to, &name) {
                 (sh::Outcome::Done, name) => rename_done(name, |n| UndoAction::Rename { from: from.with_file_name(n), to: to.clone() }),
                 (sh::Outcome::Cancelled, _) => cancelled(action.clone()),
@@ -41,7 +53,7 @@ fn perform_undo(h: HWND, action: &UndoAction) -> UndoOutcome {
                 match recycle::restore(it) {
                     Err(e) => {
                         failed_text.push(format!("{}: {e}", it.orig.display()));
-                        if !recycle::gone(it) { remaining.push(it.clone()); } // else no later try can work: the menu row goes (#4469)
+                        if !left_the_bin(it) { remaining.push(it.clone()); } // else no later try can work: the menu row goes (#4469)
                     }
                     // the old name may be taken: redo must recycle what came back, not the newer file there
                     Ok(to) => {
@@ -79,7 +91,7 @@ fn perform_redo(h: HWND, action: &UndoAction) -> UndoOutcome {
                 Some(n) => n.to_string_lossy().into_owned(),
                 None => return failed(action.clone(), to.display().to_string()),
             };
-            if fs::symlink_metadata(from).is_err() { return failed(action.clone(), not_found_text(from)); }
+            if fs::symlink_metadata(from).is_err() { return not_found(action, from); }
             match desk::rename_file(h, from, &name) {
                 (sh::Outcome::Done, name) => rename_done(name, |n| UndoAction::Rename { from: from.clone(), to: from.with_file_name(n) }),
                 (sh::Outcome::Cancelled, _) => cancelled(action.clone()),
@@ -187,6 +199,29 @@ pub(crate) fn redo_last(h: HWND) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rename_or_move_of_a_deleted_file_is_said_once_and_forgotten() {
+        let d = std::env::temp_dir().join(format!("rx-undo-lost-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let undo = |a: UndoAction| perform_undo(std::ptr::null_mut(), &a);
+        let rename = |dir: &Path| UndoAction::Rename { from: dir.join("a"), to: dir.join("b") };
+        let r = undo(rename(&d));
+        assert!(r.error.is_some() && r.remaining.is_none() && r.completed.is_none());
+        assert!(perform_redo(std::ptr::null_mut(), &rename(&d)).remaining.is_none());
+        // the folder it was in went with it
+        assert!(undo(rename(&d.join("sub"))).remaining.is_none());
+        if let Some(root) = ('D'..='Z').rev().map(|c| PathBuf::from(format!(r"{c}:\"))).find(|r| !r.exists()) {
+            assert!(undo(rename(&root)).remaining.is_some(), "a drive that is away can come back");
+        }
+        // moved: the lost one goes, the one whose old place is taken stays for another try
+        for f in ["here", "taken"] { std::fs::write(d.join(f), "x").unwrap(); }
+        let r = undo(UndoAction::Move(vec![(d.join("x"), d.join("lost")), (d.join("taken"), d.join("here"))]));
+        assert!(r.error.is_some() && r.completed.is_none());
+        assert!(matches!(r.remaining, Some(UndoAction::Move(v)) if v == [(d.join("taken"), d.join("here"))]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn undo_forgets_what_the_bin_no_longer_holds() {
