@@ -3,7 +3,7 @@
 use std::path::Path;
 use windows::Win32::Foundation::{VARIANT_FALSE, VARIANT_TRUE};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-use windows::Win32::System::TaskScheduler::{ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TASK_LOGON_SERVICE_ACCOUNT, TaskScheduler};
+use windows::Win32::System::TaskScheduler::{IRegisteredTask, ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TASK_LOGON_SERVICE_ACCOUNT, TASK_STATE_RUNNING, TaskScheduler};
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::BSTR;
 
@@ -91,23 +91,27 @@ pub fn last_result(name: &str) -> Option<u32> {
     unsafe { root().ok()?.GetTask(&BSTR::from(name)).and_then(|t| t.LastTaskResult()) }.ok().map(|c| c as u32)
 }
 
-/// Starts every enabled root-folder task whose name starts with `prefix`. Returns how many started.
-pub fn run_prefix(prefix: &str) -> usize {
-    let Ok(folder) = root() else { return 0 };
-    let Ok(tasks) = (unsafe { folder.GetTasks(0) }) else { return 0 };
+/// The enabled root-folder tasks whose name starts with `prefix`.
+fn enabled(prefix: &str) -> Vec<IRegisteredTask> {
+    let Ok(tasks) = root().and_then(|f| unsafe { f.GetTasks(0) }.map_err(|e| e.to_string())) else { return vec![] };
     let count = unsafe { tasks.Count() }.unwrap_or(0);
-    let mut started = 0;
-    for i in 1..=count {
-        let Ok(t) = (unsafe { tasks.get_Item(&VARIANT::from(i)) }) else { continue };
-        let Ok(name) = (unsafe { t.Name() }) else { continue };
-        if !name.to_string().starts_with(prefix) {
-            continue;
-        }
-        if unsafe { t.Enabled() }.ok() == Some(VARIANT_TRUE) && unsafe { t.Run(&VARIANT::default()) }.is_ok() {
-            started += 1;
-        }
+    (1..=count).filter_map(|i| unsafe { tasks.get_Item(&VARIANT::from(i)) }.ok())
+        .filter(|t| unsafe { t.Name() }.is_ok_and(|n| n.to_string().starts_with(prefix)) && unsafe { t.Enabled() }.ok() == Some(VARIANT_TRUE))
+        .collect()
+}
+
+/// Starts every enabled task whose name starts with `prefix` again. Returns how many started. Their programs run as SYSTEM:
+/// an administrator may not end those (TerminateProcess is refused), but may stop their tasks. So an update left the file
+/// search on its old copy until the next restart of the PC.
+pub fn restart_prefix(prefix: &str) -> usize {
+    let tasks = enabled(prefix);
+    for t in &tasks { let _ = unsafe { t.Stop(0) }; }
+    let running = |t: &IRegisteredTask| unsafe { t.State() }.is_ok_and(|s| s == TASK_STATE_RUNNING);
+    for _ in 0..30 {
+        if !tasks.iter().any(running) { break; } // a start while it still runs is ignored
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    started
+    tasks.iter().filter(|t| unsafe { t.Run(&VARIANT::default()) }.is_ok()).count()
 }
 
 /// Ends the running copies of a task: `delete` leaves them running (#1569).
@@ -136,6 +140,26 @@ pub fn set_enabled(name: &str, on: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs an administrator: makes a SYSTEM task, restarts it and removes it"]
+    fn a_system_task_is_ended_and_started_again() {
+        const NAME: &str = "winrust-test-restart-1";
+        let exe = Path::new(r"C:\Windows\System32\ping.exe");
+        Task { name: NAME, exe, args: "-t 127.0.0.77", user: None, highest: true, when: When::OnDemand }.register().unwrap();
+        let pids = || winrust_common::proc::pids("ping.exe").into_iter()
+            .filter(|&p| winrust_common::proc::cmdline(p).is_some_and(|c| c.contains("127.0.0.77"))).collect::<Vec<_>>();
+        run(NAME).unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let first = pids();
+        let started = restart_prefix("winrust-test-restart-");
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let second = pids();
+        stop(NAME).unwrap();
+        delete(NAME).unwrap();
+        assert_eq!((first.len(), started, second.len()), (1, 1, 1));
+        assert_ne!(first, second);
+    }
 
     #[test]
     #[ignore = "creates a real scheduled task of the current user for a moment"]

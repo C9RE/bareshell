@@ -190,7 +190,10 @@ pub fn restart_stale_component(
             let (task, should_relaunch) = match file_name.as_str() {
                 "topbar.exe" => (Some("topbar"), true),
                 "reshell.exe" => (Some("reshell"), true),
-                "rs-launcher.exe" => (Some("rs-launcher"), true),
+                "rs-launcher.exe" => {
+                    need_rs_search = true; // the indexes run as SYSTEM: an administrator cannot even see their path, or their age
+                    (Some("rs-launcher"), true)
+                }
                 "rust-settings.exe" => {
                     // the night light is a hidden helper of the same exe; without it the filter goes at the next game or sleep
                     night_light = crate::reg::get_dword(r"HKCU\Software\WinRust\NightLight", "Kelvin").is_some_and(|k| k > 0).then(|| path.clone());

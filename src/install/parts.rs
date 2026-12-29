@@ -26,9 +26,10 @@ fn wait(tenths: u32, done: impl Fn() -> bool) -> bool {
 pub(crate) fn restart_part(id: &str) -> Result<String, String> {
     let Some((_, exes, tasks)) = PARTS.iter().find(|p| p.0 == id) else { return Err(format!("no such part: {id}")) };
     let Some(i) = PLUGINS.iter().position(|p| p.name == id) else { return Err(format!("no such part: {id}")) };
+    // an index runs as SYSTEM: no path is told of it, not even to an administrator (over SSH it is, so a test there proves nothing)
     let up = || exes.iter().all(|n| {
         let path = component_exe_paths(id).into_iter().find(|p| p.ends_with(n)).unwrap_or_default().to_string_lossy().to_lowercase();
-        proc::pids(n).into_iter().any(|p| proc::exe_path(p).is_some_and(|e| e.to_lowercase() == path))
+        proc::pids(n).into_iter().any(|p| proc::exe_path(p).map_or(*n == "rs.exe", |e| e.to_lowercase() == path))
     });
     let there = component_exe_paths(id).iter().filter(|p| exes.iter().any(|n| p.ends_with(n))).all(|p| p.is_file());
     if there {
@@ -38,7 +39,7 @@ pub(crate) fn restart_part(id: &str) -> Result<String, String> {
             if *t == "reshell" { // the desktop hotkeys; without a task they start from the Run key
                 let exe = bar_dir().join("reshell.exe");
                 if crate::task::run(t).is_err() && exe.is_file() { winrust_common::launch::program(&exe.to_string_lossy()); }
-            } else if t.ends_with('-') { crate::task::run_prefix(t); } else { let _ = crate::task::run(t); }
+            } else if t.ends_with('-') { crate::task::restart_prefix(t); } else { let _ = crate::task::run(t); }
         }
         // still there a moment later: one that dies at once does not count
         if wait(80, up) && { thread::sleep(Duration::from_millis(1500)); up() } {

@@ -126,9 +126,9 @@ pub(super) fn hit_at(x: i32, y: i32, restart_mode: bool, prog_active: bool, comp
 // ---------- safe per-component restart ----------
 
 pub(crate) fn restart_component(id: &str) -> Result<(), String> {
-    restart_stale_component(id, |t| crate::task::run(t).is_ok(), crate::task::run_prefix)
+    restart_stale_component(id, |t| crate::task::run(t).is_ok(), crate::task::restart_prefix)
 }
 
 pub(crate) fn restart_all_stale() -> Result<usize, String> {
-    restart_all_stale_components(|t| crate::task::run(t).is_ok(), crate::task::run_prefix)
+    restart_all_stale_components(|t| crate::task::run(t).is_ok(), crate::task::restart_prefix)
 }
