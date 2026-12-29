@@ -2,8 +2,8 @@ use super::*;
 use super::volume::{BIG, copy_file, io_threads, long_path, separate_disks};
 use super::under::Under;
 use super::walk::{Entry, free_name_beside, is_folder_link, path_inside, walk_in_with};
-use crate::exact as fs;
-use std::{path::{Path, PathBuf}, sync::{Mutex, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}}};
+use crate::{exact as fs, undo::copies};
+use std::{path::{Path, PathBuf}, sync::{Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}}};
 use winrust_common::{t, tf};
 use windows_sys::Win32::Foundation::ERROR_REQUEST_ABORTED;
 
@@ -12,9 +12,9 @@ use windows_sys::Win32::Foundation::ERROR_REQUEST_ABORTED;
 #[derive(Debug)]
 pub(super) enum Copied {
     Moved(Vec<(PathBuf, PathBuf)>),
-    Copies(Vec<crate::undo::copies::CopyRecord>),
+    Copies(Vec<copies::CopyRecord>),
     /// Copied, but folder links inside were left out (the first one).
-    WithoutLink(Vec<crate::undo::copies::CopyRecord>, PathBuf),
+    WithoutLink(Vec<copies::CopyRecord>, PathBuf),
     Cancelled,
     /// A move cancelled after the copy finished: `moved` items were already removed from the source and stay at the
     /// destination; every other item is still at its source and its destination copy was removed again.
@@ -38,30 +38,33 @@ pub(super) struct CopyError {
     pub(super) moved: Vec<(PathBuf, PathBuf)>,
 }
 
-/// Removes the copies a cancelled job made at the destination tops, for good, so when in doubt an item stays: a file
-/// that does not match its source (someone else's, or changed since), a copy whose source is gone, and a folder that
-/// still holds anything.
-fn rollback(tops: &[(PathBuf, PathBuf)], entries: &[Entry]) {
+/// Per walked entry: set once this job has made its copy, with the copy's `mark`.
+type Made = [OnceLock<Option<u64>>];
+
+/// Removes the copies of these tops when a move is cancelled after everything was copied.
+fn rollback(tops: &[(PathBuf, PathBuf)], entries: &[Entry], made: &Made) {
     let under = Under::new(entries, tops.len());
     for (root, dst) in tops {
-        for (src, _, size) in under.of(root).into_iter().map(|i| &entries[i]) {
-            let Ok(relative) = src.strip_prefix(root) else { continue };
+        for i in under.of(root) {
+            let Ok(relative) = entries[i].0.strip_prefix(root) else { continue };
             let copy = if relative.as_os_str().is_empty() { dst.to_owned() } else { dst.join(relative) };
-            // the source is looked for last: `changed_since_copy` calls a missing one unchanged
-            if (size.is_some() && changed_since_copy(src, &copy)) || fs::metadata(src).is_err() { continue; }
-            let _ = remove_entry(&copy, size.is_none());
+            take_back(&entries[i], &copy, made.get(i).and_then(|m| *m.get()?));
         }
     }
 }
 
-/// Removes the sources of a cross-volume move whose copy phase finished, one top-level item at a time.
-/// Only what was copied is removed: a file that arrived or grew during the copy stays, with its folders.
-/// Cancel (and Pause) are checked before each top-level item, so a move with several items stops at the next item
-/// boundary. On cancel the items already removed from the source stay moved at the destination (and are returned
-/// as undoable), while the remaining items stay at their source and the copies made for them at the destination are
-/// removed again, so nothing stays duplicated.
-fn finish_move(tops: &[(PathBuf, PathBuf)], entries: &[Entry], p: &Progress) -> Result<Copied, MoveError> {
-    finish_move_with(tops, entries, p, || p.wait())
+/// Removes one copy of a cancelled job, for good, so when in doubt it stays: a file that does not match its source (someone
+/// else's, or changed since), a copy whose source is gone, and a folder that still holds anything.
+/// A file with its `mark` was not touched since it was made: size and time are enough then, without reading both again.
+fn take_back((src, rel, size): &Entry, copy: &Path, mark: Option<u64>) {
+    let same = || size.is_none() || if mark.is_some() && mark == copies::mark(copy, rel) { !looks_changed(src, copy) } else { !changed_since_copy(src, copy) };
+    // the source is looked for last: `changed_since_copy` calls a missing one unchanged
+    if same() && fs::metadata(src).is_ok() { let _ = remove_entry(copy, size.is_none()); }
+}
+
+#[cfg(test)]
+pub(super) fn finish_move_with(tops: &[(PathBuf, PathBuf)], entries: &[Entry], p: &Progress, wait: impl FnMut() -> bool) -> Result<Copied, MoveError> {
+    finish_move(tops, entries, &[], p, wait)
 }
 
 /// `remove_file` / `remove_dir` that also takes read-only items.
@@ -78,18 +81,20 @@ pub(super) fn remove_entry(p: &Path, dir: bool) -> std::io::Result<()> {
 }
 
 /// A size or time mismatch can rule out a copy (allow 2 s for FAT rounding, #2571).
+fn looks_changed(src: &Path, copy: &Path) -> bool {
+    let (Ok(a), Ok(b)) = (fs::metadata(src), fs::metadata(copy)) else { return true };
+    if a.len() != b.len() { return true; }
+    let (Ok(x), Ok(y)) = (a.modified(), b.modified()) else { return false };
+    x.duration_since(y).unwrap_or_else(|e| e.duration()) > std::time::Duration::from_secs(2)
+}
+
 /// Even identical timestamps can survive an edit, so compare bytes before deleting either file.
 pub(super) fn changed_since_copy(src: &Path, copy: &Path) -> bool {
-    let a = match fs::metadata(src) {
-        Ok(a) => a,
+    let len = match fs::metadata(src) {
+        Ok(a) => a.len(),
         Err(e) => return e.kind() != std::io::ErrorKind::NotFound,
     };
-    let Ok(b) = fs::metadata(copy) else { return true };
-    if a.len() != b.len() { return true; }
-    if let (Ok(x), Ok(y)) = (a.modified(), b.modified()) {
-        if x.duration_since(y).unwrap_or_else(|e| e.duration()) > std::time::Duration::from_secs(2) { return true; }
-    }
-    !same_bytes(src, copy, a.len()).unwrap_or(false) // unreadable: keep it
+    looks_changed(src, copy) || !same_bytes(src, copy, len).unwrap_or(false) // unreadable: keep it
 }
 
 fn same_bytes(a: &Path, b: &Path, len: u64) -> std::io::Result<bool> {
@@ -126,14 +131,20 @@ fn remove_copied(root: &Path, dst: &Path, under: &Under, entries: &[Entry], left
     left.len() == before
 }
 
-pub(super) fn finish_move_with(tops: &[(PathBuf, PathBuf)], entries: &[Entry], p: &Progress, mut wait: impl FnMut() -> bool) -> Result<Copied, MoveError> {
+/// Removes the sources of a cross-volume move whose copy phase finished, one top-level item at a time.
+/// Only what was copied is removed: a file that arrived or grew during the copy stays, with its folders.
+/// Cancel (and Pause) are checked before each top-level item, so a move with several items stops at the next item
+/// boundary. On cancel the items already removed from the source stay moved at the destination (and are returned
+/// as undoable), while the remaining items stay at their source and the copies made for them at the destination are
+/// removed again, so nothing stays duplicated.
+fn finish_move(tops: &[(PathBuf, PathBuf)], entries: &[Entry], made: &Made, p: &Progress, mut wait: impl FnMut() -> bool) -> Result<Copied, MoveError> {
     let mut left = Vec::new();
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut cancelled = false;
     let under = Under::new(entries, tops.len());
     for (i, (src, dst)) in tops.iter().enumerate() {
         if !wait() {
-            rollback(&tops[i..], entries);
+            rollback(&tops[i..], entries, made);
             cancelled = true;
             break;
         }
@@ -188,21 +199,25 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
     }
     p.total_files.store(entries.iter().filter(|e| e.2.is_some()).count() as u64, Relaxed);
     p.total_bytes.store(entries.iter().filter_map(|e| e.2).sum(), Relaxed);
-    let tracker = crate::undo::copies::Tracker::default();
-    for (_, rel, size) in &entries {
-        if !p.wait() {
-            rollback(&tops, &entries);
-            return Ok(Copied::Cancelled);
-        }
+    let tracker = copies::Tracker::default();
+    let made: Vec<_> = entries.iter().map(|_| OnceLock::new()).collect();
+    // only what this job made, contents before their folders: a file that took a name meanwhile is someone else's
+    let cancelled = || {
+        for (e, made) in entries.iter().zip(&made).rev() { if let Some(mark) = made.get() { take_back(e, &to.join(&e.1), *mark); } }
+        Ok(Copied::Cancelled)
+    };
+    for ((_, rel, size), made) in entries.iter().zip(&made) {
+        if !p.wait() { return cancelled(); }
         if size.is_none() {
             let dst = to.join(rel);
             fs::create_dir(&dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+            let _ = made.set(None);
             if !then_delete { tracker.copied(rel, &dst); }
             mutated.store(true, Relaxed);
         }
     }
-    let mut files: Vec<&Entry> = entries.iter().filter(|e| e.2.is_some()).collect();
-    files.sort_by_key(|e| std::cmp::Reverse(e.2)); // big ones first: the small ones fill the gaps at the end
+    let mut files: Vec<(&Entry, _)> = entries.iter().zip(&made).filter(|(e, _)| e.2.is_some()).collect();
+    files.sort_by_key(|(e, _)| std::cmp::Reverse(e.2)); // big ones first: the small ones fill the gaps at the end
     let threads = io_threads(from, Some(to));
     let separate_ssds = threads == 8; // io_threads gives 8 only when both ends are different SSDs
     let next = AtomicU64::new(0);
@@ -213,7 +228,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
             s.spawn(|| {
                 background_io(); // the copy threads themselves, not only the job thread, must yield the disks
                 while p.wait() {
-                    let Some(e) = files.get(next.fetch_add(1, Relaxed) as usize) else { break; };
+                    let Some((e, made)) = files.get(next.fetch_add(1, Relaxed) as usize) else { break; };
                     if !p.wait() { break; }
                     p.set_current(&e.1);
                     let dst = to.join(&e.1);
@@ -222,7 +237,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
                     match p.run_item(&e.0, || copy_file(&e.0, &dst, e.2.unwrap(), unbuffered, p)) {
                         Ok(true) => {
                             mutated.store(true, Relaxed);
-                            if !then_delete { tracker.copied(&e.1, &dst); }
+                            let _ = made.set(if then_delete { copies::mark(&dst, &e.1) } else { tracker.copied(&e.1, &dst) });
                             _ = p.files.fetch_add(1, Relaxed);
                         }
                         Ok(false) => {
@@ -244,10 +259,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
             });
         }
     });
-    if p.cancelled() {
-        rollback(&tops, &entries);
-        return Ok(Copied::Cancelled);
-    }
+    if p.cancelled() { return cancelled(); }
     let errors = errors.into_inner().unwrap();
     if !errors.is_empty() {
         let more = if errors.len() > 5 { tf!("\n… и ещё {}", "\n… and {} more", ja: "\n… ほか {} 件", pt: "\n… e mais {}", zh: "\n… 还有 {} 个", es: "\n… y {} más", de: "\n… und {} weitere", fr: "\n… et {} de plus", tr: "\n… ve {} tane daha", tw: "\n… 還有 {} 個", uk: "\n… і ще {}", errors.len() - 5) } else { String::new() };
@@ -257,10 +269,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
     let skipped = skipped.into_inner().unwrap();
     tops.retain(|(src, _)| !skipped.contains(src));
     if then_delete {
-        if !p.wait() {
-            rollback(&tops, &entries);
-            return Ok(Copied::Cancelled);
-        }
+        if !p.wait() { return cancelled(); }
         if let Some(l) = skipped_link.clone().or_else(|| from.iter().find(|s| is_folder_link(s)).cloned()) {
             return Err((tf!("Скопировано, но ссылки на папки не переносятся: {}", "Copied, but folder links are not moved: {}", ja: "コピーしましたが、フォルダー リンクは移動されません: {}", pt: "Copiado, mas links de pasta não são movidos: {}", zh: "已复制，但文件夹链接不会移动：{}", es: "Copiado, pero los vínculos a carpetas no se mueven: {}", de: "Kopiert, aber Ordnerverknüpfungen werden nicht verschoben: {}", fr: "Copié, mais les liens de dossier ne sont pas déplacés : {}", tr: "Kopyalandı, ancak klasör bağlantıları taşınmaz: {}", tw: "已複製，但資料夾連結不會移動：{}", uk: "Скопійовано, але посилання на теки не переносяться: {}", l.display()) + t!("\nИз источника ничего не удалено.", "\nNothing was deleted from the source.", ja: "\nコピー元からは何も削除されていません。", pt: "\nNada foi excluído da origem.", zh: "\n源位置未删除任何内容。", es: "\nNo se eliminó nada del origen.", de: "\nAus der Quelle wurde nichts gelöscht.", fr: "\nRien n’a été supprimé de la source.", tr: "\nKaynaktan hiçbir şey silinmedi.", tw: "\n來源未刪除任何項目。", uk: "\nІз джерела нічого не видалено.")).into());
         }
@@ -282,7 +291,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
                 }
             }
         }
-        return finish_move(&tops, &entries, p);
+        return finish_move(&tops, &entries, &made, p, || p.wait());
     }
     let copies = tracker.finish(tops);
     Ok(match skipped_link { Some(link) => Copied::WithoutLink(copies, link), None => Copied::Copies(copies) })
