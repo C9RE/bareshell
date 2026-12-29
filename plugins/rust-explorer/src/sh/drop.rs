@@ -3,7 +3,7 @@ use windows::{core::*, Win32::{Foundation::*, System::{Com::*, Ole::*, SystemSer
 use super::{fileop::{has_virtual_files, paste_data_object}, drop_util::{DropAt, handle_right_drop, hdrop_paths, takes_files, open_with_files, create_shortcut}};
 
 #[implement(IDropTarget)]
-struct DropT { main: isize, own: isize, dragged: std::cell::RefCell<Vec<PathBuf>>, pin: std::cell::Cell<bool>, pin_ok: std::cell::Cell<bool>, lit: std::cell::Cell<isize>, right: std::cell::Cell<bool>, helper: Option<IDropTargetHelper>, virtual_files: std::cell::Cell<bool> }
+struct DropT { main: isize, own: isize, dragged: std::cell::RefCell<Vec<PathBuf>>, pin: std::cell::Cell<bool>, pin_ok: std::cell::Cell<Option<bool>>, lit: std::cell::Cell<isize>, right: std::cell::Cell<bool>, helper: Option<IDropTargetHelper>, virtual_files: std::cell::Cell<bool> }
 
 pub(super) fn transfer(keys: MODIFIERKEYS_FLAGS, allowed: DROPEFFECT, paths: &[PathBuf], to: &std::path::Path) -> DROPEFFECT {
     DROPEFFECT(crate::drop_effect::choose(keys.0, allowed.0, paths, to))
@@ -30,7 +30,7 @@ impl DropT {
                 crate::ui::nav_hot(h.0 as i32);
                 return (!crate::this_pc(&h.1)).then_some(DropAt::Folder(h.1));
             }
-            let pin = self.pin_ok.get() && crate::ui::nav_pin_zone(p.y);
+            let pin = crate::ui::nav_pin_zone(p.y) && self.all_folders();
             self.pin.set(pin);
             crate::ui::nav_hot(-1);
             crate::ui::nav_pin_hot(pin);
@@ -55,6 +55,17 @@ impl DropT {
         row.or_else(|| {
             let dir = crate::cur_dir();
             (!crate::this_pc(&dir)).then_some(DropAt::Folder(dir))
+        })
+    }
+
+    /// Asked of the disk once per drag and only over the empty part of the pane: files of a computer that is off froze every
+    /// window the drag came over.
+    fn all_folders(&self) -> bool {
+        self.pin_ok.get().unwrap_or_else(|| {
+            let paths = self.dragged.borrow();
+            let ok = !paths.is_empty() && paths.iter().all(|p| p.is_dir());
+            self.pin_ok.set(Some(ok));
+            ok
         })
     }
 
@@ -113,7 +124,7 @@ impl DropT {
 impl IDropTarget_Impl for DropT_Impl {
     fn DragEnter(&self, o: Ref<'_, IDataObject>, k: MODIFIERKEYS_FLAGS, pt: &POINTL, e: *mut DROPEFFECT) -> Result<()> {
         let paths = o.ok().and_then(hdrop_paths).unwrap_or_default();
-        self.pin_ok.set(!paths.is_empty() && paths.iter().all(|p| p.is_dir()));
+        self.pin_ok.set(None);
         self.virtual_files.set(paths.is_empty() && o.ok().is_ok_and(has_virtual_files));
         *self.dragged.borrow_mut() = paths;
         self.right.set(k.contains(MK_RBUTTON));
