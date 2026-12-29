@@ -18,7 +18,7 @@ pub(crate) const DIM_FADE_MS: u64 = 400;
 pub(crate) const REVEAL_FADE_MS: u64 = 150;
 pub(crate) const NEAR_PX: i32 = 200;
 pub(crate) const TICK_FAST_MS: u32 = 15;
-pub(crate) const TICK_FAR_MS: u32 = 47;
+pub(crate) const TICK_FAR_MS: u32 = 100; // nothing moves and the pointer is far; one that arrives in between wakes the bar itself
 pub(crate) const TICK_SLOW_MS: u32 = 250;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
