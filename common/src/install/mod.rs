@@ -128,13 +128,12 @@ pub fn read_update_state() -> (Option<u64>, Option<String>, String) {
 /// Best-effort: standard users may not have write access to a SYSTEM-created folder, in which case callers keep state in memory.
 pub fn write_update_state(checked_secs: u64, latest: Option<&str>, note: &str) -> std::io::Result<()> {
     let path = update_state_file();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
     let clean_latest = latest.filter(|v| parse_ver(v).is_some()).unwrap_or("");
     let clean_note = note.replace(['\r', '\n'], " ");
     let body = format!("checked={checked_secs}\nlatest={clean_latest}\nnote={clean_note}\n");
-    fs::write(path, body)
+    // the SYSTEM updater writes here too, and a user may have made this folder first: a rename replaces a planted link, it
+    // does not write through it
+    crate::style::write_atomic_bytes(&path, body.as_bytes())
 }
 
 /// Localized display label for a component id (`topbar`, `rust-explorer`, ...).

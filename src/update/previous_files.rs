@@ -59,7 +59,10 @@ pub(crate) fn set_aside(home: &Path, copy: bool) -> Aside {
     let next = home.join("previous.new");
     let _ = fs::remove_dir_all(&next);
     let v = was.as_deref().unwrap_or("");
-    let copied = copy && ours(home, v) && fs::create_dir_all(&next).and_then(|_| fs::copy(home.join(EXE), next.join(EXE))).and_then(|_| fs::write(next.join("version.txt"), v)).is_ok();
+    let copied = copy && ours(home, v) && fs::create_dir_all(&next).and_then(|_| fs::copy(home.join(EXE), next.join(EXE)))
+        // on the disk for real: after a power cut an empty exe here would be what "go back" puts in place
+        .and_then(|_| fs::OpenOptions::new().write(true).open(next.join(EXE))?.sync_all())
+        .and_then(|_| fs::write(next.join("version.txt"), v)).is_ok();
     Aside { home: home.into(), was, copied }
 }
 

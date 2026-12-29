@@ -93,7 +93,8 @@ pub(super) fn write_tmp(dir: &Path, name: &std::ffi::OsStr, bytes: &[u8]) -> io:
     tmp_name.push(format!(".{}.{}.tmp", std::process::id(), SEQ.fetch_add(1, Relaxed)));
     let tmp = dir.join(tmp_name);
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-    if let Err(e) = f.write_all(bytes) {
+    // on the disk before the rename: a power cut right after it would otherwise leave an empty file under the real name
+    if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
         drop(f);
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
