@@ -21,13 +21,14 @@ documented Win32 or WinRT calls only: no `reg.exe`, no shell, no strings run as 
 | `find.rs` | what the sidebar's search finds: rows by the labels the pages have in memory; opens a result's page with the row in view and marked |
 | `sys.rs`, `look.rs`, `default_apps.rs` | registry reads/writes; WinRust style/appearance choices; default apps status |
 | `display/` (`mod`, `config`, `arrange`) | resolution, refresh rate, orientation, DisplayConfig topology/DPI/HDR, and monitor arrangement |
+| `com.rs` | `hold_mta()`: call it on a worker thread before COM or WinRT. Never `CoInitializeEx` / `RoInitialize` there: when the last apartment ends, COM unloads DLLs that cached WinRT factories and other threads still use |
 | `audio.rs` | volume, mute, device lists (uses `winrust-common` feature `audio`) |
 | `netdata.rs` | the Network page's data, read in a thread (`WM_NET`) |
 | `net.rs`, `wifi/` (`mod`, `profile`), `hotspot.rs`, `bt/` (`mod`, `device`) | adapters, WLAN API and XML profiles, mobile hotspot, Bluetooth radios/pairing/audio |
 | `power.rs`, `power_mode.rs`, `disk.rs` | battery, power plan, lid/timeout actions; power mode row; drive info and free space |
 | `security/` (`mod`, `ops`, `wmi`, `defender`, `status`, `cards`, `icons`, `paint`, `rows`), `wu.rs` | Security Center, WMI/Defender CLI, security page cards/painting/rows; Windows Update Agent |
 | `wall.rs` | a solid color as the wallpaper; keeping a picture as the wallpaper |
-| `live/` (`mod`, `engine`) | local video wallpapers and Wallpaper Engine Workshop integration (played by `plugins/rs-wallpaper`) |
+| `live/` (`mod`, `add`, `engine`, `remove`) | local video wallpapers and Wallpaper Engine Workshop integration (played by `plugins/rs-wallpaper`) |
 | `ext/` (`mod`, `proxy_vpn`, `cleanup`, `night`, `apps`), `menu.rs` | proxy, VPN, disk cleanup, night light, installed apps; right-click menu extensions |
 
 A frame draws its shapes first and all its texts in one pass at the end (`Ink`): every Direct2D pass copies the whole window, so

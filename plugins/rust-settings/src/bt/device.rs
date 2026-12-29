@@ -87,7 +87,7 @@ unsafe fn audio_ks(mac: &str, name: &str, connect: bool) -> windows::core::Resul
         core::{GUID, Interface},
     };
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        crate::com::hold_mta();
         let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let ends = all.EnumAudioEndpoints(eAll, DEVICE_STATE(DEVICE_STATEMASK_ALL))?;
         let mut done = 0;
