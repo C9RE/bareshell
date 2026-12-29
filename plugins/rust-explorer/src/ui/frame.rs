@@ -1,6 +1,6 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 use super::*;
-use windows_sys::Win32::{Graphics::{Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute}}, System::{LibraryLoader::{GetProcAddress, LoadLibraryW}}};
+use windows_sys::Win32::{Graphics::{Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute}}, System::{LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW}}};
 
 // ---------- window frame ----------
 
@@ -32,7 +32,7 @@ pub fn show_painted(h: HWND, show: impl FnOnce()) {
 /// Dark context menus / scrollbars for the whole process (uxtheme's unnamed exports 135 and 136). Missing = stays light.
 pub fn dark_mode() {
     unsafe {
-        let m = LoadLibraryW(w("uxtheme.dll").as_ptr());
+        let m = LoadLibraryExW(w("uxtheme.dll").as_ptr(), ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
         if m.is_null() { return; }
         if let Some(f) = GetProcAddress(m, 135usize as *const u8) { std::mem::transmute::<_, extern "system" fn(i32) -> i32>(f)(if winrust_common::style::style().light() { 3 } else { 2 }); } // SetPreferredAppMode: ForceLight on the light style, else ForceDark (#547)
         if let Some(f) = GetProcAddress(m, 136usize as *const u8) { std::mem::transmute::<_, extern "system" fn()>(f)(); } // FlushMenuThemes
