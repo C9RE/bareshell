@@ -240,7 +240,7 @@ pub(super) fn sel_bounds(s: &St, sel: Rect) -> (Rect, Rect) {
 
 pub(super) fn current_sel_bar(s: &St) -> Option<SelBarLayout> {
     let sel = s.sel?;
-    if s.drag.is_some() || sel.w() < 12 || sel.h() < 12 {
+    if s.drag.as_ref().is_some_and(|d| !matches!(d, DragKind::PendingNew(..))) || sel.w() < 12 || sel.h() < 12 {
         return None;
     }
     let (bounds, top_bar) = sel_bounds(s, sel);

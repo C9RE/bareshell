@@ -13,6 +13,7 @@ pub(crate) mod hint;
 mod actions;
 mod capture;
 mod draw;
+mod drag;
 mod input;
 mod scroll;
 mod stitch;
@@ -38,7 +39,8 @@ pub(crate) use actions::text_notice;
 pub(crate) use lens::color_notice;
 pub(crate) use capture::run;
 use draw::{current_sel_bar, current_top_bar, draw_rrect};
-use self::ui::{DragKind, Handle, Mode, Rect, RectF, SelAction, SelBarLayout, Stroke, Tool, TopAction, TopBarLayout};
+use drag::DragKind;
+use self::ui::{Handle, Mode, Rect, RectF, SelAction, SelBarLayout, Stroke, Tool, TopAction, TopBarLayout};
 use std::{
     cell::RefCell,
     mem::{size_of, zeroed},
