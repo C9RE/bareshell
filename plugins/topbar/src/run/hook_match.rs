@@ -125,6 +125,12 @@ pub(super) fn alt_release_targets(stuck: u8) -> impl Iterator<Item = (u16, bool)
         .filter_map(move |(bit, vk, ext)| (stuck & bit != 0).then_some((vk, ext)))
 }
 
+/// Whether the bar takes this event of a volume key: decided on the first press, the same for its repeats and its release, so
+/// that no program sees half a press. `held`: the decision for a key that is down.
+pub(super) fn volume_press(held: &mut Option<bool>, down: bool, ours: bool) -> bool {
+    if down { *held.get_or_insert(ours) } else { held.take().unwrap_or(false) }
+}
+
 /// Whether a Win press may still open Start by itself: no other Win key and no modifier is down (`mods` counts the new Win).
 pub(super) fn lone_win(prev_win: u8, mods: u32) -> bool {
     prev_win == 0 && mods & !sc::MOD_WIN == 0
@@ -179,6 +185,16 @@ pub(super) fn drop_streak_blocks(still_stuck: bool, streak: u8) -> (u8, bool) {
 /// Windows UIPI blocks `SendInput` to higher-integrity targets and to UIAccess targets at the same integrity level.
 pub(super) fn uipi_blocks_send_input(my_il: u32, my_uiaccess: bool, fg_il: u32, fg_uiaccess: bool) -> bool {
     fg_il > my_il || (fg_il == my_il && fg_uiaccess && !my_uiaccess)
+}
+
+#[test]
+fn a_volume_key_goes_one_way_from_press_to_release() {
+    let mut held = None;
+    // Ctrl let go before the key itself: still the other program's
+    assert_eq!([(true, false), (true, true), (false, true)].map(|(down, ours)| volume_press(&mut held, down, ours)), [false; 3]);
+    // Ctrl pressed while the key repeats: still the bar's
+    assert_eq!([(true, true), (true, false), (false, false)].map(|(down, ours)| volume_press(&mut held, down, ours)), [true; 3]);
+    assert!(!volume_press(&mut held, false, true), "a release without its press is left alone");
 }
 
 #[test]

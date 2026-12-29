@@ -2,7 +2,7 @@
 
 use super::*;
 use super::desktops::lock_pressed;
-use super::hook_match::{chord_needs_masked_release, held_after, is_lock_key, is_win_mask_vk, lone_win, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap};
+use super::hook_match::{chord_needs_masked_release, held_after, is_lock_key, is_win_mask_vk, lone_win, should_open_start_on_win_up, should_swallow_win_down, touchpad_search_tap, volume_press};
 use super::hook_shortcuts::handle_shortcuts;
 use super::synth::{note_suppress, queue_mask, queue_release, remote_win, should_probe_win, track_alt_key, track_win_key};
 
@@ -23,20 +23,26 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
             static SCROLL: AtomicBool = AtomicBool::new(false);
             let held = match k.vkCode as u16 { VK_NUMLOCK => &NUM, VK_SCROLL => &SCROLL, _ => &CAPS };
             if lock_pressed(held, down0) { island::keys(k.vkCode as usize); }
-        } else if down0 && [VK_VOLUME_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE].iter().any(|&vk| k.vkCode == vk as u32) {
-            island::keys(0);
         }
         // without explorer nobody handles the volume keys, and Surface's power + volume-up arrives as an injected Win+PrtSc
         // (the injected events are skipped below, so these two are taken before that check)
-        if !EXPLORER_UP.load(Relaxed) {
-            let vol = [(VK_VOLUME_UP, 0), (VK_VOLUME_DOWN, 1), (VK_VOLUME_MUTE, 2)].into_iter().find(|&(vk, _)| k.vkCode == vk as u32);
-            if let Some((_, v)) = vol {
+        let explorer = EXPLORER_UP.load(Relaxed);
+        if let Some(v) = [VK_VOLUME_UP, VK_VOLUME_DOWN, VK_VOLUME_MUTE].iter().position(|&vk| k.vkCode == vk as u32) {
+            // with Ctrl, Shift or Alt the key is another program's shortcut
+            let ours = VOLUME_KEYS.with_borrow_mut(|held| volume_press(&mut held[v], down0, !explorer && held_mods(k) & !sc::MOD_WIN == 0));
+            if down0 && (ours || explorer) {
+                island::keys(0);
+            }
+            if ours {
                 if down0 {
                     crate::popups::request_vol_osd();
                     PostMessageW(BAR.load(Relaxed) as HWND, VOLKEY, v, 0);
                 }
                 return 1;
             }
+            VOLUME_PASSED.store(now_ms(), Relaxed);
+        }
+        if !explorer {
             if k.flags & LLKHF_INJECTED != 0 && crate::snip::owns_injected(opt(Opt::NoSnip) != 0, crate::snip::external_capture_running(), k.vkCode) {
                 static PRINT: AtomicBool = AtomicBool::new(false);
                 if lock_pressed(&PRINT, down0) {

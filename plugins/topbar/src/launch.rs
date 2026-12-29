@@ -119,6 +119,7 @@ pub(super) fn appcommand_of(lp: LPARAM) -> u32 {
 /// Dispatches shell-level media and launch `APPCOMMAND_*` keys when Explorer is not running (#572).
 pub(super) unsafe fn handle_appcommand(hwnd: HWND, cmd: u32) -> bool {
     match cmd {
+        APPCOMMAND_VOLUME_UP | APPCOMMAND_VOLUME_DOWN | APPCOMMAND_VOLUME_MUTE if crate::run::volume_key_passed() => true,
         APPCOMMAND_VOLUME_UP => { crate::popups::request_vol_osd(); PostMessageW(hwnd, VOLKEY, 0, 0); true }
         APPCOMMAND_VOLUME_DOWN => { crate::popups::request_vol_osd(); PostMessageW(hwnd, VOLKEY, 1, 0); true }
         APPCOMMAND_VOLUME_MUTE => { crate::popups::request_vol_osd(); PostMessageW(hwnd, VOLKEY, 2, 0); true }

@@ -29,13 +29,20 @@ static STUCK_DROP_STREAK: AtomicU8 = AtomicU8::new(0);
 static SENDINPUT_BLOCKED: AtomicBool = AtomicBool::new(false);
 static SUPPRESS_STOCK_START_UNTIL: AtomicU64 = AtomicU64::new(0);
 static WIN_HELD: AtomicU32 = AtomicU32::new(0); // Win+key still down: auto-repeat must not re-fire the action
+static VOLUME_PASSED: AtomicU64 = AtomicU64::new(0); // when a volume key was last let through
 static PREV_DESKTOP: AtomicUsize = AtomicUsize::new(usize::MAX);
 
 thread_local! {
     static SWALLOWED_KEYS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+    static VOLUME_KEYS: RefCell<[Option<bool>; 3]> = const { RefCell::new([None; 3]) }; // up, down, mute: see `volume_press`
 }
 
 pub(crate) use desktops::run_box;
 pub(crate) use synth::{allow_fg, is_stock_start, keys_released_while_locked, launcher_hwnd, suppressing_stock_start, update_remote_fg};
 pub(crate) use desktops::{desktops_menu, step_desktops};
 pub(crate) use hook::kb_hook;
+
+/// A volume key let through that nobody took comes back as a shell APPCOMMAND: it must not change the volume then either.
+pub(crate) fn volume_key_passed() -> bool {
+    unsafe { now_ms() }.saturating_sub(VOLUME_PASSED.load(Relaxed)) < 500
+}
