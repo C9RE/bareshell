@@ -179,18 +179,19 @@ pub(super) fn give_selection_to_open_window(dir: &std::path::Path, name: Option<
 pub(super) fn shell_select(h: isize, p: PathBuf) {
     let h = h as HWND;
     let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { return };
-    // search results list other rows than the folder itself
-    let name = name.to_string_lossy().into_owned();
-    if ui::searching() || !cur_dir().as_os_str().eq_ignore_ascii_case(dir.as_os_str()) { go_then(h, dir.to_path_buf(), move || select_row(&name)); } else { select_row(&name); }
+    // first, for a minimized window has no height to scroll the file into
     unsafe {
         if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
         winrust_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
     }
+    // search results list other rows than the folder itself
+    let name = name.to_string_lossy().into_owned();
+    if ui::searching() || !cur_dir().as_os_str().eq_ignore_ascii_case(dir.as_os_str()) { go_then(h, dir.to_path_buf(), move || select_row(&name)); } else { select_row(&name); }
 }
 
 /// Selects and scrolls to the row called `name` in the current folder.
 pub(super) fn select_row(name: &str) {
-    let (list, i) = ST.with_borrow(|st| (st.list, st.rows.iter().position(|r| r.name.eq_ignore_ascii_case(name))));
+    let (list, i) = ST.with_borrow(|st| (st.list, st.rows.iter().position(|r| !r.hdr && r.name.eq_ignore_ascii_case(name))));
     let Some(i) = i else { return };
     unsafe {
         let mut it: LVITEMW = std::mem::zeroed();
@@ -199,35 +200,45 @@ pub(super) fn select_row(name: &str) {
         it.state = LVIS_SELECTED | LVIS_FOCUSED;
         put(list, LVM_SETITEMSTATE, i, &it as *const _ as isize);
         put(list, LVM_ENSUREVISIBLE, i, 0);
-        center_row(list, i as i32);
+        center_row(list, i);
     }
 }
 
-/// Brings the selected row near the middle of the view: on a virtual list `LVM_ENSUREVISIBLE` alone can leave
-/// the row off-screen when the window has just been sized, which makes "show in folder" hard to spot.
-fn center_row(list: HWND, i: i32) {
+/// Brings the selected row near the middle of the view: `LVM_ENSUREVISIBLE` alone leaves it at the very edge, which makes
+/// "show in folder" hard to spot.
+fn center_row(list: HWND, i: usize) {
     unsafe {
-        #[repr(C)] struct ItemRect { item: i32, rc: RECT }
-        let mut ir = ItemRect { item: 0, rc: std::mem::zeroed() };
-        let row_h = if put(list, LVM_GETITEMRECT, 0, &mut ir as *mut _ as isize) != 0 {
-            (ir.rc.bottom - ir.rc.top).max(1)
-        } else {
-            (((put(list, LVM_GETITEMSPACING, 0, 0) >> 16) & 0xFFFF) as i32).max(1)
-        };
-        let mut vr: RECT = std::mem::zeroed();
-        let view_h = if put(list, LVM_GETVIEWRECT, 0, &mut vr as *mut _ as isize) != 0 {
-            vr.bottom - vr.top
-        } else {
-            let mut cr: RECT = std::mem::zeroed();
-            GetClientRect(list, &mut cr);
-            cr.bottom - cr.top
-        };
-        let per_page = (view_h / row_h).max(1);
-        let count = put(list, LVM_GETITEMCOUNT, 0, 0) as i32;
-        let want = (i - per_page / 2).clamp(0, (count - per_page).max(0));
-        let top = put(list, LVM_GETTOPINDEX, 0, 0) as i32;
-        if top != want { put(list, LVM_SCROLL, 0, ((top - want) * row_h) as isize); }
+        let view = put(list, LVM_GETVIEW, 0, 0) as u32;
+        if view == LV_VIEW_LIST { return; } // scrolls sideways only
+        let mut cr: RECT = std::mem::zeroed();
+        GetClientRect(list, &mut cr);
+        if view == LV_VIEW_DETAILS {
+            let mut hr: RECT = std::mem::zeroed();
+            let hdr = put(list, LVM_GETHEADER, 0, 0) as HWND;
+            if !hdr.is_null() && GetClientRect(hdr, &mut hr) != 0 { cr.top = hr.bottom; } // the column headings lie over the rows
+        }
+        let mut ir = RECT { left: LVIR_BOUNDS as i32, ..std::mem::zeroed() };
+        if put(list, LVM_GETITEMRECT, i, &mut ir as *mut _ as isize) == 0 { return; }
+        let dy = center_delta((ir.top, ir.bottom), (cr.top, cr.bottom));
+        if dy != 0 {
+            put(list, LVM_SCROLL, 0, dy as isize);
+            put(list, LVM_ENSUREVISIBLE, i, 0);
+        }
     }
+}
+
+/// How far to scroll (down is positive) for `item` (top, bottom) to stand in the middle of `view`.
+fn center_delta(item: (i32, i32), view: (i32, i32)) -> i32 {
+    if view.1 <= view.0 { return 0; } // minimized
+    (item.0 + item.1) / 2 - (view.0 + view.1) / 2
+}
+
+#[test]
+fn the_shown_file_is_scrolled_to_the_middle_from_either_side() {
+    assert_eq!(center_delta((700, 900), (0, 1000)), 300);
+    assert_eq!(center_delta((100, 200), (40, 1000)), -370);
+    assert_eq!(center_delta((400, 600), (0, 1000)), 0);
+    assert_eq!(center_delta((100, 200), (0, 0)), 0);
 }
 
 static TRANSIENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
