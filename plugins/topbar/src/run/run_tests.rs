@@ -1,7 +1,9 @@
 use super::desktops::{index_in, lock_pressed};
-use super::hook_match::{alt_down_after, alt_recovery_mask, alt_release_targets, alt_system_bits, stuck_alt, touchpad_search_tap};
+use super::hook_match::{
+    alt_down_after, alt_recovery_mask, alt_release_targets, alt_system_bits, should_release_stuck_alt, stuck_alt, touchpad_search_tap,
+};
 use super::synth::{
-    SynthKey, arm_suppress, is_remote_desktop_window, recover_alt_modifiers, remote_win, should_probe_win, should_release_stuck_alt,
+    SynthKey, arm_suppress, is_remote_desktop_window, recover_alt_modifiers, remote_win, should_probe_win,
     stuck_win, track_alt_state, win_down_after,
 };
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};

@@ -125,6 +125,12 @@ pub(super) fn alt_release_targets(stuck: u8) -> impl Iterator<Item = (u16, bool)
         .filter_map(move |(bit, vk, ext)| (stuck & bit != 0).then_some((vk, ext)))
 }
 
+/// Whether `RecoverRelease` should inject a release: skip when the key cleared or was re-pressed, and keep AltGr
+/// (`Ctrl+RAlt`, plus generic `VK_MENU` which Windows may report first under Ctrl) safe.
+pub(super) fn should_release_stuck_alt(vk: u16, async_down: bool, tracked_down: bool, ctrl_down: bool) -> bool {
+    async_down && !tracked_down && !(ctrl_down && matches!(vk, VK_RMENU | VK_MENU))
+}
+
 /// Whether the bar takes this event of a volume key: decided on the first press, the same for its repeats and its release, so
 /// that no program sees half a press. `held`: the decision for a key that is down.
 pub(super) fn volume_press(held: &mut Option<bool>, down: bool, ours: bool) -> bool {

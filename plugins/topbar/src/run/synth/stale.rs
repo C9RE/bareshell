@@ -3,7 +3,7 @@
 use super::*;
 use crate::run::hook_match::{
     alt_down_after, alt_recovery_mask, alt_release_targets, alt_system_bits, drop_streak_blocks,
-    should_swallow_on_recovery, uipi_blocks_send_input, win_recovery_mask,
+    should_release_stuck_alt, should_swallow_on_recovery, uipi_blocks_send_input, win_recovery_mask,
 };
 
 /// Everything `kb_hook` has to reset when its Win view goes stale - a Win release was lost and the system
@@ -36,12 +36,6 @@ pub(in crate::run) fn modifier_tracked_down(vk: u16) -> bool {
         VK_MENU => ALT_DOWN.load(Relaxed) != 0,
         _ => false,
     }
-}
-
-/// Whether `RecoverRelease` should inject a release: skip when the key cleared or was re-pressed, and keep AltGr
-/// (`Ctrl+RAlt`, plus generic `VK_MENU` which Windows may report first under Ctrl) safe.
-pub(in crate::run) fn should_release_stuck_alt(vk: u16, async_down: bool, tracked_down: bool, ctrl_down: bool) -> bool {
-    async_down && !tracked_down && !(ctrl_down && matches!(vk, VK_RMENU | VK_MENU))
 }
 
 /// Runs a `RecoverRelease` on `kb-synth`: skips `SendInput` if the key already cleared or was re-pressed, and trips
