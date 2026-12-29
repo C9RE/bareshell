@@ -108,6 +108,15 @@ pub(super) fn blocked_text() -> String {
     t!("Заблокировано политикой или защитой от подделки", "Blocked by policy or Tamper Protection", ja: "ポリシーまたは改ざん防止でブロックされました", pt: "Bloqueado por política ou proteção contra violação", zh: "被策略或篡改防护阻止", es: "Bloqueado por directiva o protección contra alteraciones", de: "Durch Richtlinie oder Manipulationsschutz blockiert", fr: "Bloqué par une stratégie ou la protection contre les falsifications", tr: "İlke veya kurcalama koruması tarafından engellendi", tw: "已遭原則或竄改防護封鎖", ko: "정책 또는 변조 방지로 차단됨", uk: "Заблоковано політикою або захистом від підробки").into()
 }
 
+/// Old drivers do not load with it, so it is not turned on by one click.
+fn accepts_memory_integrity() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW};
+    let title = t!("Целостность памяти", "Memory integrity", ja: "メモリ整合性", pt: "Integridade da memória", zh: "内存完整性", es: "Integridad de memoria", de: "Speicherintegrität", fr: "Intégrité de la mémoire", tr: "Bellek bütünlüğü", tw: "記憶體完整性", ko: "메모리 무결성", uk: "Цілісність пам'яті");
+    let text = t!("Старый драйвер может перестать работать, и нужна перезагрузка.\n\nВключить?", "An old driver may stop working, and a restart is needed.\n\nTurn it on?", ja: "古いドライバーが動作しなくなる可能性があり、再起動が必要です。\n\nオンにしますか?", pt: "Um driver antigo pode parar de funcionar e é preciso reiniciar.\n\nAtivar?", zh: "旧驱动程序可能无法继续工作，并且需要重启。\n\n要开启吗？", es: "Un controlador antiguo puede dejar de funcionar y es necesario reiniciar.\n\n¿Activarla?", de: "Ein alter Treiber funktioniert danach möglicherweise nicht mehr, und ein Neustart ist nötig.\n\nEinschalten?", fr: "Un ancien pilote peut cesser de fonctionner et un redémarrage est nécessaire.\n\nActiver ?", tr: "Eski bir sürücü çalışmayabilir ve yeniden başlatma gerekir.\n\nAçılsın mı?", tw: "舊的驅動程式可能無法繼續運作，而且需要重新啟動。\n\n要開啟嗎？", ko: "오래된 드라이버가 작동하지 않을 수 있으며 다시 시작해야 합니다.\n\n켜시겠습니까?", uk: "Старий драйвер може перестати працювати, і потрібне перезавантаження.\n\nУвімкнути?");
+    let owner = MAIN.load(SeqCst) as HWND;
+    unsafe { MessageBoxW(owner, wide(text).as_ptr(), wide(title).as_ptr(), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES }
+}
+
 pub(crate) fn toggle(op: Op) {
     let applied = t!("Применено", "Applied", ja: "適用しました", pt: "Aplicado", zh: "已应用", es: "Aplicado", de: "Übernommen", fr: "Appliqué", tr: "Uygulandı", tw: "已套用", ko: "적용됨", uk: "Застосовано").to_string();
     match op {
@@ -126,6 +135,7 @@ pub(crate) fn toggle(op: Op) {
         Op::MemoryIntegrity => {
             if let Some(on) = hvci_on() {
                 let target = !on;
+                if target && hvci_running() != Some(true) && !accepts_memory_integrity() { return; }
                 let msg = if hvci_needs_restart(Some(target), hvci_running()) {
                     t!("Применено — требуется перезагрузка", "Applied — restart required", ja: "適用しました — 再起動が必要です", pt: "Aplicado — reinicialização necessária", zh: "已应用 — 需要重启", es: "Aplicado — es necesario reiniciar", de: "Übernommen — Neustart erforderlich", fr: "Appliqué — redémarrage requis", tr: "Uygulandı — yeniden başlatma gerekiyor", tw: "已套用 — 需要重新啟動", ko: "적용됨 — 다시 시작 필요", uk: "Застосовано — потрібне перезавантаження").into()
                 } else {
