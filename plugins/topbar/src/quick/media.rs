@@ -27,30 +27,35 @@ pub(super) fn choose<T: PartialEq>(current: Option<T>, previous: Option<T>, sess
     if current.as_ref().is_some_and(&playing) {
         return current;
     }
-    let mut paused = None;
+    let (mut paused, mut first) = (None, None);
     for s in sessions {
         if playing(&s) {
             return Some(s);
         }
         if previous.as_ref() == Some(&s) {
             paused = Some(s);
+        } else if first.is_none() {
+            first = Some(s);
         }
     }
-    // Keep the pause button bound to the same player while its session exists.
-    paused.or(current)
+    // Keep the pause button bound to the same player while its session exists. Without Explorer Windows may name no
+    // current session at all: then any open one is better than "Nothing playing".
+    paused.or(current).or(first)
 }
 
 fn displayed_session() -> Option<Session> {
     MEDIA.lock().ok()?.as_ref()?.session.clone()
 }
 
-pub(crate) fn preferred_session(manager: &Manager) -> Option<Session> {
+fn preferred_session(manager: &Manager) -> Option<Session> {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status;
     let sessions = manager.GetSessions().ok();
-    let all = sessions.iter().flat_map(|list| (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok()));
-    choose(manager.GetCurrentSession().ok(), displayed_session(), all, |s| {
-        s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|v| v == Status::Playing)
-    })
+    let status = |s: &Session| s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).ok();
+    let previous = displayed_session();
+    // a player that closed its track keeps its session for a while: never picked anew
+    let all = sessions.iter().flat_map(|list| (0..list.Size().unwrap_or(0)).filter_map(|i| list.GetAt(i).ok()))
+        .filter(|s| previous.as_ref() == Some(s) || !matches!(status(s), Some(Status::Closed | Status::Stopped)));
+    choose(manager.GetCurrentSession().ok(), previous.clone(), all, |s| status(s) == Some(Status::Playing))
 }
 
 /// Windows' media session manager, asked for once and kept: every new one leaves about 5 KB behind, and the Dynamic Island
