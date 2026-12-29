@@ -70,6 +70,7 @@ mod arrange; // the Windows 10 arrangements of the menu: cascade, stacked, side 
 mod island; // the Dynamic Island: a collapsible pill / notch at the top of the screen
 mod thumbs;
 mod fit;
+mod elevate; // "Run as administrator" through a normal-rights copy, so that UAC asks
 mod preview_material;
 mod wmi;
 mod grouping; // which windows share one taskbar button
@@ -207,5 +208,8 @@ const WINX_KEYS: [&str; 22] = ["b", "f", "o", "v", "y", "m", "w", "k", "g", "i",
 
 fn main() {
     winrust_common::crash::log_panics("topbar");
+    if elevate::run_child() {
+        return;
+    }
     startup::run();
 }
