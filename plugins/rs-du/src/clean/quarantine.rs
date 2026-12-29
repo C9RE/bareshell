@@ -33,7 +33,7 @@ pub(super) fn quarantine(p: &Path, stamp: u64, n: usize) -> bool {
     list.store(&root, p, stamp, n)
 }
 
-/// The hourly purge, restore and cleaner run in separate processes. Lock a stable sibling:
+/// Purge, restore and the cleaner run in separate processes. Lock a stable sibling:
 /// save replaces the list itself, and a lock on the old file would not cover its replacement.
 struct LockedList {
     path: PathBuf,
@@ -61,17 +61,15 @@ impl LockedList {
     }
 
     fn append_row(&self, write: impl FnOnce(&mut fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
-        use std::io::{Error, ErrorKind, Read, Seek, SeekFrom};
+        use std::io::{Read, Seek, SeekFrom};
         let mut f = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&self.path)?;
-        let len = f.metadata()?.len();
-        // An interrupted append can leave half a row. Joining the next row to it
-        // would move another file without a usable restore path. Leave both alone.
-        if len != 0 {
-            f.seek(SeekFrom::End(-1))?;
-            let mut last = [0];
-            f.read_exact(&mut last)?;
-            if last[0] != b'\n' { return Err(Error::from(ErrorKind::InvalidData)); }
-        }
+        // An interrupted append can leave half a row. Its file was never moved (the row comes first), so it goes: the next
+        // row joined to it would move another file without a usable restore path.
+        let mut old = vec![];
+        f.read_to_end(&mut old)?;
+        let len = whole_rows(&old).len() as u64;
+        if len != old.len() as u64 { f.set_len(len)?; }
+        f.seek(SeekFrom::Start(len))?;
         // The drive lock covers the end check, the write and any rollback.
         write(&mut f).and_then(|_| f.sync_all()).inspect_err(|_| {
             let _ = f.set_len(len).and_then(|_| f.sync_all());
@@ -107,12 +105,19 @@ fn manifest(drive: char) -> Option<(LockedList, Vec<Row>)> {
 }
 
 pub(super) fn read_list(m: &Path) -> std::io::Result<String> {
-    match fs::read_to_string(m) { Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()), r => r }
+    match fs::read(m) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        r => String::from_utf8(whole_rows(&r?).to_vec()).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+    }
 }
+
+/// Everything up to the last line end: what follows was cut off while it was written.
+fn whole_rows(list: &[u8]) -> &[u8] { &list[..list.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)] }
 
 pub(super) fn save(m: &Path, rows: &[Row]) {
     let tmp = m.with_extension("tmp"); // a cut-off write must not lose the list
-    let _ = fs::write(&tmp, rows.iter().map(|(t, a, b)| format!("{t}\t{}\t{}\n", a.display(), b.display())).collect::<String>()).and_then(|_| fs::rename(&tmp, m));
+    let text: String = rows.iter().map(|(t, a, b)| format!("{t}\t{}\t{}\n", a.display(), b.display())).collect();
+    let _ = fs::File::create(&tmp).and_then(|mut f| { f.write_all(text.as_bytes())?; f.sync_all() }).and_then(|_| fs::rename(&tmp, m));
 }
 
 pub(super) fn remove(p: &Path) { let _ = if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }; }
@@ -230,24 +235,19 @@ mod tests {
         let src = dir.join("notes.txt");
         let list = LockedList::open(path.clone()).unwrap();
         let first = b"40\told\tstored\n";
-        fs::write(&src, "only copy").unwrap();
-        for tail in [b"41\tunfinished".as_slice(), b"41\tname\tpartial", b"41\t\xe2\x82"] {
-            let partial = [first.as_slice(), tail].concat();
-            fs::write(&path, &partial).unwrap();
-            assert!(!list.store(&dir, &src, 42, 1));
-            assert_eq!(fs::read(&src).unwrap(), b"only copy");
-            assert_eq!(fs::read(&path).unwrap(), partial);
+        for (n, tail) in [b"41\tunfinished".as_slice(), b"41\tname\tpartial", b"41\t\xe2\x82"].into_iter().enumerate() {
+            fs::write(&src, "only copy").unwrap();
+            fs::write(&path, [first.as_slice(), tail].concat()).unwrap();
+            assert_eq!(read_list(&path).unwrap().as_bytes(), first, "the rows before it can still be restored");
+            assert!(list.store(&dir, &src, 42, n));
+            let text = read_list(&path).unwrap();
+            assert!(text.as_bytes().starts_with(first));
+            assert_eq!(text.lines().count(), 2);
+            let row = text.lines().nth(1).unwrap().split('\t').collect::<Vec<_>>();
+            assert_eq!(row.len(), 3);
+            assert_eq!(Path::new(row[1]), src);
+            assert_eq!(fs::read(row[2]).unwrap(), b"only copy");
         }
-        // Once the incomplete record is repaired, a retry appends a separate row.
-        fs::write(&path, first).unwrap();
-        assert!(list.store(&dir, &src, 42, 1));
-        let text = read_list(&path).unwrap();
-        assert!(text.as_bytes().starts_with(first));
-        assert_eq!(text.lines().count(), 2);
-        let row = text.lines().nth(1).unwrap().split('\t').collect::<Vec<_>>();
-        assert_eq!(row.len(), 3);
-        assert_eq!(Path::new(row[1]), src);
-        assert_eq!(fs::read(row[2]).unwrap(), b"only copy");
         drop(list);
         fs::remove_dir_all(dir).unwrap();
     }

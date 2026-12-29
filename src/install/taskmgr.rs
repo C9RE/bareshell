@@ -63,8 +63,29 @@ pub(crate) fn tm_uninstall() -> Result<(), String> {
 /// rs-du (disk cleaner) lives in the task manager folder and is shared by rtaskmgr-win32 and the topbar menu:
 /// it goes away only when the other plugin is gone too.
 pub(crate) fn cleaner_release(other_installed: bool) {
-    if !other_installed {
+    if !other_installed && quarantine_back() {
         let _ = fs::remove_file(tm_dir().join("rs-du.exe"));
     }
     let _ = fs::remove_dir(tm_dir()); // only succeeds when empty
+}
+
+/// What the cleaner put aside goes back to its place before rs-du is deleted: the folder is closed to the user and only rs-du
+/// knows where each file belongs. False when something could not go back; rs-du and its list stay then.
+fn quarantine_back() -> bool {
+    let (exe, mut all) = (tm_dir().join("rs-du.exe"), true);
+    for drive in 'A'..='Z' {
+        let list = tm_dir().join(format!("quarantine-{drive}.tsv"));
+        let holds = || fs::metadata(&list).is_ok_and(|m| m.len() > 0);
+        if holds() {
+            let _ = run(&exe.to_string_lossy(), &[&format!("{drive}:"), "--restore"]);
+        }
+        if holds() {
+            all = false;
+            WARN.lock().unwrap().push(tf!("не все файлы из карантина очистки вернулись на диск {drive}: они остались в {drive}:\\.rs-du-quarantine, вернуть их может {}", "some files the disk cleaner put aside could not go back on drive {drive}: they are still in {drive}:\\.rs-du-quarantine, and {} can restore them", ja: "ディスク クリーナーが退避した一部のファイルをドライブ {drive} に戻せませんでした。{drive}:\\.rs-du-quarantine に残っており、{} で復元できます", pt: "alguns arquivos que a limpeza de disco separou não puderam voltar à unidade {drive}: ainda estão em {drive}:\\.rs-du-quarantine, e {} pode restaurá-los", zh: "磁盘清理隔离的部分文件未能放回驱动器 {drive}：它们仍在 {drive}:\\.rs-du-quarantine 中，可用 {} 恢复", es: "algunos archivos que apartó el limpiador de disco no pudieron volver a la unidad {drive}: siguen en {drive}:\\.rs-du-quarantine y {} puede restaurarlos", de: "Einige Dateien, die die Datenträgerbereinigung beiseitegelegt hat, konnten nicht auf Laufwerk {drive} zurück: Sie liegen noch in {drive}:\\.rs-du-quarantine, {} kann sie wiederherstellen", fr: "certains fichiers mis de côté par le nettoyage de disque n’ont pas pu revenir sur le lecteur {drive} : ils sont toujours dans {drive}:\\.rs-du-quarantine et {} peut les restaurer", tr: "disk temizleyicinin ayırdığı bazı dosyalar {drive} sürücüsüne geri konulamadı: hâlâ {drive}:\\.rs-du-quarantine içindeler ve {} onları geri yükleyebilir", tw: "磁碟清理移開的部分檔案無法放回磁碟機 {drive}：它們仍在 {drive}:\\.rs-du-quarantine，可用 {} 還原", ko: "디스크 정리가 따로 옮겨 둔 일부 파일을 {drive} 드라이브로 되돌리지 못했습니다. {drive}:\\.rs-du-quarantine에 남아 있으며 {}(으)로 복원할 수 있습니다", uk: "не всі файли з карантину очищення повернулися на диск {drive}: вони лишилися в {drive}:\\.rs-du-quarantine, повернути їх може {}", exe.display()));
+        } else {
+            let _ = fs::remove_file(&list);
+            let _ = fs::remove_file(list.with_extension("lock"));
+        }
+    }
+    all
 }

@@ -1,7 +1,7 @@
 // rs-du [X:] [--top N] [--depth D] [--logical] [--json]
 // rs-du [X:] --clean --ask       numbered list by risk, asks what to clean, waits for Enter at the end (used by the topbar menu)
 // rs-du [X:] --clean [--apply [--all|--safe]]   list (or delete: default = green+yellow, --all = everything, --safe = green only)
-// rs-du [X:] --restore | --purge   bring quarantined files back | empty the quarantine now (it also empties itself after 30 days)
+// rs-du [X:] --restore | --purge   bring quarantined files back | empty the quarantine now (a later clean-up also deletes what has been there for 30 days)
 #[macro_use]
 extern crate winrust_common;
 mod clean;
