@@ -173,6 +173,7 @@ pub fn composite_white_over_shadow(text_alpha: &[u8], w: usize, h: usize, dx: us
 mod font;
 mod input;
 mod label;
+mod msg_guard;
 mod render;
 pub use label::{clear_label_cache, set_live, invalidate_wallpaper, request_render, set_drag_ghost, attach};
 #[cfg(test)]
