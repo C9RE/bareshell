@@ -66,26 +66,53 @@ fn unregister(id: u64) -> Option<Pending> {
     PENDING.with_borrow_mut(|m| m.remove(&id))
 }
 
-/// Asks about the names already taken in `dir`: what is left to do, and whether any name was taken. None = nothing.
-fn agreed(h: HWND, cut: bool, paths: Vec<PathBuf>, dir: &PathBuf) -> Option<(Vec<PathBuf>, bool)> {
+/// The files the person agreed to have replaced: the source, and what its target was when they were asked.
+type Replace = HashMap<PathBuf, FileState>;
+type FileState = (u64, std::time::SystemTime);
+
+fn file_state(p: &Path) -> Option<FileState> {
+    let m = fs::symlink_metadata(p).ok().filter(copy_conflicts::regular)?;
+    Some((m.len(), m.modified().ok()?))
+}
+
+/// Asks about the names already taken in `dir`: what is left to do, which of it may replace a file, and whether any name was
+/// taken. None = nothing.
+fn agreed(h: HWND, cut: bool, paths: Vec<PathBuf>, dir: &PathBuf) -> Option<(Vec<PathBuf>, Replace, bool)> {
     let clash = dir.starts_with(sh::PORTABLE) || jobs::clashes(&paths, dir);
-    if cut || !clash || !dir.is_absolute() { return Some((paths, clash)); }
+    if cut || !clash || !dir.is_absolute() { return Some((paths, Replace::new(), clash)); }
     // a mixed tree or unknown metadata: keep Windows' original conflict/recovery UI
-    let Some(taken) = copy_conflicts::local(&paths, dir) else { return Some((paths, clash)) };
+    let Some(taken) = copy_conflicts::local(&paths, dir) else { return Some((paths, Replace::new(), clash)) };
+    let states: Vec<_> = paths.iter().zip(&taken).map(|(p, &t)| t.then(|| file_state(&dir.join(p.file_name()?))).flatten()).collect();
     match copy_conflicts::prompt(h, &paths, dir, &taken) {
-        Ok(Some(keep)) if !keep.is_empty() => Some((keep.into_iter().map(|i| paths[i].clone()).collect(), clash)),
+        Ok(Some(keep)) if !keep.is_empty() => {
+            let replace = keep.iter().filter_map(|&i| Some((paths[i].clone(), states[i]?))).collect();
+            Some((keep.into_iter().map(|i| paths[i].clone()).collect(), replace, clash))
+        }
         Ok(_) => None,
         Err(e) => { warn(h, &e); None }
     }
 }
 
+/// Windows asks about every name that is taken, except for the files in `replace`, and those only while the target is still
+/// the file the person was asked about. Two operations: nothing else can slip in under the answer already given.
+fn transfer(h: HWND, op: sh::Op, paths: &[PathBuf], replace: &Replace, dir: &PathBuf, tracker: Option<&undo::copies::Tracker>) -> sh::Outcome {
+    let (answered, open): (Vec<PathBuf>, Vec<PathBuf>) = paths.iter().cloned().partition(|p| {
+        replace.get(p).zip(p.file_name()).is_some_and(|(was, name)| file_state(&dir.join(name)).as_ref() == Some(was))
+    });
+    if !open.is_empty() {
+        let outcome = sh::tracked_fileop(h, op, &open, dir, tracker, false);
+        if answered.is_empty() || !matches!(outcome, sh::Outcome::Done) { return outcome; }
+    }
+    sh::tracked_fileop(h, op, &answered, dir, tracker, true)
+}
+
 /// Copies or moves before it returns: for a drag source that takes its files away as soon as the drop is over (see
 /// `sh::drop_async`). true = all of it was done.
 pub(crate) fn run_now(h: HWND, cut: bool, paths: Vec<PathBuf>, dir: PathBuf) -> bool {
-    let Some((paths, clash)) = agreed(h, cut, paths, &dir) else { return false };
+    let Some((paths, replace, clash)) = agreed(h, cut, paths, &dir) else { return false };
     let plan = undo::paste_plan(&paths, &dir, clash);
     let tracker = undo::copies::Tracker::default();
-    let outcome = sh::tracked_fileop(h, if cut { sh::Op::Move } else { sh::Op::Copy }, &paths, &dir, (!cut && !plan.is_empty()).then_some(&tracker));
+    let outcome = transfer(h, if cut { sh::Op::Move } else { sh::Op::Copy }, &paths, &replace, &dir, (!cut && !plan.is_empty()).then_some(&tracker));
     let (done, undo, invalidate_undo) = undo::classify_shell_outcome(&outcome, cut, paths.len(), plan, &tracker);
     if invalidate_undo { record_unsupported(); }
     if let Some(action) = undo { arrived(&action); record(action); }
@@ -105,7 +132,7 @@ pub(crate) fn start_fileop(
     after: AfterTransfer,
     async_drop: Option<u64>,
 ) -> bool {
-    let Some((paths, clash)) = agreed(h, cut, paths, &dir) else { sh::end_async_drop(async_drop, false); return false };
+    let Some((paths, replace, clash)) = agreed(h, cut, paths, &dir) else { sh::end_async_drop(async_drop, false); return false };
     let plan = undo::paste_plan(&paths, &dir, clash);
     let pidls = match sh::marshal_portable(&paths, &dir) {
         Ok(p) => p,
@@ -115,7 +142,7 @@ pub(crate) fn start_fileop(
     let hw = h as isize;
     let op = if cut { sh::Op::Move } else { sh::Op::Copy };
     let spawned = std::thread::Builder::new().name("shell-transfer".into()).spawn(move || {
-        let done = run_fileop_worker(id, hw, op, cut, &paths, &dir, plan, pidls);
+        let done = run_fileop_worker(id, hw, op, cut, &paths, &replace, &dir, plan, pidls);
         let _ = wm::SHELL_TRANSFER.post(hw, done);
     });
     if let Err(e) = spawned {
@@ -139,6 +166,7 @@ fn run_fileop_worker(
     op: sh::Op,
     cut: bool,
     paths: &[PathBuf],
+    replace: &Replace,
     dir: &PathBuf,
     plan: Vec<(PathBuf, PathBuf)>,
     pidls: Vec<(PathBuf, sh::PortablePidl)>,
@@ -150,7 +178,7 @@ fn run_fileop_worker(
     let tracker = undo::copies::Tracker::default();
     let outcome = {
         let _portable = sh::enter_portable(pidls);
-        sh::tracked_fileop(hw as _, op, paths, dir, (!cut && !plan.is_empty()).then_some(&tracker))
+        transfer(hw as _, op, paths, replace, dir, (!cut && !plan.is_empty()).then_some(&tracker))
     };
     unsafe { OleUninitialize() };
     let (done, undo, invalidate_undo) = undo::classify_shell_outcome(&outcome, cut, paths.len(), plan, &tracker);
@@ -321,7 +349,7 @@ mod tests {
         let worker = std::thread::spawn(move || {
             s2.store(true, Ordering::Release);
             let plan = undo::paste_plan(std::slice::from_ref(&src_c), &dst_c, false);
-            let done = run_fileop_worker(1, hw, sh::Op::Copy, false, std::slice::from_ref(&src_c), &dst_c, plan, Vec::new());
+            let done = run_fileop_worker(1, hw, sh::Op::Copy, false, std::slice::from_ref(&src_c), &Replace::new(), &dst_c, plan, Vec::new());
             f2.store(true, Ordering::Release);
             done
         });
@@ -347,6 +375,25 @@ mod tests {
         assert!(res.undo.is_some(), "clean copy produces undo record");
         assert!(!res.invalidate_undo);
         assert_eq!(std::fs::read(dst_dir.join("payload.bin")).unwrap().len(), 256 * 1024);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn an_agreed_replacement_runs_without_windows_asking_again() {
+        // with Windows' own box this would not finish on its own
+        let base = std::env::temp_dir().join(format!("winrust-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (from, to) = (base.join("from"), base.join("to"));
+        for d in [&from, &to] { std::fs::create_dir_all(d).unwrap(); }
+        let paths = [from.join("same.txt"), from.join("fresh.txt")];
+        for p in &paths { std::fs::write(p, "new").unwrap(); }
+        std::fs::write(to.join("same.txt"), "old one").unwrap();
+        let replace = Replace::from([(paths[0].clone(), file_state(&to.join("same.txt")).unwrap())]);
+        let done = run_fileop_worker(1, 0, sh::Op::Copy, false, &paths, &replace, &to, undo::paste_plan(&paths, &to, true), Vec::new());
+        assert!(done.done, "{:?}", done.error);
+        for n in ["same.txt", "fresh.txt"] { assert_eq!(std::fs::read_to_string(to.join(n)).unwrap(), "new"); }
+        // another file under that name since the question: no longer the one that was agreed to
+        assert_ne!(file_state(&to.join("same.txt")).as_ref(), replace.get(&paths[0]));
         let _ = std::fs::remove_dir_all(&base);
     }
 

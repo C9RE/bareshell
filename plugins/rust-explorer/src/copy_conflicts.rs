@@ -1,4 +1,4 @@
-//! Decide file-name conflicts before submitting the batch. Windows still confirms replacements and late conflicts.
+//! Decide file-name conflicts before submitting the batch. Windows still asks about late conflicts.
 use super::*;
 
 pub(super) fn regular(m: &fs::Metadata) -> bool {
