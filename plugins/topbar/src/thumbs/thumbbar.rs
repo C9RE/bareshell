@@ -107,7 +107,7 @@ pub(crate) unsafe fn receive(wp: HWND, lp: LPARAM, add: bool) {
 }
 
 unsafe fn read_shared(h: LPARAM, pid: u32) -> Vec<TbButton> {
-    let lib = LoadLibraryW(wide("shlwapi.dll").as_ptr());
+    let lib = crate::shared::system_dll("shlwapi.dll");
     if lib.is_null() {
         return Vec::new();
     }

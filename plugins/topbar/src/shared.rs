@@ -54,3 +54,10 @@ pub(crate) fn let_users_write() {
         }
     });
 }
+
+/// A DLL of Windows, from System32 only: by its bare name it would be looked for beside the exe first, and the bar runs
+/// elevated. Null when this Windows has none.
+pub(crate) fn system_dll(name: &str) -> windows_sys::Win32::Foundation::HMODULE {
+    use windows_sys::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+    unsafe { LoadLibraryExW(crate::wide(name).as_ptr(), std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32) }
+}
