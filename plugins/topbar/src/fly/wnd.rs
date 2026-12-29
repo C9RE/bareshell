@@ -98,7 +98,7 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             START_HW.store(0, Release); READ_TARGET.store(0, Relaxed);
             match FLY.replace(None) {
                 Some(Kind::Start) => start_changed(),
-                Some(Kind::Menu) => { MPICK.take(); }
+                Some(Kind::Menu) => { MPICK.take(); start_changed(); }
                 _ => {}
             }
             unfocused_unwatch();

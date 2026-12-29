@@ -48,7 +48,7 @@ pub(crate) const SYS_END: i32 = 2; // air after the last icon, inside the pill
 pub(crate) const CLOCK_PAD: i32 = 6; // air on each side of the clock block
 pub(crate) const CLOCK_MIN: i32 = 72; // a short date ("1/1/2026") must not make the block hug its edges
 pub(crate) const SYS_GRP: i32 = -11; // hover key of the one pill around wifi + volume + battery (they open the same panel)
-pub(crate) const START_CHANGED: u32 = WM_APP + 22;
+pub(crate) const START_CHANGED: u32 = WM_APP + 22; // Start or a menu opened or closed
 pub(crate) const WIN_START: u32 = WM_APP + 10; // posted by the keyboard hook: Win key pressed alone
 pub(crate) const ALT_TAB: u32 = WM_APP + 11; // posted by the keyboard hook: Alt+Tab (wp 1 = backwards, lp 1 = move by row)
 pub(crate) const WIN_TAB: u32 = WM_APP + 90; // posted by the keyboard hook: Win+Tab without Explorer (#1424)

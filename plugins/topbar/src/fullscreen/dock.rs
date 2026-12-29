@@ -95,9 +95,9 @@ unsafe fn bar_area() -> [i32; 4] {
     }
 }
 
-// Start is an explicit request to see the bar, even during the fullscreen settling delay.
-pub(crate) fn hide_for_fullscreen(fullscreen: bool, start_open: bool) -> bool {
-    fullscreen && !start_open
+// Start or a menu of the bar is an explicit request to see the bar, even during the fullscreen settling delay.
+pub(crate) fn hide_for_fullscreen(fullscreen: bool, held: bool) -> bool {
+    fullscreen && !held
 }
 
 /// The bar should be on screen, but is hidden or part of the way out with nothing moving it.
@@ -153,7 +153,8 @@ pub(crate) fn hide_delay() -> u64 {
 pub(crate) unsafe fn fs_update(hwnd: HWND) {
     update_remote_fg(GetForegroundWindow());
     second::update(hwnd);
-    let fs = hide_for_fullscreen(fs_settled(fullscreen_now(hwnd)), fly::is_open(fly::Kind::Start));
+    let held = flyout_holds_bar(fly::open_kind(), fly::open_on(crate::barmon::hmon()));
+    let fs = hide_for_fullscreen(fs_settled(fullscreen_now(hwnd)), held);
     // a fullscreen game keeps the screen: the pointer at the bottom edge does not bring the bar (games park it at the
     // edges all the time); Win opens Start, which brings the bar with it
     let mut pt = POINT { x: 0, y: 0 };

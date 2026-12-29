@@ -44,9 +44,24 @@ pub(crate) fn needs_fs_poll(autohide: bool, dock: bool, desk_hide: bool, fullscr
     autohide || dock || desk_hide || fullscreen || fs_off_pending
 }
 
+/// Flyouts that keep the main bar on screen over a fullscreen game: Start, and a menu on the bar's own monitor.
+pub(crate) fn flyout_holds_bar(open: Option<crate::fly::Kind>, on_bar_monitor: bool) -> bool {
+    open == Some(crate::fly::Kind::Start) || (open == Some(crate::fly::Kind::Menu) && on_bar_monitor)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{cloaked_on_other_desktop, needs_fs_poll, shell_hook_checks_fullscreen, win_event_checks_fullscreen};
+    use super::{cloaked_on_other_desktop, flyout_holds_bar, needs_fs_poll, shell_hook_checks_fullscreen, win_event_checks_fullscreen};
+
+    #[test]
+    fn start_and_a_menu_of_the_bar_hold_it_over_a_game() {
+        use crate::fly::Kind;
+        assert!(flyout_holds_bar(Some(Kind::Start), false));
+        assert!(flyout_holds_bar(Some(Kind::Menu), true));
+        assert!(!flyout_holds_bar(Some(Kind::Menu), false));
+        assert!(!flyout_holds_bar(Some(Kind::Cal), true));
+        assert!(!flyout_holds_bar(None, true));
+    }
 
     #[test]
     fn shell_hook_triggers_fullscreen_check_on_activation_and_tracked_destroy() {

@@ -24,7 +24,7 @@ pub(super) fn detach_active() -> (HWND, Option<Kind>) {
     let kind = FLY.replace(None);
     match kind {
         Some(Kind::Start) => start_changed(),
-        Some(Kind::Menu) => { MPICK.take(); } // release a pin's shell context menu even on dismissal
+        Some(Kind::Menu) => { MPICK.take(); start_changed(); } // release a pin's shell context menu even on dismissal
         _ => {}
     }
     START_HW.store(0, Release);
