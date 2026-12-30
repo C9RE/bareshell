@@ -98,7 +98,9 @@ pub(crate) unsafe fn run_selected(h: HWND, line: &str, admin: bool) {
 }
 
 pub(crate) fn command_parts(line: &str) -> (String, String) {
-    run::split_cmd(&run::expand(line), |p| std::path::Path::new(p).exists())
+    let (mut file, args) = run::split_cmd(&run::expand(line), |p| std::path::Path::new(p).exists());
+    if args.is_empty() { run::drive_root(&mut file); }
+    (file, args)
 }
 
 /// Only interactive Run supplies a line to try as an app name if the shell cannot find the command.
@@ -158,6 +160,14 @@ pub(crate) fn not_found(file: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bare_drive_opens_its_root() {
+        for (line, file) in [("C:", r"C:\"), (" d: ", r"d:\"), (r#""C:""#, r"C:\"), (r"C:\", r"C:\"), ("C:name", "C:name"), ("1:", "1:"), ("shell:startup", "shell:startup"), ("cmd", "cmd")] {
+            assert_eq!(command_parts(line), (file.into(), String::new()), "{line}");
+        }
+        assert_eq!(command_parts("C: arg"), ("C:".into(), "arg".into()));
+    }
 
     #[test]
     fn com_sta_guard_uninit_decision_matches_hresult() {
