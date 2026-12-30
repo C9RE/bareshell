@@ -85,6 +85,36 @@ pub(crate) fn launch_row(mut p: String) -> bool {
     }
 }
 
+/// "Run as administrator" of a search result, off the UI thread like [`open_path`].
+pub(crate) unsafe fn open_admin(h: HWND, p: String) {
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+    AllowSetForegroundWindow(u32::MAX); // while we are still in front: the prompt and what opens may come to the front
+    hide(h);
+    recent::remember(&p);
+    std::thread::spawn(move || {
+        let _com = ComStaGuard::enter();
+        let (verb, file) = (wide("runas"), wide(&p));
+        let mut ei: SHELLEXECUTEINFOW = zeroed();
+        ei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        ei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI; // this thread ends right after; the error box is ours
+        ei.lpVerb = verb.as_ptr();
+        ei.lpFile = file.as_ptr();
+        ei.nShow = SW_SHOWNORMAL;
+        if ShellExecuteExW(&mut ei) == 0 { admin_failed(&p, GetLastError()); }
+    });
+}
+
+/// Says why a start as administrator failed.
+fn admin_failed(file: &str, error: u32) {
+    if let Some(text) = admin_error(file, error) { note(&text, MB_ICONERROR); }
+}
+
+/// None: the person said no to the prompt.
+fn admin_error(file: &str, error: u32) -> Option<String> {
+    let why = std::io::Error::from_raw_os_error(error as i32);
+    (error != ERROR_CANCELLED).then(|| winrust_common::tf!("Не удалось запустить «{}» от имени администратора:\n{}", "Cannot run '{}' as administrator:\n{}", ja: "'{}' を管理者として実行できません:\n{}", pt: "Não foi possível executar '{}' como administrador:\n{}", zh: "无法以管理员身份运行“{}”：\n{}", es: "No se puede ejecutar «{}» como administrador:\n{}", de: "„{}“ kann nicht als Administrator ausgeführt werden:\n{}", fr: "Impossible d’exécuter « {} » en tant qu’administrateur :\n{}", tr: "'{}' yönetici olarak çalıştırılamadı:\n{}", tw: "無法以系統管理員身分執行「{}」：\n{}", ko: "'{}'을(를) 관리자 권한으로 실행할 수 없습니다:\n{}", uk: "Не вдалося запустити «{}» від імені адміністратора:\n{}", file, why))
+}
+
 /// Run mode: starts the selected row (the typed text unless another row was picked), from the user's folder
 /// like the Windows Run box. Only what started goes into the history.
 pub(crate) unsafe fn run_selected(h: HWND, line: &str, admin: bool) {
@@ -134,8 +164,8 @@ pub(crate) unsafe fn start_cmd(file: String, args: String, admin: bool, line: Op
         return true;
     }
     let error = GetLastError();
-    if error != ERROR_CANCELLED && admin {
-        note(&format!("{file}\n{}", std::io::Error::from_raw_os_error(error as i32)), MB_ICONERROR);
+    if admin {
+        admin_failed(&file, error);
     } else if error != ERROR_CANCELLED {
         if let Some(line) = line.filter(|_| error == ERROR_FILE_NOT_FOUND) {
             let line = line.to_string();
@@ -167,6 +197,13 @@ mod tests {
             assert_eq!(command_parts(line), (file.into(), String::new()), "{line}");
         }
         assert_eq!(command_parts("C: arg"), ("C:".into(), "arg".into()));
+    }
+
+    #[test]
+    fn a_failed_start_as_administrator_is_told_unless_the_prompt_was_declined() {
+        assert_eq!(admin_error(r"C:\x.exe", ERROR_CANCELLED), None);
+        let text = admin_error(r"C:\x.exe", 1155).unwrap(); // ERROR_NO_ASSOCIATION
+        assert!(text.contains(r"C:\x.exe") && text.contains("1155"), "{text}");
     }
 
     #[test]

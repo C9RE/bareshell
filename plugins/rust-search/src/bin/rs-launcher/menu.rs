@@ -125,13 +125,7 @@ pub(crate) unsafe fn run_menu(h: HWND, i: usize) {
     }
     match item {
         0 => open(h, false),
-        1 => {
-            hide(h);
-            if quick::split(&p).is_none() {
-                recent::remember(&p);
-            }
-            ShellExecuteW(null_mut(), wide("runas").as_ptr(), wide(&p).as_ptr(), null(), null(), SW_SHOWNORMAL);
-        }
+        1 => open_admin(h, p),
         2 => open(h, true),
         3 => set_clip(&format!("\"{p}\"")), // quoted, as Explorer writes it (#847)
         4 => start_toggle(&p),
