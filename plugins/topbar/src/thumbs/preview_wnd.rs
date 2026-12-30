@@ -4,6 +4,7 @@ use super::*;
 use super::preview_draw::{paint_pv, register_pv_cards, release_pv};
 use super::preview_state::{DRAG_CARD, HoldInput, HoldStep, PV, PV_AWAY, PV_BAR, PV_BTN, PV_GEN, PV_HOLD, PVWND, PreviewCard, PreviewHold, PvState, layout_pv_rects, step_hold, strip_flags};
 use super::thumbbar::{self, TbButton};
+use super::peek;
 use super::preview_click::{drag_out, release};
 
 /// Shows the windows (and any snap groups containing them) of app button `btn` as live previews above it.
@@ -86,6 +87,7 @@ unsafe fn layout_with_media(pv: HWND, cards: Vec<PreviewCard>, cx: i32, media: V
     let group_ch = sc(CARD_H);
     let win_ch = sc(CARD_H + if media.iter().any(|&b| b) { MEDIA_H } else { 0 });
     let (rects, sep_y, w, h) = layout_pv_rects(group_n, win_n, scw - sc(16) - 2 * pad, sch / 2, sc(CARD_W), group_ch, win_ch, sc(GAP), pad);
+    peek::hide(); // the cards change, and with them what the pointer is on
     let mut old = PV.take();
     let epoch = PV_GEN.get().wrapping_add(1);
     PV_GEN.set(epoch);
@@ -133,6 +135,7 @@ pub(crate) unsafe fn hide_preview() {
     let was_open = PV_BTN.get() != NONE || (!PVWND.get().is_null() && IsWindowVisible(PVWND.get()) != 0);
     if DRAG_CARD.take().is_some() && GetCapture() == PVWND.get() { ReleaseCapture(); }
     snapview::carry_end();
+    peek::hide();
     let pv = PVWND.get();
     glide::stop();
     if !pv.is_null() && IsWindowVisible(pv) != 0 {
@@ -180,7 +183,10 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
                 InvalidateRect(hwnd, null(), 0);
             }
         }
-        WM_LBUTTONDOWN => super::preview_state::begin_drag(hwnd, x, y),
+        WM_LBUTTONDOWN => {
+            peek::hide();
+            super::preview_state::begin_drag(hwnd, x, y);
+        }
         WM_CAPTURECHANGED | WM_CANCELMODE => {
             DRAG_CARD.set(None);
             snapview::carry_end();
@@ -201,14 +207,17 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
                 p.media_hot = mh;
                 (old_sel, k, old_mh, mh)
             });
+            if old_sel != new_sel { peek::moved(hwnd); }
             thread_local!(static ON_X: Cell<bool> = const { Cell::new(false) });
             let on_x = PV.with_borrow(|p| new_sel.is_some_and(|k| close_hot(hwnd, &p.rects[k])));
             if ON_X.replace(on_x) != on_x || old_sel != new_sel || old_mh != new_mh {
                 PV.with_borrow(|p| invalidate_cards(hwnd, &p.rects, &[old_sel, new_sel, old_mh.map(|m| m.0), new_mh.map(|m| m.0)]));
             }
         }
+        WM_MBUTTONDOWN => peek::hide(), // what it closes may ask something first
         WM_LBUTTONUP | WM_MBUTTONUP => release(hwnd, msg, x, y),
         WM_TIMER if wp == glide::TIMER => glide::step(hwnd),
+        WM_TIMER if wp == peek::TIMER => peek::show(hwnd),
         WM_TIMER if wp == 1 => {
             if DRAG_CARD.get().is_some() && GetCapture() == hwnd {
                 if GetAsyncKeyState(VK_ESCAPE as i32) != 0 { hide_preview() } else { drag_out(hwnd) } // a pointer at rest on an edge
@@ -219,6 +228,7 @@ pub(crate) unsafe extern "system" fn pv_proc(hwnd: HWND, msg: u32, wp: WPARAM, l
             let mut wr: RECT = zeroed();
             GetWindowRect(hwnd, &mut wr);
             let inside = pt.x >= wr.left && pt.x < wr.right && pt.y >= wr.top && pt.y < wr.bottom;
+            if !inside { peek::left(hwnd); } else { peek::hide_if_gone(); }
             let hold = PV_HOLD.get();
             let input = HoldInput {
                 inside,

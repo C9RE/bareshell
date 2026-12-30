@@ -107,7 +107,7 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
     // a side bar runs the same layout along its height
     let (x, l) = if vert() { (y, layout(r.bottom)) } else { (x, layout(r.right)) };
     let (sl, gear) = (i18n::style::start_left(), gear_on_bar());
-    if x < l.stats { return CPU_METER; } // the readings, to the bar's left end
+    if x < l.stats { return if x < crate::widgets::left::end() { CPU_METER } else { NONE }; } // the readings, to the bar's left end; a mod's pills after them
     if mac_dock() {
         let n = primary_n() as i32;
         let (sx, sw, _) = mac::search();

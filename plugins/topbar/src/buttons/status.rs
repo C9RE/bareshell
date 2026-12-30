@@ -89,7 +89,9 @@ pub(crate) fn refresh_status() {
         if SHELL.replace(shell) != shell {
             SHELL_EXPLORER.store(winrust_common::settings::explorer_shell(), Relaxed);
         }
-        if EXPLORER_UP.swap(up, Relaxed) && !up {
+        let was = EXPLORER_UP.swap(up, Relaxed);
+        if was != up { PostMessageW(BAR.load(Relaxed) as HWND, tray::print::UPDATE, 0, 0); } // its tray shows the printer itself
+        if was && !up {
             place(BAR.load(Relaxed) as HWND); // Explorer (started for Settings) is gone and took the reserved strip with it
             // icons that apps put into Explorer's (hidden) tray went with it: ask every app to register again, now with us.
             // The empty-tray check below misses this when some icons already reached the bar.

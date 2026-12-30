@@ -170,6 +170,10 @@ pub(super) unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPA
             SetTimer(h, TIMER, FRAME_MS, None); // the new track at once
             0
         }
+        WM_DOWNLOADED => {
+            downloads::tell();
+            0
+        }
         WM_KEYS => {
             if alerting() {
                 if wp != 0 {

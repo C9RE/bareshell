@@ -12,6 +12,8 @@ struct Reads {
 
 static READS: Mutex<Reads> = Mutex::new(Reads { cpu: None, mem: None, gpu: None, net: None });
 
+static END: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0); // where they end on the bar, as painted
+
 const PAD: i32 = 9; // air on both sides of a reading
 const HOT: u8 = 90; // from here on a level is drawn in the warning colour
 
@@ -19,6 +21,8 @@ const HOT: u8 = 90; // from here on a level is drawn in the warning colour
 pub(crate) fn on() -> bool {
     crate::opt(Opt::StatsLeft) != 0 && !vert() && !mac_dock()
 }
+
+pub(crate) fn end() -> i32 { END.load(Relaxed) }
 
 /// What the readings take at the bar's left end.
 pub(crate) fn left_w() -> i32 { if on() { super::width() } else { 0 } }
@@ -67,6 +71,7 @@ fn filled(pct: u8, w: i32, h: i32) -> i32 {
 pub(super) unsafe fn paint(dc: HDC, x0: i32, top: i32, bot: i32) {
     let (f, p) = (bar_fonts()[1], pal());
     let w = width(dc, f);
+    END.store(if w == 0 { 0 } else { x0 + w }, Relaxed);
     if w == 0 { return; }
     glow(dc, CPU_METER, crate::HOT.get() == CPU_METER, RECT { left: x0, top, right: x0 + w, bottom: bot }, p.bg, p.hover, sc(8));
     let (level, net) = cells(dc, f);

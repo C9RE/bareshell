@@ -100,7 +100,7 @@ unsafe fn paint_body(dc: HDC, n: &crate::notif::Note, area: RECT) {
     if READING.get() == Some(n.id) {
         offset = NOTE_SCROLL.get().min((whole - room).max(0));
         NOTE_SCROLL.set(offset);
-        notes::TALL.set(whole > room);
+        notes::TALL.set((whole - room).max(0));
     }
     let body = RECT { top: area.top - offset, bottom: area.top - offset + whole, ..area };
     winrust_common::dwrite::draw_text_clipped(dc, &n.body, body, area, pal().dim, flags);

@@ -5,6 +5,7 @@ mod delivery;
 mod drawn;
 pub(super) mod hover;
 mod msg;
+pub(crate) mod print;
 mod proc;
 mod order;
 mod reserve;

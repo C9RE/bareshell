@@ -36,7 +36,7 @@ thread_local! {
     static FIRST: Cell<usize> = const { Cell::new(0) };
     static WHEEL: Cell<i32> = const { Cell::new(0) };
     static REVEAL: Cell<bool> = const { Cell::new(false) }; // a card was just opened: all of it, or as much as fits, must show
-    pub(super) static TALL: Cell<bool> = const { Cell::new(false) }; // the open card's text is longer than its place
+    pub(super) static TALL: Cell<i32> = const { Cell::new(0) }; // how far the open card's text can scroll in its place
     static GAUGE: RefCell<crate::surface::Surface> = RefCell::default(); // a dc and fonts to measure text with
 }
 
@@ -46,7 +46,7 @@ pub(super) fn reset() {
     FIRST.set(0);
     WHEEL.set(0);
     READING.set(None);
-    TALL.set(false);
+    TALL.set(0);
     WIDE.take();
     STALE.set(true);
 }
@@ -73,12 +73,13 @@ fn rows(list: &[Note], wide: &HashSet<String>) -> Vec<Row> {
 }
 
 /// The rows from `first` on that fit whole between `top` and `bottom`: nothing is cut, and no app's name ends the page
-/// without a card under it. A row taller than the page takes the page.
+/// without a card under it. A row taller than the page takes the page, or what its app's name leaves of it.
 fn page(heights: &[i32], rows: &[Row], first: usize, top: i32, bottom: i32) -> Vec<(usize, i32, i32)> {
     let mut out: Vec<(usize, i32, i32)> = Vec::new();
     let mut y = top;
     for (i, &h) in heights.iter().enumerate().skip(first) {
-        let end = if out.is_empty() { (y + h).min(bottom) } else { y + h };
+        let alone = matches!(out.as_slice(), [(k, ..)] if matches!(rows[*k], Row::App { .. }));
+        let end = if out.is_empty() || alone { (y + h).min(bottom) } else { y + h };
         if end > bottom { break; }
         out.push((i, y, end));
         y = end;
@@ -225,17 +226,19 @@ pub(super) unsafe fn act(a: Act) {
 /// Opens a card's whole text, or closes it again.
 fn read(id: u32) {
     NOTE_SCROLL.set(0);
-    TALL.set(false); // until it is painted
+    TALL.set(0); // until it is painted
     READING.set((READING.get() != Some(id)).then_some(id));
     REVEAL.set(READING.get().is_some());
 }
 
-/// The wheel over the notifications, `pt` in the panel: an open card longer than its place scrolls its text, else the
-/// list moves by a row.
+/// The wheel over the notifications, `pt` in the panel: an open card longer than its place scrolls its text up to
+/// its end, else the list moves by a row.
 pub(super) unsafe fn wheel(hw: HWND, pt: POINT, delta: i32) {
     if pt.x < sc(CAL_W) || pt.x >= sc(CAL_W + NOTES_W) || pt.y < sc(TOP) || pt.y >= sc(size(Kind::Cal).1) { return; }
     let page = notes();
-    if TALL.get() && page.shown.iter().any(|(row, rc)| pt.y >= rc.top && pt.y < rc.bottom
+    let (at, end) = (NOTE_SCROLL.get(), TALL.get());
+    let more = if delta < 0 { at < end } else { at > 0 };
+    if more && end > 0 && page.shown.iter().any(|(row, rc)| pt.y >= rc.top && pt.y < rc.bottom
         && matches!(row, Row::Card(i) if page.list.as_ref().is_some_and(|l| Some(l[*i].id) == READING.get()))) {
         NOTE_SCROLL.set((NOTE_SCROLL.get() - sc(36) * delta / 120).max(0)); // the painter stops it at the end
     } else {
@@ -294,6 +297,7 @@ mod tests {
         assert_eq!(page(&h, &rows, 0, 0, 180), [(0, 0, 30), (1, 30, 90), (2, 90, 120), (3, 120, 180)]);
         assert_eq!(page(&h, &rows, 0, 0, 130), [(0, 0, 30), (1, 30, 90)]); // not the second name without its card
         assert_eq!(page(&h, &rows, 1, 0, 40), [(1, 0, 40)]); // taller than the page
+        assert_eq!(page(&h, &rows, 0, 0, 70), [(0, 0, 30), (1, 30, 70)]); // taller than what the name leaves
         assert_eq!(last_start(&h, 180), 0);
         assert_eq!(last_start(&h, 100), 2);
         assert_eq!(last_start(&h, 10), 3);

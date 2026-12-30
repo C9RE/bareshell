@@ -255,7 +255,10 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         }
         WM_SETTINGCHANGE if !EXPLORER_UP.load(Relaxed) => hide_minimized(), // new window metrics bring the stubs back
         WM_WTSSESSION_CHANGE => session_changed(hwnd, wp as u32),
+        tray::print::UPDATE => tray::print::update(hwnd),
+        tray::print::CLICK => tray::print::click(hwnd, lp as u32),
         WM_DESTROY => {
+            tray::print::remove(hwnd);
             snapview::stop();
             dim::shutdown(hwnd);
             outside_click::shutdown();

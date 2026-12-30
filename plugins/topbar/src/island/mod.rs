@@ -15,6 +15,7 @@ use super::*;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState};
 
+mod downloads;
 mod draw;
 mod feed;
 mod gfx;
@@ -24,7 +25,7 @@ mod wnd;
 
 use draw::*;
 pub(crate) use feed::{keys, note, remind, update};
-use feed::{covered, poll_media, vol_glyph};
+use feed::{announce, covered, poll_media, vol_glyph};
 use gfx::*;
 use layout::*;
 pub(crate) use layout::{alerting, hud_on, preview_size, SIZES};
@@ -56,6 +57,7 @@ const IDLE_MS: u64 = 5000; // a pointer that lies still on the open island this 
 const PIN_MS: u64 = 10_000; // a click keeps it open this long after the pointer last moved on it, or left
 const WM_MEDIA: u32 = WM_APP + 41; // a media event came in: show it now
 const WM_KEYS: u32 = WM_APP + 42; // from the keyboard hook: wp 0 = a volume key, otherwise the lock virtual key
+const WM_DOWNLOADED: u32 = WM_APP + 44; // downloads::tell has something to say
 const WM_LOCK_STATE: u32 = WM_APP + 43; // wp is the key, lp is the new toggle state
 
 // sizes in logical px (width, height)
@@ -72,6 +74,7 @@ const NUB_ALPHA: f32 = 0.5;
 
 const G_NOTE: &str = "\u{EC4F}";
 const G_BELL: &str = "\u{EA8F}";
+const G_DOWN: &str = "\u{E896}";
 const G_KEYS: &str = "\u{E765}";
 const G_SUN: &str = "\u{E706}";
 const G_MUTE: &str = "\u{E74F}";

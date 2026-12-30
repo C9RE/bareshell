@@ -35,6 +35,7 @@ pub(crate) unsafe fn update() {
         poll_media();
         watch_media();
     }
+    if hud_on() { downloads::watch(); }
     let h = ST.with_borrow_mut(|s| {
         s.dirty = true;
         s.hwnd
