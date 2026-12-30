@@ -185,11 +185,12 @@ fn shell_execute(target: &str) -> bool {
 }
 
 /// Open a URL with the shell's default handler, without cmd.exe parsing it.
-/// Only `http`/`https` and `mailto` targets are accepted.
+/// Only `http`/`https` and `mailto` targets are accepted, a `mailto` one without spaces, control characters or quotes.
 pub fn url(target: &str) -> bool {
     let t = target.trim();
     let ok = ["https://", "http://", "mailto:"].iter().any(|p| t.len() > p.len() && t.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p)));
-    ok && shell_execute(t)
+    let mail = t.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("mailto:"));
+    ok && !(mail && t.bytes().any(|b| b <= 0x20 || matches!(b, 0x7F | b'"' | b'<' | b'>' | b'\\'))) && shell_execute(t)
 }
 
 /// `ShellExecuteW("open", file, args)`: true when the shell started it.
@@ -214,6 +215,8 @@ mod tests {
         assert!(!url("file:///C:/Windows/System32/cmd.exe"));
         assert!(!url("cmd.exe"));
         assert!(!url("https://"));
+        assert!(!url("mailto:support @example.com"));
+        assert!(!url("MAILTO:a\"b@example.com"));
         assert!(!url(""));
         // a non-ASCII target must be refused, not panic on a byte slice
         assert!(!url("https\u{e9}x"));
