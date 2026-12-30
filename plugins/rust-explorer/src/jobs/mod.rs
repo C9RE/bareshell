@@ -30,6 +30,7 @@ pub struct Progress {
     paused_at_ms: AtomicU64, // when the pause began (milliseconds since `started`; 0 = running)
     paused_total_ms: AtomicU64, // all completed pauses, so speed and ETA ignore paused time
     rate: Mutex<rate::Rate>,
+    verifying: AtomicBool, // a move is comparing its copies before the originals go
 }
 
 impl Progress {
@@ -39,7 +40,7 @@ impl Progress {
             files: 0.into(), total_files: 0.into(),
             bytes: 0.into(), total_bytes: 0.into(),
             cancel: false.into(), pause: false.into(), conflicts: Conflicts::default(),
-            started: Instant::now(), paused_at_ms: 0.into(), paused_total_ms: 0.into(), rate: Mutex::default(),
+            started: Instant::now(), paused_at_ms: 0.into(), paused_total_ms: 0.into(), rate: Mutex::default(), verifying: false.into(),
         })
     }
 
@@ -114,7 +115,7 @@ fn shown_files(done: u64, total: u64) -> u64 {
 pub fn status_text() -> Option<String> {
     let p = JOB.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
     let (b, tb, f, tf) = (p.bytes.load(Relaxed), p.total_bytes.load(Relaxed), p.files.load(Relaxed), p.total_files.load(Relaxed));
-    let mut s = p.what.clone();
+    let mut s = p.title();
     if tf > 0 {
         let count = tf!("файлов: {} из {}", "{} of {} files", ja: "{1} 個中 {0}", pt: "{} de {} arquivos", zh: "第 {} 个文件，共 {} 个", es: "{} de {} archivos", de: "{} von {} Dateien", fr: "{} sur {} fichiers", tr: "{} / {} dosya", tw: "第 {} 個檔案，共 {} 個", uk: "{} з {} файлів", shown_files(f, tf), tf);
         s += &format!("  \u{00B7}  {count}");
@@ -181,7 +182,7 @@ fn snapshot_of(p: &Progress, live: bool) -> Snapshot {
     }
     Snapshot {
         notice: if p.cancelled() { None } else { p.conflicts.notice() },
-        what: p.what.clone(),
+        what: p.title(),
         current: p.current.lock().ok().map(|s| s.clone()).unwrap_or_default(),
         files: if live { shown_files(f, tf) } else { f }, total_files: tf, bytes: b, total_bytes: tb,
         pct: pct.min(100), paused: p.is_paused(), speed, eta,
@@ -256,13 +257,14 @@ mod delete;
 mod rate;
 mod tar_rar;
 mod under;
+mod verify;
 mod volume;
 mod walk;
 pub use archive::{zip, is_archive, extract, extract_names, take_out};
 #[cfg(test)]
 use archive::{extract_one, zip_name, zip_now};
 #[cfg(test)]
-use copy::{Copied, changed_since_copy, copy_now, finish_move_with};
+use {copy::{Copied, copy_now, finish_move_with}, verify::changed_since_copy};
 pub use delete::{delete, recycle_delete};
 pub(crate) use delete::{recycle_modal, undo_copies};
 #[cfg(test)]
