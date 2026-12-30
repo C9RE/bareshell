@@ -40,26 +40,25 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
         }
         match m {
             WM_CREATE => on_create(h),
+            WM_DPICHANGED if desk() => {
+                // the desktop spans the virtual screen, whatever window rectangle is suggested, and has the main monitor's DPI
+                let list = ST.with_borrow(|st| st.list);
+                place_desk_list(list);
+                InvalidateRect(list, ptr::null(), 1);
+                0
+            }
             WM_DPICHANGED => {
                 let old = ui::sc(96) as isize;
                 let dpi = (wp & 0xFFFF) as isize;
                 if dpi == 0 || dpi == old { return 0; }
-                let list = ST.with_borrow(|st| st.list);
                 ui::set_dpi(dpi as u32);
-                if desk() {
-                    // The desktop spans the virtual screen, independently of the suggested window rectangle.
-                    apply_icon_size(list);
-                    place_desk_list(list);
-                    InvalidateRect(list, ptr::null(), 1);
-                } else {
-                    rescale_thumbs();
-                    ui::restyle(h); // re-measures the columns at the new DPI
-                    let r = &*(lp as *const RECT);
-                    SetWindowPos(h, ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-                    let mut client = RECT::default();
-                    GetClientRect(h, &mut client);
-                    ui::layout_children(client.right, client.bottom);
-                }
+                rescale_thumbs();
+                ui::restyle(h); // re-measures the columns at the new DPI
+                let r = &*(lp as *const RECT);
+                SetWindowPos(h, ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                let mut client = RECT::default();
+                GetClientRect(h, &mut client);
+                ui::layout_children(client.right, client.bottom);
                 0
             }
             // the bar came, went or changed size (it sets the work area), or the screen changed: the icon list follows

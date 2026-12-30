@@ -8,8 +8,22 @@ thread_local! {
     static WALL_FIT: std::cell::Cell<Option<wall::Fit>> = const { std::cell::Cell::new(None) }; // how WALL was laid out
 }
 
+/// The main monitor's DPI (0: not known). The desktop goes by it: its window spans every monitor, so Windows gives it the
+/// DPI of the one it covers most, and a bigger second screen would set the size of the icons on the main one.
+pub(super) fn primary_dpi() -> u32 {
+    use windows_sys::Win32::{Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint}, UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI}};
+    let (mut x, mut y) = (0, 0);
+    unsafe { GetDpiForMonitor(MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), MDT_EFFECTIVE_DPI, &mut x, &mut y) };
+    x
+}
+
 /// The desktop's icon list covers every monitor (#125); the icons then keep to the monitors' areas (desk::Grid).
 pub(super) fn place_desk_list(list: HWND) {
+    let dpi = primary_dpi();
+    if dpi != 0 && dpi as i32 != ui::sc(96) && !list.is_null() {
+        ui::set_dpi(dpi);
+        unsafe { apply_icon_size(list) };
+    }
     set_desktop_spacing(list);
     desk::place_list(list);
     desk::relayout(list); // the bar's strips or a monitor changed
