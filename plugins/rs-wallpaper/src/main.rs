@@ -142,10 +142,11 @@ fn main() -> windows_core::Result<()> {
                     if sync(&mut surfaces, &live, gpu.as_ref().map(|g| &g.manager), &mut fallback) || edited {
                         apply_all(&surfaces, &live);
                     }
-                    let front = covering();
-                    let game = winrust_common::eco::game_on();
+                    // each is asked only when its answer counts: twice a second it costs something
+                    let game = live.pause && winrust_common::eco::game_on();
+                    let front = if live.pause && !game { covering() } else { vec![] };
                     for s in &surfaces {
-                        s.pause(live.pause && (game || front.iter().any(|&w| covers(w, s.display.rect))));
+                        s.pause(game || front.iter().any(|&w| covers(w, s.display.rect)));
                     }
                     for (s, sound) in surfaces.iter().zip(heard(&surfaces)) {
                         let _ = s.engine.SetMuted(!sound || live.volume == 0); // a covered display hands the sound on
