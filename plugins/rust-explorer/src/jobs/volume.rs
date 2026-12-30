@@ -152,6 +152,21 @@ pub(super) fn io_threads(from: &[PathBuf], to: Option<&Path>) -> usize {
 }
 
 pub(super) const BIG: u64 = 256 << 20;
+/// From this size a copy to a share goes without the cache: the cache takes it at once, and the progress then stands still
+/// while the network catches up.
+const BIG_REMOTE: u64 = 16 << 20;
+
+/// `p` is on a network share: `\\server\...` or a drive letter given to one.
+pub(super) fn is_remote(p: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    let Some(Component::Prefix(prefix)) = p.components().next() else { return false };
+    match prefix.kind() {
+        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
+        Prefix::Disk(b) | Prefix::VerbatimDisk(b) => unsafe { GetDriveTypeW([b as u16, b':' as u16, b'\\' as u16, 0].as_ptr()) == 4 }, // DRIVE_REMOTE
+        _ => false,
+    }
+}
 
 /// Null-terminated wide path for the Win32 file calls. Close to MAX_PATH it gets the \\?\ prefix (\\?\UNC\ for a share), as std::fs
 /// does for its own calls; shorter paths stay as they are. The prefix turns off normalization, so the path is made absolute first.
@@ -188,7 +203,7 @@ fn copied_step(high: &mut u64, done: i64) -> u64 {
 }
 
 /// CopyFileExW; big files without the cache (faster for them, and they do not push everything else out of memory).
-/// Only between separate disks (`unbuffered`). Within one spinning disk unbuffered I/O makes the head seek between the small
+/// Only between separate disks and to a share (`unbuffered`). Within one spinning disk unbuffered I/O makes the head seek between the small
 /// alternating reads of the source and writes of the copy, cutting the copy to ~58 MB/s where the cached one reaches
 /// ~120 MB/s (and a read-a-big-block-then-write-it loop ~140 MB/s) (#1279). From an SSD to a volume on two spinning disks,
 /// with a worker in background mode and another program reading the SSD without a pause, the cached copy of 7.7 GB was at
@@ -196,27 +211,31 @@ fn copied_step(high: &mut u64, done: i64) -> u64 {
 pub(super) fn copy_file(src: &Path, dst: &Path, size: u64, unbuffered: bool, p: &Progress) -> std::io::Result<()> {
     use windows_sys::Win32::Storage::FileSystem::{COPY_FILE_FAIL_IF_EXISTS, COPY_FILE_NO_BUFFERING, CopyFileExW};
     unsafe extern "system" fn cb(_total: i64, done: i64, _st: i64, _sd: i64, _id: u32, _r: u32, _s: *mut core::ffi::c_void, _d: *mut core::ffi::c_void, data: *const core::ffi::c_void) -> u32 {
-        let (prog, last) = unsafe { &mut *(data as *mut (&Progress, u64)) };
+        let (prog, last, made) = unsafe { &mut *(data as *mut (&Progress, u64, bool)) };
+        *made = true;
         prog.bytes.fetch_add(copied_step(last, done), Relaxed);
         // PROGRESS_CANCEL (1) or PROGRESS_CONTINUE (0); while paused the callback holds the copy in place
         if !prog.wait() { 1 } else { 0 }
     }
     let (from, to) = (long_path(src), long_path(dst));
-    let run = |flags: u32, state: &mut (&Progress, u64)| -> std::io::Result<()> {
+    let run = |flags: u32, state: &mut (&Progress, u64, bool)| -> std::io::Result<()> {
         let ok = unsafe { CopyFileExW(from.as_ptr(), to.as_ptr(), Some(cb), state as *mut _ as _, std::ptr::null_mut(), flags) } != 0;
         if ok { Ok(()) } else { Err(std::io::Error::last_os_error()) }
     };
     let existed = fs::symlink_metadata(dst).is_ok(); // a file that was there before is never removed below
-    let mut state: (&Progress, u64) = (p, 0);
-    let raw = unbuffered && size >= BIG;
+    let mut state: (&Progress, u64, bool) = (p, 0, false); // the last one: Windows has made the file and is filling it
+    let remote = unbuffered && is_remote(dst);
+    let raw = unbuffered && size >= if remote { BIG_REMOTE } else { BIG };
     let mut result = run(COPY_FILE_FAIL_IF_EXISTS | if raw { COPY_FILE_NO_BUFFERING } else { 0 }, &mut state);
     // Unbuffered CopyFileEx is not supported by every file system or removable reader (exFAT SD cards report an OS
     // error): retry the same file with the system cache (#1015). Never retry when the destination exists
     // (ERROR_FILE_EXISTS 80 or ERROR_ALREADY_EXISTS 183): removing it would delete someone else's file.
     if raw && !existed && result.as_ref().is_err_and(|e| !matches!(e.raw_os_error(), Some(80 | 183)) && !e.raw_os_error().is_some_and(in_use::locked) && !p.cancelled()) {
         p.bytes.fetch_sub(state.1, Relaxed); // the first attempt's callback progress is counted again below
-        let _ = fs::remove_file(dst); // no half file from the failed unbuffered attempt
-        state = (p, 0);
+        // no half file from the failed unbuffered attempt. A share that did not answer may have hidden a file that was
+        // there before: only one that is surely ours goes
+        if !remote || state.2 { let _ = fs::remove_file(dst); }
+        state = (p, 0, false);
         result = run(COPY_FILE_FAIL_IF_EXISTS, &mut state);
     }
     match result {
@@ -266,7 +285,7 @@ pub fn copy(h: isize, from: Vec<PathBuf>, to: PathBuf, cut: Option<u32>) -> bool
 
 #[cfg(test)]
 mod tests {
-    use super::{apart, copied_step, separate_disks};
+    use super::{apart, copied_step, is_remote, separate_disks};
     use std::path::Path;
 
     #[test]
@@ -284,6 +303,12 @@ mod tests {
         let (here, share) = (std::env::temp_dir(), Path::new(r"\\server\share"));
         assert!(!separate_disks(&here, &here.join("sub")));
         assert!(!separate_disks(&here, share) && !separate_disks(share, &here));
+    }
+
+    #[test]
+    fn shares_are_remote_and_the_system_drive_is_not() {
+        for p in [r"\\server\share\a.bin", r"\\?\UNC\server\share\a.bin"] { assert!(is_remote(Path::new(p)), "{p}"); }
+        for p in [r"C:\Windows\notepad.exe", "relative.txt"] { assert!(!is_remote(Path::new(p)), "{p}"); }
     }
 
     #[test]

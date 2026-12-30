@@ -1,5 +1,5 @@
 use super::*;
-use super::volume::{BIG, copy_file, io_threads, long_path, separate_disks};
+use super::volume::{BIG, copy_file, io_threads, is_remote, long_path, separate_disks};
 use super::under::Under;
 use super::verify::{changed_since_copy, changed_since_copy_counting, looks_changed};
 use super::walk::{Entry, free_name_beside, is_folder_link, path_inside, walk_in_with};
@@ -194,6 +194,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
     files.sort_by_key(|(e, _)| std::cmp::Reverse(e.2)); // big ones first: the small ones fill the gaps at the end
     let threads = io_threads(from, Some(to));
     let separate_ssds = threads == 8; // io_threads gives 8 only when both ends are different SSDs
+    let to_share = !then_delete && is_remote(to) && !from.iter().any(|f| is_remote(f)); // from share to share the server may copy by itself
     let next = AtomicU64::new(0);
     let errors: Mutex<Vec<String>> = Mutex::new(vec![]);
     let skipped = Mutex::new(std::collections::HashSet::new());
@@ -207,7 +208,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
                     p.set_current(&e.1);
                     let dst = to.join(&e.1);
                     // a move stays with the cache: it reads the whole copy back before the source goes
-                    let unbuffered = separate_ssds || (!then_delete && e.2.unwrap() >= BIG && separate_disks(&e.0, to));
+                    let unbuffered = separate_ssds || to_share || (!then_delete && e.2.unwrap() >= BIG && separate_disks(&e.0, to));
                     match p.run_item(&e.0, || copy_file(&e.0, &dst, e.2.unwrap(), unbuffered, p)) {
                         Ok(true) => {
                             mutated.store(true, Relaxed);
