@@ -110,6 +110,11 @@ fn start_probe() {
     }
 }
 
+/// Nobody looks at the network now: no probes until the next reading asks for them.
+pub(crate) fn rest_probe() {
+    PROBE_WANTED.store(false, Relaxed);
+}
+
 /// Asks Windows about the network again, on a worker: the WLAN service takes 6 to 26 ms, a dropped frame on the bar's own
 /// thread. `show_wifi` takes the answer. Only the first reading is waited for: the bar must not start with a crossed-out icon.
 pub(crate) fn read_wifi() {

@@ -106,7 +106,13 @@ pub(crate) fn refresh_status() {
         if announce_due(n, TAPPS.with_borrow(|t| t.len())) {
             announce();
         }
-        if poll_due(n, 6, panel && n.is_multiple_of(3), hidden, was_hidden) { read_wifi() } else { show_wifi() }
+        thread_local!(static NET_IDLE: Cell<bool> = const { Cell::new(false) });
+        let no_icon = opt(Opt::NoNet) != 0 && !panel; // nobody looks at the network
+        let idle = hidden || no_icon;
+        if poll_due(n, 6, panel && n.is_multiple_of(3), idle, NET_IDLE.replace(idle)) { read_wifi() } else { show_wifi() }
+        if no_icon {
+            rest_probe(); // at every tick: a reading that was still on its way may have asked for it again
+        }
         refresh_discord();
     }
     unsafe {
