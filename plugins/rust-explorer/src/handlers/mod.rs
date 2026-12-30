@@ -49,7 +49,7 @@ fn ask_picture(dir: &Path, r: &mut Row, i: usize) {
 thread_local! { static RETRY: std::cell::RefCell<Option<(usize, String, String)>> = const { std::cell::RefCell::new(None) }; } // a rename refused for bad characters: (row, name it was for, typed text) to reopen the editor on (#683)
 
 pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
-        ui::set_dpi(GetDpiForWindow(h));
+        ui::set_dpi(if desk() { primary_dpi() } else { GetDpiForWindow(h) });
         let inst = GetModuleHandleW(ptr::null());
         // desktop mode has no tab bar / address bar: the null handles are harmless to every SendMessage below
         let (mut tab, mut edit) = (0 as HWND, 0 as HWND);

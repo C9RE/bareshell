@@ -256,6 +256,10 @@ mod tests {
         buf.extend_from_slice(base);
         buf.extend_from_slice(suffix);
         assert_eq!(parse_lnk_target(&buf).as_deref(), Some(r"C:\Program Files\FxSound LLC\FxSound\FxSound.exe"));
+        let mut accented = buf.clone();
+        accented[76 + 0x1C + 3] = 0xE9; // "é" in Western code pages
+        let letter = winrust_common::extract::system_ansi(&[0xE9]);
+        assert_eq!(parse_lnk_target(&accented), Some(format!(r"C:\{letter}rogram Files\FxSound LLC\FxSound\FxSound.exe")));
         let mut bad = buf.clone();
         bad[4] = 0xFF;
         assert_eq!(parse_lnk_target(&bad), None);

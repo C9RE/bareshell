@@ -34,7 +34,7 @@ pub(crate) fn parse_lnk_target(bytes: &[u8]) -> Option<String> {
         if off == 0 || start >= info_end { return None; }
         let slice = &bytes[start..info_end];
         let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-        Some(String::from_utf8_lossy(&slice[..end]).into_owned())
+        Some(winrust_common::extract::system_ansi(&slice[..end]))
     };
     let join_suffix = |mut base: String, suffix: Option<String>| -> String {
         if let Some(s) = suffix.filter(|s| !s.is_empty()) {
@@ -50,7 +50,7 @@ pub(crate) fn parse_lnk_target(bytes: &[u8]) -> Option<String> {
     } else {
         None
     };
-    // shortcut: ANSI LinkInfo without Unicode offsets is read as lossy UTF-8; non-ASCII Windows shortcuts normally write Unicode offsets
+    // Windows writes the Unicode offsets only for a path the system's code page cannot hold
     let path = path.or_else(|| read_ansi(0x10).map(|b| join_suffix(b, read_ansi(0x18))))?;
     path.to_ascii_lowercase().ends_with(".exe").then_some(path)
 }

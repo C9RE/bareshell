@@ -34,6 +34,11 @@ pub fn has_path(file: &str) -> bool {
     file.contains(['\\', '/', ':'])
 }
 
+/// "C:" alone means that drive's current folder to Windows: a backslash makes it the drive itself.
+pub fn drive_root(file: &mut String) {
+    if matches!(file.as_bytes(), [d, b':'] if d.is_ascii_alphabetic()) { file.push('\\'); }
+}
+
 /// Run offers elevation for programs, shortcuts and bare command names. No URL handlers.
 pub fn can_admin(file: &str) -> bool {
     !file.is_empty() && !has_scheme(file) && (!file.contains([':', '/', '\\', '.']) || winrust_common::launch::is_program(file)

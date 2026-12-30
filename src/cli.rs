@@ -176,8 +176,8 @@ pub(crate) fn cli(args: &[String]) -> i32 {
                     say(&format!("{}: {}", PLUGINS[i].name, PLUGINS[i].warn.get()));
                     return { say(t!("Ничего не изменено. Повторите с --yes, чтобы обновить.", "Nothing changed. Repeat with --yes to update.", ja: "何も変更していません。--yes を付けてやり直してください。", pt: "Nada foi alterado. Repita com --yes para atualizar.", zh: "没有任何更改。请加上 --yes 重新执行以更新。", es: "No se cambió nada. Repite con --yes para actualizar.", de: "Nichts geändert. Zum Aktualisieren mit --yes wiederholen.", fr: "Aucune modification. Relancez avec --yes pour mettre à jour.", tr: "Hiçbir şey değiştirilmedi. Güncellemek için --yes ile tekrar deneyin.", tw: "沒有任何變更。請加上 --yes 重新執行以更新。", uk: "Нічого не змінено. Повторіть із --yes, щоб оновити.")); 2 };
                 }
-                UpdateAction::RefreshPurge => tool_install("purge.exe", &pu_dir(), None).map(|_| n.to_string()),
-                UpdateAction::RefreshDebloat => tool_install("debloat.exe", &db_dir(), None).map(|_| n.to_string()),
+                UpdateAction::RefreshPurge => changing_components().and_then(|_lock| tool_install("purge.exe", &pu_dir(), None)).map(|_| n.to_string()),
+                UpdateAction::RefreshDebloat => changing_components().and_then(|_lock| tool_install("debloat.exe", &db_dir(), None)).map(|_| n.to_string()),
                 UpdateAction::Install => install_plugin(i),
             },
         },

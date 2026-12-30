@@ -1,6 +1,7 @@
 use super::*;
-use super::volume::{BIG, copy_file, io_threads, long_path, separate_disks};
+use super::volume::{BIG, copy_file, io_threads, is_remote, long_path, separate_disks};
 use super::under::Under;
+use super::verify::{changed_since_copy, changed_since_copy_counting, looks_changed};
 use super::walk::{Entry, free_name_beside, is_folder_link, path_inside, walk_in_with};
 use crate::{exact as fs, undo::copies};
 use std::{path::{Path, PathBuf}, sync::{Mutex, OnceLock, atomic::{AtomicBool, AtomicU64, Ordering::Relaxed}}};
@@ -80,46 +81,17 @@ pub(super) fn remove_entry(p: &Path, dir: bool) -> std::io::Result<()> {
     })
 }
 
-/// A size or time mismatch can rule out a copy (allow 2 s for FAT rounding, #2571).
-fn looks_changed(src: &Path, copy: &Path) -> bool {
-    let (Ok(a), Ok(b)) = (fs::metadata(src), fs::metadata(copy)) else { return true };
-    if a.len() != b.len() { return true; }
-    let (Ok(x), Ok(y)) = (a.modified(), b.modified()) else { return false };
-    x.duration_since(y).unwrap_or_else(|e| e.duration()) > std::time::Duration::from_secs(2)
-}
-
-/// Even identical timestamps can survive an edit, so compare bytes before deleting either file.
-pub(super) fn changed_since_copy(src: &Path, copy: &Path) -> bool {
-    let len = match fs::metadata(src) {
-        Ok(a) => a.len(),
-        Err(e) => return e.kind() != std::io::ErrorKind::NotFound,
-    };
-    looks_changed(src, copy) || !same_bytes(src, copy, len).unwrap_or(false) // unreadable: keep it
-}
-
-fn same_bytes(a: &Path, b: &Path, len: u64) -> std::io::Result<bool> {
-    use std::io::Read;
-    let (mut a, mut b) = (fs::File::open(a)?, fs::File::open(b)?);
-    let chunk = len.clamp(1, 1 << 16) as usize;
-    let (mut x, mut y) = (vec![0; chunk], vec![0; chunk]);
-    loop {
-        let n = a.read(&mut x)?;
-        if n == 0 { return Ok(b.read(&mut y)? == 0); }
-        b.read_exact(&mut y[..n])?;
-        if x[..n] != y[..n] { return Ok(false); }
-    }
-}
-
 /// Removes from the source what was copied to `dst`; what could not be removed goes into `left`.
 /// Returns `true` when every walked entry under `root` was removed (or already gone).
-fn remove_copied(root: &Path, dst: &Path, under: &Under, entries: &[Entry], left: &mut Vec<(PathBuf, std::io::Error)>) -> bool {
+fn remove_copied(root: &Path, dst: &Path, under: &Under, entries: &[Entry], p: &Progress, left: &mut Vec<(PathBuf, std::io::Error)>) -> bool {
     let before = left.len();
     // A skipped descendant splits a top-level move into smaller complete subtrees.
     // Match source paths, including when the destination got a free name.
     for (src, _, size) in under.of(root).into_iter().map(|i| &entries[i]) {
         let Ok(relative) = src.strip_prefix(root) else { continue };
         let copy = if relative.as_os_str().is_empty() { dst.to_owned() } else { dst.join(relative) };
-        let r = if size.is_some() && changed_since_copy(src, &copy) {
+        if size.is_some() { p.set_current(src); }
+        let r = if size.is_some() && changed_since_copy_counting(src, &copy, |n| _ = p.bytes.fetch_add(n, Relaxed)) {
             Err(std::io::Error::other(t!("файл изменился во время копирования", "the file changed while it was being copied", ja: "コピー中にファイルが変更されました", pt: "o arquivo mudou durante a cópia", zh: "文件在复制过程中发生了变化", es: "el archivo cambió durante la copia", de: "die Datei wurde während des Kopierens geändert", fr: "le fichier a changé pendant la copie", tr: "dosya kopyalanırken değişti", tw: "檔案在複製期間已變更", uk: "файл змінився під час копіювання")))
         } else {
             remove_entry(src, size.is_none())
@@ -127,6 +99,7 @@ fn remove_copied(root: &Path, dst: &Path, under: &Under, entries: &[Entry], left
         if let Err(e) = r {
             if e.kind() != std::io::ErrorKind::NotFound { left.push((src.clone(), e)); }
         }
+        if size.is_some() { p.files.fetch_add(1, Relaxed); }
     }
     left.len() == before
 }
@@ -142,6 +115,7 @@ fn finish_move(tops: &[(PathBuf, PathBuf)], entries: &[Entry], made: &Made, p: &
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut cancelled = false;
     let under = Under::new(entries, tops.len());
+    p.begin_verify();
     for (i, (src, dst)) in tops.iter().enumerate() {
         if !wait() {
             rollback(&tops[i..], entries, made);
@@ -149,7 +123,7 @@ fn finish_move(tops: &[(PathBuf, PathBuf)], entries: &[Entry], made: &Made, p: &
             break;
         }
         p.set_current(src);
-        if remove_copied(src, dst, &under, entries, &mut left) {
+        if remove_copied(src, dst, &under, entries, p, &mut left) {
             moved.push((src.clone(), dst.clone()));
         }
     }
@@ -220,6 +194,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
     files.sort_by_key(|(e, _)| std::cmp::Reverse(e.2)); // big ones first: the small ones fill the gaps at the end
     let threads = io_threads(from, Some(to));
     let separate_ssds = threads == 8; // io_threads gives 8 only when both ends are different SSDs
+    let to_share = !then_delete && is_remote(to) && !from.iter().any(|f| is_remote(f)); // from share to share the server may copy by itself
     let next = AtomicU64::new(0);
     let errors: Mutex<Vec<String>> = Mutex::new(vec![]);
     let skipped = Mutex::new(std::collections::HashSet::new());
@@ -233,7 +208,7 @@ pub(super) fn copy_now(from: &[PathBuf], to: &Path, then_delete: bool, p: &Progr
                     p.set_current(&e.1);
                     let dst = to.join(&e.1);
                     // a move stays with the cache: it reads the whole copy back before the source goes
-                    let unbuffered = separate_ssds || (!then_delete && e.2.unwrap() >= BIG && separate_disks(&e.0, to));
+                    let unbuffered = separate_ssds || to_share || (!then_delete && e.2.unwrap() >= BIG && separate_disks(&e.0, to));
                     match p.run_item(&e.0, || copy_file(&e.0, &dst, e.2.unwrap(), unbuffered, p)) {
                         Ok(true) => {
                             mutated.store(true, Relaxed);
