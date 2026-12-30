@@ -43,8 +43,14 @@ pub(in crate::fly::draw) unsafe fn paint_notes(dc: HDC, h: i32, f_small: HFONT, 
                 let s = sc(18);
                 let (ix, iy) = (rc.left + sc(4), rc.top + sc(9));
                 let ic = if it.aumid.is_empty() { null_mut() } else { cached_icon(&wide(&format!(r"shell:AppsFolder\{}", it.aumid)), icon_px().max(sc(48))) };
-                if !ic.is_null() { crate::icon_contrast::draw(dc, ix, iy, ic, s); }
                 SelectObject(dc, f_label);
+                if !ic.is_null() {
+                    crate::icon_contrast::draw(dc, ix, iy, ic, s);
+                } else if let Some(c) = it.app.chars().next() { // no icon (yet): its first letter stands there
+                    let tile = RECT { left: ix, top: iy, right: ix + s, bottom: iy + s };
+                    fill(dc, tile, mix(pal().bg, pal().accent, 0.25), sc(5));
+                    text(dc, &c.to_uppercase().to_string(), tile, pal().text, DT_CENTER);
+                }
                 let name = RECT { left: ix + s + sc(8), top: rc.top + sc(6), right: x.left - sc(4), bottom: rc.top + sc(30) };
                 text(dc, &if n > 1 { format!("{}  {n}", it.app) } else { it.app.clone() }, name, pal().dim, DT_LEFT);
                 small(Act::NoteApp(it.id), x, "\u{E711}", pal().bg);
@@ -95,13 +101,16 @@ unsafe fn paint_body(dc: HDC, n: &crate::notif::Note, area: RECT) {
     let flags = DT_WORDBREAK | DT_NOPREFIX;
     let room = area.bottom - area.top;
     if n.body.is_empty() || room <= 0 { return; }
-    let whole = winrust_common::dwrite::measure_text(dc, &n.body, area.right - area.left, flags).1;
-    let mut offset = 0;
-    if READING.get() == Some(n.id) {
-        offset = NOTE_SCROLL.get().min((whole - room).max(0));
-        NOTE_SCROLL.set(offset);
-        notes::TALL.set((whole - room).max(0));
+    if READING.get() != Some(n.id) {
+        // half a line more than there is room for: rounding must not cost the last line, and "…" ends it
+        let spare = winrust_common::dwrite::measure_text(dc, "Ag", 0, DT_NOPREFIX).1 / 2;
+        winrust_common::dwrite::draw_text_clipped(dc, &n.body, RECT { bottom: area.bottom + spare, ..area }, area, pal().dim, flags | DT_END_ELLIPSIS);
+        return;
     }
+    let whole = winrust_common::dwrite::measure_text(dc, &n.body, area.right - area.left, flags).1;
+    let offset = NOTE_SCROLL.get().min((whole - room).max(0));
+    NOTE_SCROLL.set(offset);
+    notes::TALL.set((whole - room).max(0));
     let body = RECT { top: area.top - offset, bottom: area.top - offset + whole, ..area };
     winrust_common::dwrite::draw_text_clipped(dc, &n.body, body, area, pal().dim, flags);
 }
