@@ -17,8 +17,6 @@ pub(super) fn rm(l: i32, t: i32, rr: i32, b: i32) -> RECT {
 }
 pub(super) const REM_ROWS: usize = 3; // the reminders of the picked day that fit under the month
 pub(super) const REM_H: i32 = 76 + 30 * REM_ROWS as i32 + 8; // the reminders: title, input, rows
-pub(super) const NOTE_Y: i32 = CAL_H + REM_H; // the notifications start below the reminders
-pub(super) const NOTES_H: i32 = 40 + 56 * crate::notif::ROWS as i32 + 8; // the notifications below it (#126)
 
 /// Wi-Fi panel rows in logical px: (top, bottom) per network (the connected one is a taller card),
 /// y of the "Other networks" label, and the panel height.

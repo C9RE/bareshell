@@ -42,16 +42,6 @@ pub(super) fn weekday_initials() -> [&'static str; 7] {
     ]
 }
 
-/// Drawing and hit testing share the same rows. Expand into the existing notification area.
-pub(super) fn note_cards(list: &[crate::notif::Note], w: i32) -> impl Iterator<Item = (&crate::notif::Note, RECT, RECT)> {
-    let reading = READING.get().filter(|id| list.iter().any(|n| n.id == *id));
-    list.iter().filter(move |n| reading.is_none_or(|id| id == n.id))
-        .take(crate::notif::ROWS).enumerate().map(move |(i, n)| {
-            let top = NOTE_Y + 40 + 56 * i as i32;
-            let bottom = if reading.is_some() { NOTE_Y + NOTES_H - 10 } else { top + 50 };
-            (n, r(14, top, w - 14, bottom), r(w - 48, top + 8, w - 20, top + 36))
-        })
-}
 /// Monday-first column of the 1st, and the days in month `m` of year `y`.
 pub(super) fn cal_grid(y: i32, m: i32) -> (i32, i32) {
     let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
@@ -167,7 +157,7 @@ pub(super) fn lunar_today(y: i32, m: i32, traditional: bool) -> Option<String> {
     Some(crate::lunar::full_label(&l, traditional))
 }
 
-// Match the buttons, reminder dots and notifications to the same visible page.
+// Match the buttons and reminder dots to the same visible page; the notifications keep their own (notes.rs).
 // A mouse move only searches the prepared hit list, even during the opening slide.
 #[derive(Default, PartialEq)]
 pub(super) struct CalendarPage {
@@ -180,54 +170,20 @@ pub(super) struct CalendarPage {
     pub(super) days: Vec<crate::days::Day>, // the shown month's marked days (topbar-days.txt)
     pub(super) picked_day: Option<crate::days::Day>,
     pub(super) reminders: Vec<crate::rem::Rem>,
-    pub(super) notes: Option<Vec<crate::notif::Note>>,
-    pub(super) first: usize,
-    pub(super) total: usize,
-    reading: Option<u32>,
 }
 
 thread_local! {
     static PAGE: RefCell<std::rc::Rc<CalendarPage>> = RefCell::default();
     static HITS: RefCell<Vec<(RECT, Act)>> = const { RefCell::new(Vec::new()) };
-    static FIRST: Cell<usize> = const { Cell::new(0) };
-    static WHEEL: Cell<i32> = const { Cell::new(0) };
 }
 
 pub(super) fn calendar_page() -> std::rc::Rc<CalendarPage> {
     PAGE.with_borrow(std::rc::Rc::clone)
 }
 
-pub(super) fn reset_notes() {
-    FIRST.set(0);
-    WHEEL.set(0);
-    READING.set(None);
-}
-
-fn note_start(first: usize, total: usize, steps: i32) -> usize {
-    first.saturating_add_signed(steps as isize).min(total.saturating_sub(crate::notif::ROWS))
-}
-
-/// The wheel message has screen coordinates. Only the card viewport consumes it.
+/// The wheel message has screen coordinates.
 pub(super) unsafe fn wheel_notes(hw: HWND, mut pt: POINT, delta: i32) {
-    if CAL_MINI.get() || ScreenToClient(hw, &mut pt) == 0 || pt.x < 0 || pt.x >= sc(CAL_W)
-        || pt.y < sc(NOTE_Y + 40) || pt.y >= sc(NOTE_Y + NOTES_H - 8) {
-        return;
-    }
-    if READING.get().is_some() {
-        NOTE_SCROLL.set((NOTE_SCROLL.get() - sc(36) * delta / 120).max(0));
-    } else {
-        let ticks = WHEEL.get() - delta;
-        WHEEL.set(ticks % 120);
-        let page = calendar_page();
-        let first = note_start(page.first, page.total, ticks / 120);
-        if first == page.first {
-            return;
-        }
-        FIRST.set(first);
-        refresh_calendar();
-        hover_calendar(hw);
-    }
-    InvalidateRect(hw, null(), 0);
+    if !CAL_MINI.get() && ScreenToClient(hw, &mut pt) != 0 { notes::wheel(hw, pt, delta); }
 }
 
 pub(super) fn refresh_calendar() -> bool {
@@ -235,30 +191,15 @@ pub(super) fn refresh_calendar() -> bool {
     let picked = pick_day();
     let month = CAL.get();
     let mini = CAL_MINI.get();
-    // Copy only the cards in view. An incoming notification must not evict the open body.
-    let mut total = 0;
-    let mut first = 0;
-    let notes = if mini { None } else {
-        crate::notif::LIST.lock().unwrap().as_ref().map(|list| {
-            total = list.len();
-            first = note_start(FIRST.get(), total, 0);
-            FIRST.set(first);
-            if let Some(open) = list.iter().find(|n| Some(n.id) == READING.get()) {
-                return vec![open.clone()];
-            }
-            READING.set(None);
-            list.iter().skip(first).take(crate::notif::ROWS).cloned().collect()
-        })
-    };
+    let notes = !mini && notes::refresh();
     let next = CalendarPage {
         month, today: (n.0, n.1, n.2), picked, mini, scale: sc(96),
         marks: crate::rem::marked_days(month),
         days: crate::days::of_month(month),
         picked_day: crate::days::on(picked),
         reminders: if mini { Vec::new() } else { crate::rem::on_day(picked) },
-        notes, first, total, reading: READING.get(),
     };
-    if *calendar_page() == next { return false; }
+    if *calendar_page() == next && !notes { return false; }
     PAGE.set(std::rc::Rc::new(next));
     HITS.set(rects(Kind::Cal));
     true
@@ -283,8 +224,8 @@ pub(super) unsafe fn hover_calendar(hw: HWND) {
 }
 
 #[cfg(test)]
-mod scroll_tests {
-    use super::{day_heading, note_start};
+mod heading_tests {
+    use super::day_heading;
 
     #[test]
     fn heading_names_only_a_day_from_the_file() {
@@ -295,15 +236,5 @@ mod scroll_tests {
         assert_eq!(day_heading(day.date, Some(&day)), "1 Октябрь 2026 · Выходной");
         day.off = false;
         assert_eq!(day_heading(day.date, Some(&day)), "1 Октябрь 2026 · Рабочий день");
-    }
-
-    #[test]
-    fn notification_page_stays_full_and_reclamps_after_dismissals() {
-        let rows = crate::notif::ROWS;
-        assert_eq!(note_start(0, rows + 3, 1), 1);
-        assert_eq!(note_start(1, rows + 3, 8), 3);
-        assert_eq!(note_start(3, rows + 1, 0), 1);
-        assert_eq!(note_start(1, rows, -3), 0);
-        assert_eq!(note_start(1, 0, 0), 0);
     }
 }

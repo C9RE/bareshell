@@ -52,7 +52,7 @@ fn icon_worker() -> &'static (Mutex<IconQueue>, Condvar) {
                 }
                 // Post for every finished icon: a single post that lands on a panel being closed (or is handled while
                 // the panel is not the current one) must not silence the worker for the rest of the session.
-                let hw = START_HW.load(Relaxed);
+                let hw = FLY_HW.load(Relaxed); // Start, or the notifications
                 if hw != 0 {
                     PostMessageW(hw as HWND, WM_APP_ICON, 0, 0);
                 }

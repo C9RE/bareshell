@@ -3,7 +3,7 @@
 use super::*;
 
 #[allow(clippy::too_many_arguments)]
-pub(in crate::fly::draw) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_glyph: HFONT, f_title: HFONT, f_semi: HFONT, f_gs: HFONT, f_label: HFONT, f_tiny: HFONT) {
+pub(in crate::fly::draw) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_small: HFONT, f_glyph: HFONT, f_title: HFONT, f_semi: HFONT, f_gs: HFONT, f_tiny: HFONT) {
     let card = card();
     let over = OVER.get();
     let hot = |a: Act| over == Some(a);
@@ -132,56 +132,5 @@ pub(in crate::fly::draw) unsafe fn paint_cal(dc: HDC, w: i32, f_txt: HFONT, f_sm
         }
         if rems.len() > REM_ROWS {
             text(dc, &format!("+{}", rems.len() - REM_ROWS), r(20, CAL_H + 74 + 30 * REM_ROWS as i32 - 4, w - 20, CAL_H + REM_H), pal().dim, DT_RIGHT);
-        }
-        // notifications
-        fill(dc, r(16, NOTE_Y - 2, w - 16, NOTE_Y - 1), pal().line, 0);
-        SelectObject(dc, f_semi);
-        text(dc, t!("Уведомления", "Notifications", ja: "通知", pt: "Notificações", zh: "通知", es: "Notificaciones", de: "Benachrichtigungen", tr: "Bildirimler", tw: "通知", ko: "알림", uk: "Сповіщення"), r(20, NOTE_Y + 6, w - 120, NOTE_Y + 34), pal().text, DT_LEFT);
-        let list = &page.notes;
-        match list.as_deref() {
-            Some(notes @ [_, ..]) => {
-                let clear = r(w - 110, NOTE_Y + 6, w - 16, NOTE_Y + 34);
-                g(Act::NoteClear, clear, pal().bg, pal().hover, sc(8));
-                SelectObject(dc, f_small);
-                text(dc, t!("Очистить", "Clear all", ja: "すべて消去", pt: "Limpar tudo", zh: "全部清除", es: "Borrar todo", de: "Alle löschen", fr: "Tout effacer", tr: "Hepsini temizle", tw: "全部清除", uk: "Очистити"), clear, pal().dim, DT_CENTER);
-                if READING.get().is_none() && page.total > crate::notif::ROWS {
-                    let height = NOTES_H - 48;
-                    let thumb = (height * crate::notif::ROWS as i32 / page.total as i32).max(12);
-                    let y = NOTE_Y + 40 + (height - thumb) * page.first as i32 / (page.total - crate::notif::ROWS) as i32;
-                    fill(dc, r(w - 10, y, w - 7, y + thumb), pal().dim, sc(2));
-                }
-                for (n, rect, x) in note_cards(notes, w) {
-                    g(Act::NoteOpen(n.id), rect, card, mix(card, pal().text, 0.06), sc(10));
-                    SelectObject(dc, f_label);
-                    let title = RECT { left: sc(24), top: rect.top + sc(6), right: sc(w - 56), bottom: rect.top + sc(24) };
-                    text(dc, &n.app, title, pal().text, DT_LEFT);
-                    SelectObject(dc, f_small);
-                    let area = RECT { left: title.left, top: rect.top + sc(26), right: title.right, bottom: rect.bottom - sc(6) };
-                    if READING.get() == Some(n.id) {
-                        let flags = DT_WORDBREAK | DT_NOPREFIX;
-                        let (_, h) = winrust_common::dwrite::measure_text(dc, &n.text, area.right - area.left, flags);
-                        let offset = NOTE_SCROLL.get().min((h - (area.bottom - area.top)).max(0));
-                        NOTE_SCROLL.set(offset);
-                        let height = area.bottom - area.top;
-                        if h > height {
-                            let thumb = (height * height / h).max(sc(12));
-                            let y = area.top + (height - thumb) * offset / (h - height);
-                            fill(dc, RECT { left: sc(w - 10), top: y, right: sc(w - 7), bottom: y + thumb }, pal().dim, sc(2));
-                        }
-                        let body = RECT { top: area.top - offset, bottom: area.top + h - offset, ..area };
-                        winrust_common::dwrite::draw_text_clipped(dc, &n.text, body, area, pal().dim, flags);
-                    } else {
-                        text(dc, &n.text, area, pal().dim, DT_LEFT);
-                    }
-                    g(Act::Note(n.id), x, card, mix(card, pal().text, 0.12), sc(14));
-                    SelectObject(dc, f_gs);
-                    text(dc, "\u{E711}", x, pal().dim, DT_CENTER);
-                }
-            }
-            other => {
-                SelectObject(dc, f_small);
-                let msg = if other.is_some() { t!("Новых уведомлений нет", "No new notifications", ja: "新しい通知はありません", pt: "Nenhuma notificação nova", zh: "没有新通知", es: "No hay notificaciones nuevas", de: "Keine neuen Benachrichtigungen", fr: "Aucune nouvelle notification", tr: "Yeni bildirim yok", tw: "沒有新通知", uk: "Нових сповіщень немає") } else { t!("Windows не отдаёт уведомления", "Windows does not share notifications", ja: "Windows が通知を共有していません", pt: "O Windows não compartilha as notificações", zh: "Windows 未提供通知", es: "Windows no comparte las notificaciones", de: "Windows gibt keine Benachrichtigungen weiter", fr: "Windows ne partage pas les notifications", tr: "Windows bildirimleri paylaşmıyor", tw: "Windows 未提供通知", uk: "Windows не передає сповіщення") };
-                text(dc, msg, r(16, NOTE_Y + 72, w - 16, NOTE_Y + 100), pal().dim, DT_CENTER);
-            }
         }
 }

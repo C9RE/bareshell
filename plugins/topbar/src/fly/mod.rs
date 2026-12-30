@@ -23,6 +23,7 @@ mod actions;
 mod actions_panel;
 mod layout;
 mod menu_keys;
+mod notes;
 mod open;
 mod panel;
 mod pos;
@@ -116,7 +117,11 @@ enum Act {
     RemTime(Option<usize>), // clock button, or one of its presets
     RemDel(usize), // the picked day's reminder, by row
     Note(u32), // dismiss this notification
-    NoteOpen(u32), // read it in full (#339)
+    NoteOpen(u32), // go to its app, or read it in full (#339)
+    NoteRead(u32), // its whole text, or the short card again
+    NoteMore(u32), // all of its app's notifications, or the first few again
+    NoteApp(u32), // dismiss every notification of its app
+    NoteQuiet, // "Do not disturb"
     NoteClear,
     App(usize), // index into the filtered list
     LetterHeader(usize), // clickable Start All-apps letter header: opens the letter-jump grid

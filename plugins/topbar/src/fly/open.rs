@@ -117,7 +117,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
                 crate::quick::refresh();
             }
             Kind::Cal => {
-                reset_notes();
+                notes::reset();
                 crate::notif::opened();
                 crate::days::refresh();
             }
