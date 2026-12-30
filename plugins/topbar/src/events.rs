@@ -88,6 +88,7 @@ pub(super) unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Access
         return; // only whole windows (not carets, cursors, parts of controls)
     }
     center_open_with_once(ev, w);
+    if ev == 0x0017 { switcher::recent::restored(w); } // EVENT_SYSTEM_MINIMIZEEND
     if ev == 0x8001 || (ev == 0x8003 && IsWindowVisible(w) == 0) {
         snap_group::remove_window(w);
         switcher::recent::forget(w);
@@ -175,7 +176,7 @@ pub(super) unsafe fn view_sig() -> u64 {
     });
     (uncombine(), GetForegroundWindow() as usize, BAT.get(), (CHARGING.load(Relaxed), SAVER.load(Relaxed)), VOL.get(), WIFI.get(), INET.get(), EXPLORER_UP.load(Relaxed), clock_texts(), i18n::style::glass_cfg(), i18n::style::icon_size(), i18n::style::custom_colors()).hash(&mut h);
     PINS.with_borrow(|pins| pins.iter().for_each(|p| (p.icon as usize, p.file_manager).hash(&mut h)));
-    TAPPS.with_borrow(|t| t.iter().for_each(|x| (x.hwnd as usize, x.uid, x.icon as usize, x.hidden, &x.tip).hash(&mut h)));
+    tray::drawn_sig(&mut h);
     h.finish()
 }
 

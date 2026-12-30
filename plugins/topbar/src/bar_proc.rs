@@ -119,7 +119,10 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
             toggle_task_grid();
             dim::wake(hwnd);
         }
-        HIDE_FLYOUTS => fly::close_now(),
+        SHOW_DESKTOP => {
+            fly::close_now();
+            switcher::recent::show_desktop();
+        }
         WIN_NUM => win_num(wp),
         WIN_ARROW => win_arrow(wp, lp == 1),
         WIN_MIN => min_windows(wp),
@@ -250,6 +253,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
             if work_area_drifted() && may_fix_drift() { fix_work_area_drift(hwnd); }
         }
+        WM_SETTINGCHANGE if !EXPLORER_UP.load(Relaxed) => hide_minimized(), // new window metrics bring the stubs back
         WM_WTSSESSION_CHANGE => session_changed(hwnd, wp as u32),
         WM_DESTROY => {
             snapview::stop();

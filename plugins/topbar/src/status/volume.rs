@@ -100,13 +100,19 @@ pub(crate) unsafe fn set_volume(v: i32) {
     }
 }
 
+/// Turning the volume down keeps a mute the user chose, turning it up ends it; 0 is always muted (#340).
+fn mute_after_step(v: i32, delta: i32, muted: bool) -> bool {
+    v == 0 || (muted && delta < 0)
+}
+
 pub(crate) unsafe fn add_volume(delta: i32) {
     if let Some(e) = endpoint() {
         // from the device itself, not the last poll: it may be a few seconds old or from the previous device
         let now = e.GetMasterVolumeLevelScalar().map(|f| (f * 100.0).round() as i32).unwrap_or(VOL.get().0);
         let v = (now.max(0) + delta).clamp(0, 100);
+        let muted = e.GetMute().map(|m| m.as_bool()).unwrap_or(VOL.get().1);
         let _ = e.SetMasterVolumeLevelScalar(v as f32 / 100.0, null());
-        let _ = e.SetMute(v == 0, null());
+        let _ = e.SetMute(mute_after_step(v, delta, muted), null());
         read_volume();
     }
 }
@@ -119,3 +125,11 @@ pub(crate) unsafe fn toggle_mute() {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn turning_the_volume_down_keeps_the_mute() {
+    assert!(mute_after_step(26, -2, true));
+    assert!(!mute_after_step(26, -2, false));
+    assert!(!mute_after_step(30, 2, true));
+    assert!(mute_after_step(0, -2, false));
+}

@@ -9,6 +9,26 @@ thread_local! {
     static ASKED: RefCell<HashMap<isize, usize>> = RefCell::new(HashMap::new());
 }
 
+/// Without explorer nobody hides minimized windows: they sit as small caption stubs at the bottom left of the screen.
+/// ARW_HIDE moves them off screen (this session only: fWinIni 0 does not touch the saved setting, and tells nobody).
+pub(super) unsafe fn hide_minimized() {
+    let mut mm: MINIMIZEDMETRICS = zeroed();
+    mm.cbSize = size_of::<MINIMIZEDMETRICS>() as u32;
+    if SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, mm.cbSize, &mut mm as *mut _ as *mut _, 0) != 0 && mm.iArrange & ARW_HIDE == 0 {
+        mm.iArrange |= ARW_HIDE;
+        SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, mm.cbSize, &mut mm as *mut _ as *mut _, 0);
+    }
+}
+
+/// Without explorer nobody is the "taskman" window, so Windows treats minimized windows as loose icons and leaves them as
+/// caption stubs on the desktop. Becoming that window (what explorer's taskbar does) makes them hide properly and gets us
+/// HSHELL_GETMINRECT.
+pub(super) unsafe fn claim_taskman(bar: HWND) {
+    if let Some(f) = GetProcAddress(GetModuleHandleW(wide("user32.dll").as_ptr()), c"SetTaskmanWindow".as_ptr().cast()) {
+        std::mem::transmute::<_, unsafe extern "system" fn(HWND) -> i32>(f)(bar);
+    }
+}
+
 pub(super) unsafe fn set_state(hwnd: HWND, state: usize) {
     let mut ab: APPBARDATA = zeroed();
     ab.cbSize = size_of::<APPBARDATA>() as u32;

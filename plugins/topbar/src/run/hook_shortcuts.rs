@@ -154,10 +154,7 @@ pub(super) unsafe fn handle_shortcuts(k: &KBDLLHOOKSTRUCT, down0: bool) -> bool 
                         ShellHook::Files => { crate::shared::spawn(|| unsafe { open(&wide(winrust_common::THIS_PC)); }); }
                         // Show desktop: the shortcut alone may be primary-only (setting read on each press); an open flyout
                         // (Start, a menu) is not a window the toggle minimizes, so it is closed first
-                        ShellHook::Desktop => {
-                            PostMessageW(BAR.load(Relaxed) as HWND, HIDE_FLYOUTS, 0, 0);
-                            crate::shared::spawn(winrust_common::desktop::toggle_shortcut);
-                        }
+                        ShellHook::Desktop => { PostMessageW(BAR.load(Relaxed) as HWND, SHOW_DESKTOP, 0, 0); }
                         ShellHook::Settings => { crate::shared::spawn(|| winrust_common::settings::open("ms-settings:")); }
                         ShellHook::Terminal => { crate::shared::spawn(|| unsafe { open_terminal(); }); }
                     }

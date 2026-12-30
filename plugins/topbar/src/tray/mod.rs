@@ -2,6 +2,7 @@
 use super::*;
 
 mod delivery;
+mod drawn;
 pub(super) mod hover;
 mod msg;
 mod proc;
@@ -10,6 +11,7 @@ mod reserve;
 #[cfg(test)]
 mod tray_tests;
 
+pub(crate) use drawn::{drawn_sig, free_icon};
 pub(crate) use msg::window_pid;
 pub(crate) use proc::{tray_px, main_icon_bounds, overflow_icon_bounds};
 use proc::tray_proc;
@@ -84,6 +86,8 @@ pub(super) unsafe fn explorer_gone(bar: HWND) {
     DestroyWindow(host); // and its TrayNotifyWnd child
     NOTIFY.set(null_mut());
     if !winrust_common::settings::explorer_comes() {
+        hide_minimized();
+        claim_taskman(bar);
         create_host();
         announce();
         return;
@@ -106,6 +110,10 @@ pub(super) unsafe fn host_back(bar: HWND) {
         return;
     }
     KillTimer(bar, HOST_TIMER);
+    if !ready {
+        hide_minimized();
+        claim_taskman(bar);
+    }
     create_host();
     announce();
 }

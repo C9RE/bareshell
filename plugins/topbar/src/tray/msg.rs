@@ -98,7 +98,7 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
         }
         match (op, pos) {
             (2, Some(i)) => {
-                DestroyIcon(t.remove(i).icon);
+                free_icon(t.remove(i).icon);
                 crate::snip::tray_changed();
                 changed = true;
                 true
@@ -161,14 +161,12 @@ pub(super) unsafe fn tray_msg(d: &[u8]) -> (bool, bool) {
                     let ic = if raw.is_null() { null_mut() } else { CopyIcon(raw) };
                     match tray_icon::icon_frame(!x.icon.is_null(), raw.is_null(), !ic.is_null()) {
                         tray_icon::IconFrame::Clear => {
-                            DestroyIcon(x.icon);
+                            free_icon(x.icon);
                             x.icon = null_mut();
                             changed = true;
                         }
                         tray_icon::IconFrame::Show => {
-                            if !x.icon.is_null() {
-                                DestroyIcon(x.icon);
-                            }
+                            free_icon(x.icon);
                             x.icon = ic;
                             changed = true;
                         }

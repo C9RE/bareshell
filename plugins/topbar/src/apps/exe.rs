@@ -2,20 +2,27 @@ use super::*;
 use super::winfilter::{hidden_app_score, is_helper_window, is_tray_main_window, too_small, visible_listable, WinFacts};
 use winrust_common::window_list::{is_proxy_owner, OwnerFacts};
 
+/// An update renames a running exe to `.old`, `.old<number>` or `.old-<pid>` and puts the new one in its place. The window
+/// still belongs to that app (icon, pin, group), and the shell has only a blank page for the `.old` file.
+fn updated_exe(image: &str) -> Option<&str> {
+    let (exe, n) = image.rsplit_once(".old")?;
+    (exe.ends_with(".exe") && n.strip_prefix('-').unwrap_or(n).bytes().all(|b| b.is_ascii_digit())).then_some(exe)
+}
+
+/// The exe of a window's process, lower case; after an update that of the installed file.
 pub(crate) unsafe fn exe_of(h: HWND) -> String {
     let mut pid = 0u32;
     GetWindowThreadProcessId(h, &mut pid);
     if let Some(e) = EXE_CACHE.with_borrow(|c| c.get(&(h as usize)).filter(|(p, e)| *p == pid && !e.is_empty()).map(|(_, e)| e.clone())) {
         return e;
     }
-    let p = OpenProcess(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
-    if p.is_null() {
-        return String::new();
+    let mut exe = i18n::proc::exe_path(pid).unwrap_or_default().to_lowercase();
+    if let Some(installed) = updated_exe(&exe) {
+        if !std::path::Path::new(installed).is_file() {
+            return String::new(); // between the update's two renames: the window's own icon, and asked again next time
+        }
+        exe.truncate(installed.len());
     }
-    let (mut b, mut n) = ([0u16; 520], 520u32);
-    let ok = QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut n);
-    CloseHandle(p);
-    let exe = if ok == 0 { String::new() } else { String::from_utf16_lossy(&b[..n as usize]).to_lowercase() };
     EXE_CACHE.with_borrow_mut(|c| {
         if c.len() > 512 {
             c.clear(); // closed windows never leave on their own
@@ -29,14 +36,7 @@ pub(crate) unsafe fn exe_of(h: HWND) -> String {
 pub(crate) unsafe fn exe_raw(h: HWND) -> String {
     let mut pid = 0u32;
     GetWindowThreadProcessId(h, &mut pid);
-    let p = OpenProcess(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
-    if p.is_null() {
-        return String::new();
-    }
-    let (mut b, mut n) = ([0u16; 520], 520u32);
-    let ok = QueryFullProcessImageNameW(p, 0, b.as_mut_ptr(), &mut n);
-    CloseHandle(p);
-    if ok == 0 { String::new() } else { String::from_utf16_lossy(&b[..n as usize]) }
+    i18n::proc::exe_path(pid).unwrap_or_default()
 }
 
 /// A window's class name. 128 UTF-16 units: the old 32-char buffer cut longer classes (Qt, Chromium, helpers) short.
@@ -269,4 +269,15 @@ pub(crate) unsafe fn read_link(lnk: &[u16], has_args: Option<&mut bool>, factory
 /// Target exe of a shortcut (lower-case), "" if it has none (e.g. Store apps).
 pub(crate) unsafe fn lnk_target(lnk: &[u16]) -> String {
     lnk_path(lnk).to_lowercase()
+}
+
+#[cfg(test)]
+#[test]
+fn an_updated_programs_window_keeps_its_exe() {
+    for old in [".old", ".old1798575847", ".old-1234"] {
+        assert_eq!(updated_exe(&format!(r"c:\apps\a.exe{old}")), Some(r"c:\apps\a.exe"), "{old}");
+    }
+    for other in [r"c:\apps\a.exe", r"c:\apps\a.exe.older", r"c:\apps\a.old", r"c:\a.old\b.exe"] {
+        assert_eq!(updated_exe(other), None, "{other}");
+    }
 }

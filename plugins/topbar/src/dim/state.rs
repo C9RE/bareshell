@@ -16,9 +16,8 @@ pub(crate) const DELAY_CHOICES: [(u32, u32); 5] = [
 
 pub(crate) const DIM_FADE_MS: u64 = 400;
 pub(crate) const REVEAL_FADE_MS: u64 = 150;
-pub(crate) const NEAR_PX: i32 = 200;
 pub(crate) const TICK_FAST_MS: u32 = 15;
-pub(crate) const TICK_FAR_MS: u32 = 100; // nothing moves and the pointer is far; one that arrives in between wakes the bar itself
+pub(crate) const TICK_SETTLED_MS: u32 = 100; // nothing moves; a pointer that comes onto a dimmed bar wakes it itself
 pub(crate) const TICK_SLOW_MS: u32 = 250;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,15 +178,15 @@ pub(crate) fn rect_intersects(a: [i32; 4], b: [i32; 4], margin: i32) -> bool {
         && a[3] > b[1].saturating_sub(margin)
 }
 
-pub(crate) fn next_tick_ms(enabled: bool, any_visible: bool, any_animating: bool, any_near: bool) -> Option<u32> {
+pub(crate) fn next_tick_ms(enabled: bool, any_visible: bool, any_animating: bool) -> Option<u32> {
     if !enabled {
         None
     } else if !any_visible {
         Some(TICK_SLOW_MS)
-    } else if any_animating || any_near {
+    } else if any_animating {
         Some(TICK_FAST_MS)
     } else {
-        Some(TICK_FAR_MS)
+        Some(TICK_SETTLED_MS)
     }
 }
 
@@ -284,13 +283,12 @@ mod tests {
         let bar = [0, 1032, 1920, 1080];
         assert!(rect_contains(bar, 100, 1040, 0));
         assert!(!rect_contains(bar, 100, 900, 0));
-        assert!(rect_contains(bar, 100, 900, NEAR_PX));
+        assert!(rect_contains(bar, 100, 900, 200));
         assert!(rect_intersects([100, 900, 300, 1035], bar, 8));
         assert!(!rect_intersects([100, 500, 300, 800], bar, 8));
-        assert_eq!(next_tick_ms(false, true, true, true), None);
-        assert_eq!(next_tick_ms(true, false, false, false), Some(TICK_SLOW_MS));
-        assert_eq!(next_tick_ms(true, true, true, false), Some(TICK_FAST_MS));
-        assert_eq!(next_tick_ms(true, true, false, true), Some(TICK_FAST_MS));
-        assert_eq!(next_tick_ms(true, true, false, false), Some(TICK_FAR_MS));
+        assert_eq!(next_tick_ms(false, true, true), None);
+        assert_eq!(next_tick_ms(true, false, false), Some(TICK_SLOW_MS));
+        assert_eq!(next_tick_ms(true, true, true), Some(TICK_FAST_MS));
+        assert_eq!(next_tick_ms(true, true, false), Some(TICK_SETTLED_MS));
     }
 }

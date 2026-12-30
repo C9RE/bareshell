@@ -200,7 +200,7 @@ mod wnd;
 mod second_tests;
 
 pub use monitors::others;
-pub(crate) use layout::{button_at_cursor, tray_icon_rects};
+pub(crate) use layout::{button_at_cursor, tray_drawn, tray_icon_rects};
 pub(crate) use monitors::{drifted, invalidate, keep_bar_awake, release, repair_work_areas, reserved_work_area, restore_work_areas, sync, update};
 
 /// The rectangle of the bar `hwnd` on the screen and that of its monitor, None for a window that is not one of these bars.

@@ -139,19 +139,27 @@ pub(super) fn over([l, _, r, bottom]: [i32; 4], b: [i32; 4], (x, y): (i32, i32),
     x >= l && x < r && y < bottom && (y == bottom - 1 || (shown && y >= b[1]))
 }
 
+/// Adds `id` to the watched docks or takes it out. Some((old, new)): the timer goes from one dock to another.
+fn hand_over(watched: &mut Vec<isize>, id: isize, on: bool) -> Option<(Option<isize>, Option<isize>)> {
+    let old = watched.first().copied();
+    watched.retain(|&w| w != id || on);
+    if on && !watched.contains(&id) {
+        watched.push(id);
+    }
+    let new = watched.first().copied();
+    (old != new).then_some((old, new))
+}
+
 /// While the dock may hide, the pointer at the edge is looked for often: no window event tells of it.
+/// Each look (`update`) is at all docks, so the first one watched has the timer for them all.
 pub(super) unsafe fn watch(hwnd: HWND, on: bool) {
     thread_local! { static WATCHED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) }; }
-    let id = hwnd as isize;
-    if WATCHED.with_borrow(|w| w.contains(&id)) == on {
-        return;
+    let Some((old, new)) = WATCHED.with_borrow_mut(|w| hand_over(w, hwnd as isize, on)) else { return };
+    if let Some(w) = old {
+        KillTimer(w as HWND, EDGE_TIMER);
     }
-    if on {
-        SetTimer(hwnd, EDGE_TIMER, 50, None);
-        WATCHED.with_borrow_mut(|w| w.push(id));
-    } else {
-        KillTimer(hwnd, EDGE_TIMER);
-        WATCHED.with_borrow_mut(|w| w.retain(|&x| x != id));
+    if let Some(w) = new {
+        SetTimer(w as HWND, EDGE_TIMER, 50, None);
     }
 }
 
@@ -291,6 +299,17 @@ mod tests {
     fn a_dock_stands_in_the_middle_above_the_edge() {
         assert_eq!(centered([-1920, 0, 0, 1080], 900, 48, 4), [-1410, 1028, -510, 1076]);
         assert_eq!(centered([1920, -200, 3000, 1720], 1000, 60, 6), [1960, 1654, 2960, 1714]);
+    }
+
+    #[test]
+    fn one_dock_has_the_edge_timer_as_long_as_any_is_watched() {
+        let mut w = vec![];
+        assert_eq!(hand_over(&mut w, 1, true), Some((None, Some(1))));
+        assert_eq!(hand_over(&mut w, 2, true), None);
+        assert_eq!(hand_over(&mut w, 1, true), None);
+        assert_eq!(hand_over(&mut w, 1, false), Some((Some(1), Some(2))));
+        assert_eq!(hand_over(&mut w, 1, false), None);
+        assert_eq!(hand_over(&mut w, 2, false), Some((Some(2), None)));
     }
 
     #[test]

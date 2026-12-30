@@ -199,7 +199,7 @@ impl App {
     pub fn tick(&self) {
         {
             let ui = self.ui.borrow();
-            self.data.borrow_mut().want_gpu_temp = ui.page == Page::Performance && matches!(ui.perf_sel, PerfKind::Gpu(_));
+            self.data.borrow_mut().want_gpu_temp = !self.hidden() && ui.page == Page::Performance && matches!(ui.perf_sel, PerfKind::Gpu(_)); // reading it can keep the GPU awake
         }
         self.on_gathered(); // a result whose message got lost must not stop the ticks
         if !self.gathering.replace(true) {

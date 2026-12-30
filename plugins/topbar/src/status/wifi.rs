@@ -1,5 +1,7 @@
 use super::*;
 
+mod quality;
+
 static HAS_WLAN: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1); // -1 unread, 0 no Wi-Fi interface, 1 at least one
 
 static WLAN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0); // WLAN client handle, opened once (opening it talks to wlansvc every time)
@@ -108,6 +110,11 @@ fn start_probe() {
     }
 }
 
+/// Nobody looks at the network now: no probes until the next reading asks for them.
+pub(crate) fn rest_probe() {
+    PROBE_WANTED.store(false, Relaxed);
+}
+
 /// Asks Windows about the network again, on a worker: the WLAN service takes 6 to 26 ms, a dropped frame on the bar's own
 /// thread. `show_wifi` takes the answer. Only the first reading is waited for: the bar must not start with a crossed-out icon.
 pub(crate) fn read_wifi() {
@@ -150,16 +157,8 @@ unsafe fn ask_network() -> (i32, bool, bool) {
             HAS_WLAN.store(if l.dwNumberOfItems > 0 { 1 } else { 0 }, Relaxed);
             for i in 0..l.dwNumberOfItems as usize {
                 let ifc = &*l.InterfaceInfo.as_ptr().add(i);
-                let (mut size, mut data) = (0u32, null_mut());
-                if ifc.isState != wlan_interface_state_connected {
-                    continue;
-                }
-                if WlanQueryInterface(h, &ifc.InterfaceGuid, wlan_intf_opcode_current_connection, null(), &mut size, &mut data, null_mut()) == 0 {
-                    q = (*(data as *const WLAN_CONNECTION_ATTRIBUTES)).wlanAssociationAttributes.wlanSignalQuality as i32;
-                    WlanFreeMemory(data);
-                } else {
-                    // the details need the location permission (Windows 11 24H2): still Wi-Fi, never "cable" (#174)
-                    q = q.max(100);
+                if ifc.isState == wlan_interface_state_connected {
+                    q = quality::connected(q, quality::read(h, &ifc.InterfaceGuid));
                 }
             }
             WlanFreeMemory(list as *const _);
