@@ -75,8 +75,14 @@ unsafe fn variant(icon: HICON, size: i32, bg: u32, text: u32) -> Variant {
     Variant(result)
 }
 
-/// Drops every cached contrast variant: tray icons are replaced and their handles reused, so an old bitmap keyed by a
-/// stale handle would otherwise be drawn for a new icon.
+/// Drops what was drawn from one icon: tray icons are replaced and their handles reused, so an old bitmap keyed by a stale
+/// handle would otherwise be drawn for a new icon.
+pub(super) fn forget(icon: HICON) {
+    ICONS.with_borrow_mut(|c| c.retain(|k, _| k.0 != icon as usize));
+    unsafe { crate::mac::forget_tray_icon(icon) };
+}
+
+/// Drops every cached contrast variant: the look or the size of the icons changed.
 pub(super) fn clear_cache() {
     ICONS.with_borrow_mut(|c| c.clear());
     unsafe { crate::mac::forget_tray_icons() };

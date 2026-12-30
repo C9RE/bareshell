@@ -2,6 +2,7 @@
 use super::*;
 
 mod delivery;
+mod drawn;
 pub(super) mod hover;
 mod msg;
 mod proc;
@@ -10,6 +11,7 @@ mod reserve;
 #[cfg(test)]
 mod tray_tests;
 
+pub(crate) use drawn::{drawn_sig, free_icon};
 pub(crate) use msg::window_pid;
 pub(crate) use proc::{tray_px, main_icon_bounds, overflow_icon_bounds};
 use proc::tray_proc;
