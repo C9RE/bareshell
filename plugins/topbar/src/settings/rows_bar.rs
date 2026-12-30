@@ -253,6 +253,18 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
             &[(false, t!("Все мониторы", "All monitors", ja: "すべてのモニター", pt: "Todos os monitores", zh: "所有显示器", cs: "Všechny monitory", es: "Todos los monitores", de: "Alle Monitore", fr: "Tous les écrans", tr: "Tüm monitörler", tw: "所有顯示器", ko: "모든 모니터", uk: "Усі монітори").to_string()), (true, t!("Только основной монитор", "Primary monitor only", ja: "メイン モニターのみ", pt: "Apenas o monitor principal", zh: "仅主显示器", cs: "Jen hlavní monitor", es: "Solo el monitor principal", de: "Nur Hauptmonitor", fr: "Écran principal uniquement", tr: "Yalnızca ana monitör", tw: "僅主要顯示器", ko: "주 모니터만", uk: "Лише основний монітор").to_string())],
             winrust_common::desktop::primary_only(), winrust_common::desktop::set_primary_only),
         head(t!("Виджеты", "Widgets", ja: "ウィジェット", pt: "Widgets", zh: "小组件", es: "Widgets", tr: "Araçlar", tw: "小工具", ko: "위젯", uk: "Віджети")),
+        choice(t!("Место показаний ПК", "Where the PC stats stand", ja: "PC の使用状況の位置", pt: "Posição das estatísticas do PC", zh: "电脑状态的位置", es: "Lugar de las estadísticas del PC", de: "Platz der PC-Werte", fr: "Emplacement des mesures du PC", tr: "Bilgisayar değerlerinin yeri", tw: "電腦狀態的位置", ko: "PC 상태 위치", uk: "Місце показників ПК"),
+            &[(0, t!("У трея", "By the tray", ja: "トレイの横", pt: "Junto à bandeja", zh: "托盘旁", es: "Junto a la bandeja", de: "Neben dem Infobereich", fr: "Près de la zone de notification", tr: "Bildirim alanının yanında", tw: "系統匣旁", ko: "트레이 옆", uk: "Біля трея").to_string()),
+                (1, t!("Слева на панели", "Far left of the bar", ja: "バーの左端", pt: "Extremo esquerdo da barra", zh: "任务栏最左侧", es: "Extremo izquierdo de la barra", de: "Ganz links in der Leiste", fr: "Tout à gauche de la barre", tr: "Çubuğun en solunda", tw: "工作列最左側", ko: "작업 표시줄 맨 왼쪽", uk: "Ліворуч на панелі").to_string())],
+            crate::opt(Opt::StatsLeft), |v| {
+                crate::set_opt(Opt::StatsLeft, v);
+                let all = [Opt::CpuWidget, Opt::MemWidget, Opt::NetWidget];
+                if v != 0 && crate::opt(Opt::GpuWidget) == 0 && all.iter().all(|&o| crate::opt(o) == 0) {
+                    all.iter().for_each(|&o| crate::set_opt(o, 1)); // asked to the left with none switched on: show the usual ones
+                }
+                crate::widgets::poll();
+                relook(true);
+            }),
         choice(t!("Загрузка процессора", "Processor load", ja: "CPU 使用率", pt: "Uso do processador", zh: "处理器占用", es: "Carga del procesador", de: "Prozessorauslastung", fr: "Charge du processeur", tr: "İşlemci yükü", tw: "處理器使用率", ko: "CPU 사용량", uk: "Завантаження процесора"), &cpu, crate::opt(Opt::CpuWidget), |v| {
             crate::set_opt(Opt::CpuWidget, v);
             crate::widgets::poll();

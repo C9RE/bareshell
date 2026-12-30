@@ -41,6 +41,7 @@ pub(crate) struct Layout {
     pub(crate) sys: (i32, i32),
     pub(crate) lead: i32, // how many slots the row gives to search and Task View
     pub(crate) wid: (i32, i32), // the mods' widgets, between the tray icons and the system group
+    pub(crate) stats: i32, // where the readings at the left end stop, 0 without them
     pub(crate) clock: (i32, i32),
     pub(crate) btn_x: Vec<i32>,
     pub(crate) btn_w: Vec<i32>,
@@ -195,6 +196,7 @@ pub(crate) unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
         SHOWDESK if win7() && !vert() => l.clock.1 + sc(showdesk_w() / 2),
         SHOWDESK => l.clock.1 + sc(3),
         POW_R | POW_S | POW_H | KEYB => l.power.0 + power_keys().iter().position(|&k| k == h).unwrap_or(0) as i32 * sc(32) + sc(16),
+        CPU_METER if l.stats > 0 => (sc(GEAR_X.0) + l.stats) / 2,
         CPU_METER => l.wid.0 + widgets::meter_width() / 2,
         LANG => l.sys.0 + sc(lang_slot()) / 2,
         WIFI_I => l.sys.0 + sc(lang_slot()) + sc(net_slot()) / 2,

@@ -9,7 +9,7 @@ pub(crate) fn layout(w: i32) -> Layout {
         let bell = if mac::bell_w() > 0 { mac::bell_w() + g } else { 0 }; // the bell stands between them and the clock
         let power = (clock.0 - g - bell - sc(32) * power_keys().len() as i32, clock.0 - g - bell);
         let sys = (power.0 - sys_w(), power.0);
-        let wid = (sys.0 - g - widgets::width() - argus::width(), sys.0 - g);
+        let wid = (sys.0 - g - widgets::left::right_w() - argus::width(), sys.0 - g);
         let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
         let start_w = mac::start_w();
         let n = primary_n() as i32;
@@ -18,7 +18,7 @@ pub(crate) fn layout(w: i32) -> Layout {
         let bw = fit::dock_cell(n - 1, room, mac::cell(), sc(16));
         let btn_x = (0..n).map(|i| if i == 0 { pad } else { a0 + (i - 1) * bw }).collect();
         let btn_w = (0..n).map(|i| if i == 0 { start_w } else { bw }).collect();
-        return Layout { lead: 0, gear_x: -100_000, start_x: pad, x0: a0 - bw, bw, gap: 0, power, apps, sys, wid, clock, btn_x, btn_w, edge: false };
+        return Layout { stats: 0, lead: 0, gear_x: -100_000, start_x: pad, x0: a0 - bw, bw, gap: 0, power, apps, sys, wid, clock, btn_x, btn_w, edge: false };
     }
     let gap = bar_gap();
     // Win7 keeps the show-desktop strip's room to the right of the clock, so the strip does not eat the clock's cell
@@ -30,8 +30,11 @@ pub(crate) fn layout(w: i32) -> Layout {
         (clock.0 - sc(4) - sc(32) * power_keys().len() as i32, clock.0 - sc(4))
     };
     let sys = (power.0 - sc(4) - sys_w(), power.0 - sc(4));
-    let wid = (sys.0 - widgets::width() - argus::width(), sys.0);
+    let wid = (sys.0 - widgets::left::right_w() - argus::width(), sys.0);
     let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
+    let left_w = widgets::left::left_w();
+    let left_end = sc(GEAR_X.0) + left_w; // where the gear, Start or the row may begin: clear of the readings
+    let stats = if left_w > 0 { left_end } else { 0 };
     let sl = i18n::style::start_left();
     let btns_len = primary_n() as i32;
     let lead = lead_keys().len() as i32;
@@ -42,14 +45,14 @@ pub(crate) fn layout(w: i32) -> Layout {
         let idle_pins = labeled.iter().skip(1).filter(|&&on| !on).count() as i32;
         let compact_n = lead + i32::from(!sl) + idle_pins;
         let right_edge = apps.0 - sc(8);
-        let base_left = sc(GEAR_X.0) + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
+        let base_left = left_end + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
         let avail = (right_edge - (base_left + if sl { icon_max + gap } else { 0 })).max(1);
         let (bw, lw) = compute_widths(avail, gap, compact_n, labeled_n, icon_min, icon_max, label_max, fit_mode());
         let (start_left_x, gear_x) = if sl {
-            let sx = sc(GEAR_X.0);
+            let sx = left_end;
             (sx, sx + bw + gap)
         } else {
-            (0, sc(GEAR_X.0))
+            (0, left_end)
         };
         let left_min = gear_x + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
         let gaps = (compact_n + labeled_n - 1).max(0) * gap;
@@ -72,7 +75,7 @@ pub(crate) fn layout(w: i32) -> Layout {
             btn_w.push(w_i);
             cur += w_i + gap;
         }
-        return Layout { lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, btn_x, btn_w, edge };
+        return Layout { stats, lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, btn_x, btn_w, edge };
     }
     // A Win 11 taskbar button has one fixed width: the icon plus the same air on both sides. Deriving it from "whatever is
     // left" made the whole row breathe with the tray, the clock and the widgets, so one digit more in "CPU 100%" shrank
@@ -82,7 +85,7 @@ pub(crate) fn layout(w: i32) -> Layout {
     let group_n = (total_n - i32::from(sl)).max(1);
     let pitch = fit::compact_width(icon_px(), icon_air()); // the number `fit_content_w()` reserves per compact button
     let gear_air = if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
-    let left_min = sc(GEAR_X.0) + if sl { pitch + gap } else { 0 } + gear_air; // clear of the gear (and Start if pinned left)
+    let left_min = left_end + if sl { pitch + gap } else { 0 } + gear_air; // clear of the gear (and Start if pinned left)
     let room = (apps.0 - sc(8) - left_min).max(sc(16)); // from the left end of the row to the tray icons
     // A content-fit bar is capped by the screen, so it squeezes its row like every other bar once the row is wider
     // than the room left of the tray, instead of painting its last buttons under the tray icons (#1915).
@@ -90,11 +93,11 @@ pub(crate) fn layout(w: i32) -> Layout {
     let group_w = group_n * (bw + gap) - gap;
     // ...but never so far right that the windows' buttons run into the tray: then the whole row shifts left
     let right_limit = (apps.0 - sc(8) - group_w).max(left_min);
-    let start_left_x = if sl { sc(GEAR_X.0) } else { 0 };
-    let gear_x = if sl { sc(GEAR_X.0) + bw + gap } else { sc(GEAR_X.0) };
+    let start_left_x = if sl { left_end } else { 0 };
+    let gear_x = if sl { left_end + bw + gap } else { left_end };
     let x0 = if i18n::style::align_left() { left_min } else { ((w - group_w) / 2).clamp(left_min, right_limit) };
     let start_x = if sl { start_left_x } else { x0 + if opt(Opt::StartFirst) != 0 { 0 } else { lead * (bw + gap) } };
-    Layout { lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, btn_x: Vec::new(), btn_w: Vec::new(), edge: x0 == left_min }
+    Layout { stats, lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, btn_x: Vec::new(), btn_w: Vec::new(), edge: x0 == left_min }
 }
 
 pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
@@ -104,6 +107,7 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
     // a side bar runs the same layout along its height
     let (x, l) = if vert() { (y, layout(r.bottom)) } else { (x, layout(r.right)) };
     let (sl, gear) = (i18n::style::start_left(), gear_on_bar());
+    if x < l.stats { return CPU_METER; } // the readings, to the bar's left end
     if mac_dock() {
         let n = primary_n() as i32;
         let (sx, sw, _) = mac::search();

@@ -136,3 +136,8 @@ pub(super) unsafe fn handle_appcommand(hwnd: HWND, cmd: u32) -> bool {
         _ => false,
     }
 }
+
+/// Task Manager: ours with rtaskmgr-win32 installed. A full path, because explorer.exe does not search PATH.
+pub(crate) unsafe fn task_manager() {
+    open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()))));
+}

@@ -110,11 +110,11 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
     // Reserving the wrong one left the bar narrower than the row it holds and its last buttons under the tray
     // chevron and the widget pills (#540, #1915). Labeled buttons are accounted for separately below.
     let compact_w = fit::compact_reserve(show_labels(), icon_slot, fit::compact_width(icon_px(), icon_air()));
-    let left = sc(GEAR_X.0)
+    let left = sc(GEAR_X.0) + widgets::left::left_w()
         + if start_left { compact_w + gap } else { 0 }
         + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
     let right = sc(6) + clock_w() + sc(4) + sc(32) * power_keys().len() as i32
-        + sc(4) + sys_w() + widgets::width() + argus::width() + sc(24) * tray_count() as i32 + sc(16)
+        + sc(4) + sys_w() + widgets::left::right_w() + argus::width() + sc(24) * tray_count() as i32 + sc(16)
         + sc(i32::from(win7() && !vert()) * showdesk_w()); // the strip is right of the clock (buttons.rs layout)
     Some(fit::content_width(compact_n, labeled_n, gap, compact_w, label_max, left, right))
 }

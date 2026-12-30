@@ -9,7 +9,10 @@
 use super::*;
 use std::sync::Mutex;
 
+pub(crate) mod left;
+mod load;
 mod net;
+use load::{busy, cpu_now, cpu_times, mem_gb, mem_load};
 use net::{Rates, net_octets, rates};
 
 static TEXTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -20,13 +23,6 @@ fn file() -> Option<PathBuf> {
 }
 
 static OWN: Mutex<Vec<String>> = Mutex::new(Vec::new()); // the built-in ones, left of the mods'
-static TIMES: Mutex<(u64, u64)> = Mutex::new((0, 0)); // (idle, total) processor time at the last look
-
-/// Percent busy between two (idle, total) readings.
-fn busy(was: (u64, u64), now: (u64, u64)) -> u64 {
-    let (idle, total) = (now.0.saturating_sub(was.0), now.1.saturating_sub(was.1));
-    if total == 0 { 0 } else { (total.saturating_sub(idle) * 100 + total / 2) / total }
-}
 
 /// Busy percent of the graphics card as Task Manager counts it: the processes of one engine add up, the busiest engine wins.
 fn gpu_sample() -> u32 {
@@ -123,9 +119,14 @@ fn rate(bytes: u64) -> String {
     else { format!("{:.0}M", (b / 1048576.0).min(999.0)) }
 }
 
-fn net_text() -> String {
+/// Bytes a second in and out since the last look.
+fn net_now() -> (u64, u64) {
     static LAST: Mutex<Rates> = Mutex::new(None);
-    let (down, up) = rates(&mut LAST.lock().unwrap(), net_octets()).unwrap_or((0, 0));
+    rates(&mut LAST.lock().unwrap(), net_octets()).unwrap_or((0, 0))
+}
+
+fn net_text() -> String {
+    let (down, up) = net_now();
     format!("↓{} ↑{}", rate(down), rate(up))
 }
 
@@ -140,10 +141,11 @@ fn record(samples: &mut [u8; HISTORY], percent: u8) -> bool {
 }
 
 pub(crate) fn meter_width() -> i32 {
-    if crate::opt(Opt::CpuWidget) == 2 && !vert() { sc(30) } else { 0 }
+    if crate::opt(Opt::CpuWidget) == 2 && !vert() && !left::on() { sc(30) } else { 0 }
 }
 
 pub(crate) fn cpu_tip() -> String {
+    if left::on() { return left::tip(); }
     format!("CPU {}%", LOAD.lock().unwrap()[HISTORY - 1])
 }
 
@@ -161,25 +163,6 @@ unsafe fn paint_meter(dc: HDC, left: i32, mid: i32, w: i32) {
         let color = if i == HISTORY - 1 { p.text } else { p.accent };
         fill(dc, RECT { top: r.bottom - height, ..r }, color, sc(2));
     }
-}
-
-/// (idle, total) processor time so far.
-fn cpu_times() -> (u64, u64) {
-    use windows_sys::Win32::System::Threading::GetSystemTimes;
-    let mut t: [FILETIME; 3] = unsafe { zeroed() };
-    let [idle, kernel, user] = &mut t;
-    unsafe { GetSystemTimes(idle, kernel, user) };
-    let n = |f: &FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
-    (n(&t[0]), n(&t[1]) + n(&t[2])) // kernel time includes the idle time
-}
-
-/// Percent of the physical memory in use.
-fn mem_load() -> u32 {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m: MEMORYSTATUSEX = unsafe { zeroed() };
-    m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    unsafe { GlobalMemoryStatusEx(&mut m) };
-    m.dwMemoryLoad
 }
 
 /// The island's line, "CPU 12%  RAM 40%  ↓2K ↑15K", read at most once a second. It keeps its own last readings: the
@@ -203,13 +186,14 @@ pub(crate) fn island_stats() -> String {
 }
 
 fn own() -> (Vec<String>, bool) {
+    if left::on() {
+        return (Vec::new(), left::read());
+    }
     let mut changed = false;
     let mut v = Vec::new();
     let mut cpu: Option<String> = None;
     if crate::opt(Opt::CpuWidget) != 0 {
-        let now = cpu_times();
-        let was = std::mem::replace(&mut *TIMES.lock().unwrap(), now);
-        let pct = busy(was, now) as u8;
+        let pct = cpu_now();
         if crate::opt(Opt::CpuWidget) == 2 {
             changed = record(&mut LOAD.lock().unwrap(), pct);
         } else {
@@ -318,22 +302,25 @@ fn slots(dc: HDC, f: HFONT, t: &[String]) -> Vec<i32> {
 
 /// The width the widgets take on the bar (0 without any, or on a side bar).
 pub(crate) fn width() -> i32 {
-    let t = texts();
-    if t.is_empty() || vert() {
+    let (t, own) = (texts(), left::on());
+    if (t.is_empty() && !own) || vert() {
         return meter_width();
     }
     unsafe {
         let [_, f_small, _, _] = bar_fonts();
         let dc = CreateCompatibleDC(null_mut());
-        let w: i32 = slots(dc, f_small, &t).iter().map(|w| w + sc(GAP)).sum::<i32>() + sc(GAP);
+        let pills = if t.is_empty() { 0 } else { slots(dc, f_small, &t).iter().map(|w| w + sc(GAP)).sum::<i32>() + sc(GAP) };
+        let w = if own { left::width(dc, f_small) } else { meter_width() };
         DeleteDC(dc);
-        w + meter_width()
+        w + pills
     }
 }
 
 pub(crate) unsafe fn paint(dc: HDC, x0: i32, top: i32, bot: i32) {
-    let meter = meter_width();
-    if meter > 0 {
+    let meter = if left::on() { left::width(dc, bar_fonts()[1]) } else { meter_width() };
+    if left::on() {
+        left::paint(dc, x0, top, bot);
+    } else if meter > 0 {
         paint_meter(dc, x0, (top + bot) / 2, meter);
     }
     let t = texts();
