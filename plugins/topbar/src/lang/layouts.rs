@@ -160,7 +160,8 @@ pub(crate) fn layout_short(klid: &str, lang_short: &str) -> String {
     if variant == 0 {
         return lang_short.to_string();
     }
-    keyboard_tag(klid).unwrap_or_else(|| lang_short.to_string())
+    // a digit is a variant number, not a tag: KBDUR1 (Ukrainian Enhanced) would say "UR1"
+    keyboard_tag(klid).filter(|t| t.chars().all(|c| c.is_ascii_alphabetic())).unwrap_or_else(|| lang_short.to_string())
 }
 
 /// A keyboard's short tag from its layout DLL: `KBDUK` → `UK`, `KBDROPR` → `ROP`.

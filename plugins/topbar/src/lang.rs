@@ -52,6 +52,7 @@ mod tests {
         assert_eq!(layout_short("00020418", "ROM"), "ROP");
         assert_eq!(layout_short("00010418", "ROM"), "ROS");
         assert_eq!(layout_short("00000410", "ITA"), "ITA");
+        assert_eq!(layout_short("00020422", "UKR"), "UKR"); // KBDUR1.DLL
     }
 
     #[test]
