@@ -53,13 +53,26 @@ unsafe fn light(bar: HWND, h: i32) {
 
 /// The effect at `h` while the drag carries files: a file opens with the app under the button, a program or a
 /// shortcut pins itself, the Start button adds to Start. The empty space in between takes none of that (Windows
-/// 10's taskbar answers with the crossed cursor there, and so does this).
+/// 10's taskbar answers with the crossed cursor there, and so does this). The Recycle Bin button bins them.
 fn effect_of(has: bool, h: i32) -> DROPEFFECT {
-    if has && h != NONE {
+    if has && h == TRASH {
+        DROPEFFECT_MOVE
+    } else if has && h != NONE {
         DROPEFFECT_COPY
     } else {
         DROPEFFECT_NONE
     }
+}
+
+/// Moves `files` to the Recycle Bin off the bar's thread: a large folder takes a while. Windows asks first, or not, by the
+/// bin's own setting, and warns when something is too big to be kept there.
+pub(crate) fn recycle(files: Vec<String>) {
+    crate::shared::spawn(move || {
+        let mut from: Vec<u16> = files.iter().flat_map(|f| f.encode_utf16().chain(Some(0))).collect();
+        from.push(0); // the list ends with a second NUL
+        let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: windows::core::PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO.0 | FOF_WANTNUKEWARNING.0) as u16, ..Default::default() };
+        unsafe { SHFileOperationW(&mut op) };
+    });
 }
 
 #[implement(IDropTarget)]
@@ -86,6 +99,10 @@ impl BarDropT {
             return;
         }
         match h {
+            TRASH => {
+                unsafe { *e = DROPEFFECT_NONE }; // we move them: told of a move, the source would delete them for good
+                recycle(files);
+            }
             NONE => {} // empty space: nothing of a file's is to happen there
             0 => {
                 for f in &files {
@@ -175,3 +192,11 @@ impl IDropTarget_Impl for BarDropT_Impl {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn files_move_to_the_recycle_bin_button() {
+    assert_eq!(effect_of(true, TRASH), DROPEFFECT_MOVE);
+    assert_eq!(effect_of(false, TRASH), DROPEFFECT_NONE);
+    assert_eq!(effect_of(true, 3), DROPEFFECT_COPY);
+    assert_eq!(effect_of(true, NONE), DROPEFFECT_NONE);
+}
