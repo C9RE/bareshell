@@ -117,6 +117,9 @@ fn plain(data: &[u8]) -> String {
     s
 }
 
+/// Text in the system's code page.
+pub fn system_ansi(data: &[u8]) -> String { ansi(data, CP_ACP) }
+
 fn ansi(data: &[u8], page: u32) -> String {
     let mut wide = vec![0u16; data.len()]; // one unit per byte at most
     let n = unsafe { MultiByteToWideChar(page, 0, data.as_ptr(), data.len() as i32, wide.as_mut_ptr(), wide.len() as i32) };
