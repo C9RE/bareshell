@@ -165,14 +165,7 @@ pub(super) fn run() {
         // our Shell_TrayWnd up before Explorer's kept a sign-in Explorer from becoming the shell (no Settings, no Win+I)
         winrust_common::settings::wait_for_explorer(std::time::Duration::from_secs(45));
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        // Without explorer nobody hides minimized windows: they sit as small caption stubs at the bottom left of the screen.
-        // ARW_HIDE moves them off screen (this session only: fWinIni 0 does not touch the saved setting).
-        let mut mm: MINIMIZEDMETRICS = zeroed();
-        mm.cbSize = size_of::<MINIMIZEDMETRICS>() as u32;
-        if SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, mm.cbSize, &mut mm as *mut _ as *mut _, 0) != 0 {
-            mm.iArrange |= ARW_HIDE;
-            SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, mm.cbSize, &mut mm as *mut _ as *mut _, 0);
-        }
+        hide_minimized();
         let (mut gtok, mut gin): (usize, GdiplusStartupInput) = (0, zeroed());
         gin.GdiplusVersion = 1;
         GdiplusStartup(&mut gtok, &gin, null_mut()); // anti-aliased shapes; fill() falls back to GDI if this failed
@@ -218,13 +211,8 @@ pub(super) fn run() {
         thumbs::PVWND.set(CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, pvc.as_ptr(), null(), WS_POPUP, 0, 0, 1, 1, null_mut(), null_mut(), hi, null()));
         OLD_STATE.set(remember_taskbar_state());
         appbar_new(hwnd);
-        // Without explorer nobody is the "taskman" window, so Windows treats minimized windows as loose icons and leaves
-        // them as caption stubs on the desktop. Becoming that window (what explorer's taskbar does) makes them hide properly
-        // and gets us HSHELL_GETMINRECT. Only when explorer's taskbar is absent: with it running its own registration stays.
         if find_other("Shell_TrayWnd").is_null() {
-            if let Some(f) = GetProcAddress(GetModuleHandleW(wide("user32.dll").as_ptr()), b"SetTaskmanWindow\0".as_ptr()) {
-                std::mem::transmute::<_, unsafe extern "system" fn(HWND) -> i32>(f)(hwnd);
-            }
+            claim_taskman(hwnd); // with explorer's taskbar running its own registration stays
         }
         // window events for the shell (minimize target, HSHELL_FLASH): also next to explorer, whose taskbar we hide
         RegisterShellHookWindow(hwnd);

@@ -86,6 +86,8 @@ pub(super) unsafe fn explorer_gone(bar: HWND) {
     DestroyWindow(host); // and its TrayNotifyWnd child
     NOTIFY.set(null_mut());
     if !winrust_common::settings::explorer_comes() {
+        hide_minimized();
+        claim_taskman(bar);
         create_host();
         announce();
         return;
@@ -108,6 +110,10 @@ pub(super) unsafe fn host_back(bar: HWND) {
         return;
     }
     KillTimer(bar, HOST_TIMER);
+    if !ready {
+        hide_minimized();
+        claim_taskman(bar);
+    }
     create_host();
     announce();
 }
