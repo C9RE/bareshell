@@ -52,7 +52,7 @@ pub(super) fn is_plain_command(ftype: u32, has_submenu: bool, id: u32) -> bool {
 pub(super) fn own_verb(verb: Option<&str>, paths: &[PathBuf], undoable: bool, explorer_ready: bool) -> Option<MenuChoice> {
     match (verb?, paths) {
         // the bin's own "properties" verb answers "not available" when invoked from here; ShellExecuteEx opens it (#1106)
-        ("properties", [p]) if crate::is_bin(p) => Some(MenuChoice::Custom(crate::MENU_PROPERTIES)),
+        ("properties", [p]) if crate::is_bin(p) || p.exists() => Some(MenuChoice::Custom(crate::MENU_PROPERTIES)),
         // its question and progress need a thread with a message loop; this one has none and ends after the call (#4225)
         ("empty", [p]) if crate::is_bin(p) => Some(MenuChoice::EmptyBin),
         // without Explorer as the shell, Windows' "openas" starts an OpenWith.exe nobody sees (#3559, #3710)
