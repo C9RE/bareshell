@@ -22,7 +22,8 @@ pub(super) fn is_pic(p: &std::path::Path) -> bool {
 }
 
 pub(super) fn properties(path: &PathBuf) {
-    let (f, v) = (w(&path.to_string_lossy()), w("properties"));
+ let f: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(path.as_os_str()).chain([0]).collect();
+let v = w("properties");
     let mut sei: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     sei.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
     sei.fMask = 0x0C; // SEE_MASK_INVOKEIDLIST
